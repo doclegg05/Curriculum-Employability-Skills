@@ -153,6 +153,14 @@ Create a fine-grained GitHub personal access token limited to
 - **Pull requests: Read**, to confirm the matching proposal receipt. Creation of
   the proposal uses the workflow token, not this PAT.
 
+Set the token's **Expiration** to **No expiration**. GitHub allows that for a
+repository owned by a personal account, and the service then keeps working until
+you revoke the token yourself. GitHub still revokes a token on its own if it goes
+unused for a year, or if it is ever pushed to a public repository.
+
+This token belongs to the service. It is not what teams hold. Teams hold team
+codes, which never expire (see [Team codes last until you replace them](#team-codes-last-until-you-replace-them)).
+
 The workflow's own GitHub token creates the proposal pull request. Teachers never
 receive the administrator token. Keep the PAT restricted to this repository; it
 is not a teacher credential and is not the encryption key.
@@ -264,6 +272,28 @@ successful save or receipt.
 - **Submission failure:** check the matching Spoke Signals workflow and proposal
   receipt. Do not tell a team its design was received merely because dispatch
   returned successfully.
+- **Builder fallback:** if the service is down, a builder with write access can run
+  the Spoke Signals workflow by hand from the Actions tab (**Run workflow**) and paste
+  the saved selection JSON. Leave the receipt fields empty. Opening a GitHub issue does
+  nothing: the workflow has no issue trigger, so a stranger cannot open a proposal
+  without a team code.
+
+## Team codes last until you replace them
+
+A team code has no end date. Once a team has its code, it works until you
+replace it. Nothing needs to be handed out again while a round is running, and
+replacing the service's GitHub token does not change any team code.
+
+When a round of lessons is finished, turn its codes off:
+
+1. Run `--reissue all` as described below. That writes six new codes.
+2. Set `BESPOKE_TEAM_KEYS` in Netlify to the new value, then stage and deploy
+   the service.
+3. Open one old link. It must be refused.
+4. Keep the new codes in the private folder. Give them to the next round's teams
+   when that round starts.
+
+To turn off one lesson only, reissue that lesson and hold its new code back.
 
 ## Reissue team codes
 
@@ -343,5 +373,6 @@ merging. On November 4, 2026 all six team view codes opened their lesson with
 view access on that deploy, and history and status requests made with a view
 code were refused. The checks across two devices, the view banner and Leave
 session in a real browser are still to run.
-The initial GitHub token expires December 21, 2026; renew it before that date
-without changing the draft encryption key.
+The initial GitHub token expires December 21, 2026. Replace it before that date
+with a token set to **No expiration** (see [Configure the service](#configure-the-service)),
+without changing the draft encryption key. After that there is no renewal date to track.
