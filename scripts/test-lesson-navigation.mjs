@@ -235,9 +235,16 @@ for (const deck of decks) {
 
     check('Space on a focused button presses the button, not the deck', async () => {
       await goTo(page, has.button);
-      await page.locator('section.slide.active button:not([role="tab"])').first().focus();
+      const button = page.locator('section.slide.active button:not([role="tab"])').first();
+      await button.evaluate(el => {
+        window.__presses = 0;
+        el.addEventListener('click', () => { window.__presses += 1; });
+      });
+      await button.focus();
       await page.keyboard.press('Space');
       await stays(page, has.button, 'Space on a button');
+      // A deck that swallowed the key would also stay put, so count the press itself.
+      assert.equal(await page.evaluate(() => window.__presses), 1, 'Space should press the focused button once');
     }, { needs: 'button' });
 
     check('typing in a text box never moves the deck', async () => {
