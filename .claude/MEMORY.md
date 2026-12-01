@@ -9,7 +9,7 @@
 ## Current Status
 (as of 2026-12-01; hosted BeSpoke lines as of 2026-11-06)
 - **`main` is `1277fb3`** (2026-11-18): lesson polish and SPOKES handouts (#73 to #75) and BeSpoke fixes F1 to F13 (#76, #77) are merged. No work between 2026-11-18 and 2026-12-01.
-- **Branch `t3/full-codebase-design-review`** (2026-12-01): Batch 1 of the December 1 review, nine commits, pull request open for Britt. Page-only: the Netlify service needs no deploy (its files are unchanged since the #70 deploy).
+- **Branch `t3/full-codebase-design-review`** (2026-12-01): Batch 1 of the December 1 review, pull request 78 open for Britt. Page-only: the Netlify service needs no deploy (its files are unchanged since the #70 deploy).
 - **BeSpoke is live and ready for hosted checks.** Pages serves `main`; the Netlify service is deploy `6ae4a32718993eaabe906eaf` from `fdf6fe4` (2026-10-30, [[bespoke-netlify-deploy]] in auto-memory). No service file changed since: PRs #68 (team code first, Send pop-up) and #69 (session switching, C1/C2) are page-only.
   - Team codes: all six open with edit access; a fake code and another lesson's code get 403 (2026-10-30).
   - View links: `BESPOKE_VIEW_KEYS` is set and live. On 2026-11-04 all six view codes opened with `access: view`; history and status with a view code got 403 `view`. Files in `~/BeSpoke-private/codes-2026-10-14/` (`view-links.html` to pin).
@@ -29,7 +29,7 @@
 - **Lessons**: one key handler, swipe guard and reduced-motion rule, identical in all six decks and the template. Space on a video stays with the player; PageDown and PageUp always move the deck; a mouse click on a tab hands the keyboard back; keys stop while the print dialog is open; flip cards turn on a click; a "Hide menu" button sits under each lesson title. `SPOKES-STANDARD.md`: NAV-09, NAV-10, NAV-14, RDM-01 rewritten, NAV-15 and NAV-16 added, TYP-06 says 12px.
 - **BeSpoke and service**: the `issues` trigger is gone from `spoke-signals.yml` (a test fails if it returns); a recovered draft waits for Save for the team (`bespoke/recovered-draft.mjs`); five service behaviours gained tests; README and handoff docs say v2 is live; the setup guide covers a No-expiration token and turning codes off after a round.
 - **Gate**: `scripts/test-lesson-navigation.mjs` is in `quality.sh`. A run that skips the browser checks fails unless `QUALITY_ALLOW_SKIP=1`. CI uses Node 22.
-- **Evidence**: navigation test 61 failures before, then 115 pass, 0 fail, 2 known gaps. Non-browser gate section green (325 node tests, 176 Python tests). Browser steps were run one by one in the sandbox; the four that save a download cannot pass there, so the pull request's `quality` run is their proof.
+- **Evidence**: navigation test 61 failures before, then 115 pass, 0 fail, 2 known gaps. Non-browser gate section green (325 node tests, 176 Python tests). The gate's browser steps were run one by one in the sandbox: 31 pass, including the offline package. Eight cannot run there (seven save a download, and the print-slides tests print a PDF), so the pull request's `quality` run is their proof. Greptile's one comment (count the press when Space is on a button) was fixed in `fa25bf1`.
 - **Where we left off**: Britt merges the pull request, replaces the service token with a No-expiration one (before 2026-12-21), runs one hosted Save, Open and Send, then sends the teacher email.
 
 ## Open Items
