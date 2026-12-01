@@ -2,7 +2,7 @@
 window.SPOKES_PRINT_MANIFEST = {
   "version": 1,
   "lessonTitle": "Interview Skills for Employment Success",
-  "sourceHash": "ad73c91ceca3026f743f3a4c13339ed17b8653c0a60f5354e98ff9200b7fc9e9",
+  "sourceHash": "eada2c1251c191d84020eb3ff89f3f3381a2d7bb2e63b536322837366b516c8f",
   "pictures": [
     {
       "slide": 1,

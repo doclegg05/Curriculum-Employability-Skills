@@ -2,7 +2,7 @@
 window.SPOKES_PRINT_MANIFEST = {
   "version": 1,
   "lessonTitle": "Controlling Anger",
-  "sourceHash": "1e10cd41b69f91d0d915176918f5bd18a3013336616b1ea2766515549f0d1f17",
+  "sourceHash": "531258174a968b9ad383b5ea70353c8831be236eb87dfa1c0673f9179763b0b9",
   "pictures": [
     {
       "slide": 1,

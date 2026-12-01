@@ -2,7 +2,7 @@
 window.SPOKES_PRINT_MANIFEST = {
   "version": 1,
   "lessonTitle": "Problem-Solving & Decision-Making",
-  "sourceHash": "10b86cd0228a04e944a2064a296e6b1a5e96371c85d59ea762b8b06e425bad72",
+  "sourceHash": "ea3cb8f38704f5e1a5e3a932160c5d64cbca4a6f885e41f01cc0c65005efedbf",
   "pictures": [
     {
       "slide": 1,

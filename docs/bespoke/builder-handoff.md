@@ -10,8 +10,10 @@ choices must survive every save and artifact boundary.
 Review & save. Twelve actual layout thumbnails replace the six starting swatches.
 The compact toolbar edits sample text, size, color, horizontal alignment and
 vertical placement, with one additional text area per role. The preset supplies
-gradient direction. Detailed controls and the guide remain optional. This is local
-implementation; the hosted acceptance boundary below remains in force.
+gradient direction. Detailed controls and the guide remain optional. On October 7
+this was a local implementation. The builder and service have since been deployed,
+and hosted Save, Open and Send passed on October 30. The November 4 note below
+records it.
 
 The optional role fields `headingPlacement`, `bodyPlacement`, `extraText`,
 `extraColor`, `extraSize`, `extraAlignment`, `extraPlacement` and `boxHeadings`
@@ -68,7 +70,7 @@ the shared font defaults. Navigation and these labels do not change the saved
 selection contract or authorize a lesson build.
 
 The [team guide](../../bespoke/team-guide.html) is the instructor-facing reference.
-Its connected Save/Open/Send instructions do not establish hosted v2 acceptance.
+Hosted Save, Open and Send passed on October 30, 2026.
 The local preview uses Save test design/Open test design and blocks review delivery.
 
 ## Selection and recovery contract
@@ -187,8 +189,8 @@ Private team links and service credentials must stay out of proposals/logs.
 Proposals are public repository artifacts; use work contact details and non-sensitive
 sample text. [Shared service setup](auto-handoff-setup.md) describes provisioning
 and hosted acceptance. Deploy the updated service authority/schema/model before
-exposing v2 writes, then perform hosted acceptance. No deployment or production
-configuration change is included in this local implementation.
+exposing v2 writes, then perform hosted acceptance. For v2 this was done on
+October 30, 2026.
 
 ## For a separately authorized lesson build
 
