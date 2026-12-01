@@ -74,6 +74,27 @@
       margin-left: -17.5rem;
     }
 
+    /* NAV-16: a labelled way to hide the menu, under the lesson title. */
+    .sidebar-hide {
+      align-self: flex-start;
+      min-height: 44px;
+      margin: 0 0 0.75rem;
+      padding: 0 0.9rem;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 8px;
+      color: var(--light);
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .sidebar-hide:hover { background: rgba(255, 255, 255, 0.12); }
+    .sidebar-hide:active { background: rgba(255, 255, 255, 0.22); }
+    .sidebar-hide:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
     .sidebar-toggle {
       position: absolute;
       top: 1rem;
@@ -1647,6 +1668,8 @@
       *::before,
       *::after {
         animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        transition-delay: 0s !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
@@ -3338,6 +3361,7 @@
     <!-- Sidebar -->
     <nav class="sidebar" id="sidebar" aria-label="Lesson chapters">
       <div class="sidebar-title">Problem-Solving &amp; Decision-Making</div>
+      <button type="button" class="sidebar-hide" id="sidebarHide">&#171; Hide menu</button>
       <ul class="chapter-list" id="chapterList"></ul>
 
       <div class="resources-section">
@@ -4454,6 +4478,9 @@
         }
       };
 
+      // Counted now, so a second press before the change is drawn still moves one more slide.
+      currentIndex = index;
+
       if (document.startViewTransition && !prefersReduced) {
         document.startViewTransition(doTransition);
       } else {
@@ -4493,42 +4520,84 @@
     document.getElementById('prevBtn').addEventListener('click', prevSlide);
     document.getElementById('nextBtn').addEventListener('click', nextSlide);
 
+    // Keys (NAV-09, NAV-14, NAV-15). The same handler in every lesson.
     document.addEventListener('keydown', (e) => {
-      const target = e.target;
-      const isFormField = target && target.closest('input, textarea, select, [contenteditable="true"]');
-      if (isFormField) return;
-      if (e.defaultPrevented) return;
-      // Only suppress arrow keys for elements that use them internally (tabs)
-      const usesArrowKeys = target && target.closest('[role="tab"]');
-      if (usesArrowKeys && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) return;
-      // Suppress space only on focusable interactive elements (buttons, links, etc.)
-      const isInteractive = target && target.closest('button, a, [role="button"], [role="tab"]');
-      if (isInteractive && e.key === ' ') return;
-      // Presenter keys, NAV-14 (clickers send PageDown/PageUp): same form-field and
-      // defaultPrevented guards as the arrows above, plus video, tablist,
-      // contenteditable and modifier-key guards so native shortcuts keep working.
-      const isPresenterKey = e.key === 'PageDown' || e.key === 'PageUp' || e.key === 'Home' || e.key === 'End';
-      if (isPresenterKey) {
-        if (e.ctrlKey || e.altKey || e.metaKey) return;
-        if (target && (target.isContentEditable || target.closest('video, [role="tablist"]'))) return;
+      const target = e.target instanceof Element ? e.target : document.body;
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+      // Typing keeps every key. So does an open dialog, wherever focus is.
+      if (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('#printPlanner.open, dialog[open]')) return;
+      const video = target.closest('video');
+      const tab = target.closest('[role="tab"]');
+      // Presenter remotes send PageDown and PageUp. Nothing on a slide uses them, so they always move the deck.
+      if (e.key === 'PageDown' || e.key === 'PageUp') {
         e.preventDefault();
-        if (e.key === 'PageDown') nextSlide();
-        else if (e.key === 'PageUp') prevSlide();
-        else if (e.key === 'Home') showSlide(0);
-        else showSlide(slides.length - 1);
+        if (e.key === 'PageDown') nextSlide(); else prevSlide();
         return;
       }
-      if (e.key === 'ArrowRight') { e.preventDefault(); nextSlide(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
-      else if (e.key === ' ') { e.preventDefault(); nextSlide(); }
+      // Home and End belong to a video or a tab list while it has focus.
+      if (e.key === 'Home' || e.key === 'End') {
+        if (video || target.closest('[role="tablist"]')) return;
+        e.preventDefault();
+        showSlide(e.key === 'Home' ? 0 : slides.length - 1);
+        return;
+      }
+      const arrow = e.key === 'ArrowRight' || e.key === 'ArrowLeft';
+      if (!arrow && e.key !== ' ') return;
+      // A video keeps Space (play, pause). It keeps the arrows (seek) only while it is part way through.
+      if (video && (!arrow || (video.currentTime > 0 && !video.ended))) return;
+      // On a focused tab the arrows move to the next tab.
+      if (arrow && tab) {
+        const tabs = [...(tab.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]') ?? [])];
+        if (tabs.length < 2) return;
+        e.preventDefault();
+        const next = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        next.focus();
+        next.click();
+        return;
+      }
+      // Space presses whatever control has focus.
+      if (!arrow && target.closest('button, a, summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])')) return;
+      e.preventDefault();
+      if (e.key === 'ArrowLeft') prevSlide(); else nextSlide();
     });
 
-    let touchStartX = 0;
+    // A mouse click on a tab hands the keyboard back to the deck (NAV-15).
+    // A keyboard user keeps the tab: Enter, Space and a scripted click report detail 0.
+    document.addEventListener('click', (e) => {
+      const tab = e.detail > 0 && e.target instanceof Element ? e.target.closest('.slide [role="tab"]') : null;
+      if (tab) tab.blur();
+    });
+
+    // The menu starts open. A labelled button in it, and the corner button's tooltip, say it can be hidden (NAV-16).
+    const cornerToggle = document.getElementById('sidebarToggle');
+    const sidebarHideBtn = document.getElementById('sidebarHide');
+    const labelSidebarControls = () => {
+      const open = cornerToggle.getAttribute('aria-expanded') === 'true';
+      cornerToggle.title = open ? 'Hide menu' : 'Show menu';
+      sidebarHideBtn.tabIndex = open ? 0 : -1;
+    };
+    new MutationObserver(labelSidebarControls).observe(cornerToggle, { attributes: true, attributeFilter: ['aria-expanded'] });
+    labelSidebarControls();
+    sidebarHideBtn.addEventListener('click', (e) => {
+      toggleSidebar();
+      if (e.detail === 0) cornerToggle.focus();
+    });
+
     const mainEl = document.querySelector('.main');
-    mainEl.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+    // Swipe (NAV-10): sideways only, and never one that starts on a video, a tab list, a carousel or a text box.
+    let swipeStart = null;
+    mainEl.addEventListener('touchstart', (e) => {
+      const from = e.target instanceof Element ? e.target : null;
+      const owned = from && from.closest('video, [role="tablist"], [class*="carousel"], textarea, input, select');
+      swipeStart = owned ? null : { x: e.changedTouches[0].screenX, y: e.changedTouches[0].screenY };
+    }, { passive: true });
     mainEl.addEventListener('touchend', (e) => {
-      const diff = touchStartX - e.changedTouches[0].screenX;
-      if (Math.abs(diff) > 50) { diff > 0 ? nextSlide() : prevSlide(); }
+      if (!swipeStart) return;
+      const dx = swipeStart.x - e.changedTouches[0].screenX;
+      const dy = swipeStart.y - e.changedTouches[0].screenY;
+      swipeStart = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) { dx > 0 ? nextSlide() : prevSlide(); }
     }, { passive: true });
 
     function initSidebarState() {
