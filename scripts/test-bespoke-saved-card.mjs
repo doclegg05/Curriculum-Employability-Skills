@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createDevServer} from './bespoke-dev-server.mjs';
 import {browserType} from './bespoke-test-browser.mjs';
-import {builderDestination, saveControl} from './bespoke-test-navigation.mjs';
+import {builderDestination, clickMenuItem, saveControl} from './bespoke-test-navigation.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {applyPreset, defaultDesign, roleStyleDefaults} from '../bespoke/builder-model.mjs';
 import {EDIT_LINE} from '../bespoke/saved-status.mjs';
@@ -172,7 +172,8 @@ async function asks(page, time) {
   await page.waitForFunction(text => { const d = document.querySelector('#replaceDialog'); return d?.open && d.textContent.includes(text); }, replaceQuestion(time));
 }
 const closed = page => page.waitForFunction(() => !document.querySelector('#replaceDialog')?.open);
-const saveResponse = page => page.waitForResponse(response => response.url().endsWith('/api/bespoke') && response.request().postDataJSON()?.action === 'save');
+const serviceResponse = (page, action) => page.waitForResponse(response => response.url().endsWith('/api/bespoke') && response.request().postDataJSON()?.action === action);
+const saveResponse = page => serviceResponse(page, 'save');
 
 try {
   {
@@ -547,6 +548,31 @@ try {
     assert.deepEqual((await shownDesign(page)).fonts, builtDesign.fonts, 'the browser work is still on screen');
     assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).editCode, SESSION_KEY), 'N3WC-0D32', 'the new code is remembered');
     assert.equal(await recoveryCopy(page), null, 'work that stayed on screen needed no recovery copy');
+  });
+
+  // State 6 saves browser work that is ahead of its own save at once. After the reload a recovered draft
+  // looks the same, and it must stay in this browser until the team chooses Save for the team.
+  await scenario('Recover previous draft stays in this browser until Save for the team', {seed: competing, autosave: quickAutosave}, async (page, calls) => {
+    // The team's saved design goes on screen and the browser work becomes the recovery copy.
+    await showsConflict(page, 'Friday, November 6 at 9:10 AM');
+    await page.locator('#savedUseSaved').click();
+    await savedState(page);
+    const reopened = serviceResponse(page, 'open');
+    await clickMenuItem(page, '#btnRecoverDraft');
+    await reopened;
+    // Moving to another stage is one more moment autosave would run.
+    await builderDestination(page, 'Shared typography');
+    assert.equal(await page.locator('#font-heading').inputValue(), builtDesign.fonts.heading, 'the page shows the recovered design');
+    await page.waitForTimeout(300);
+    assert.deepEqual(saves(calls), [], "the recovered draft is not saved over the team's design");
+    await showsBadge(page, 'Changes not saved');
+    assert.deepEqual((await shownDesign(page)).fonts, builtDesign.fonts, 'the recovered design is the browser draft');
+    const reply = saveResponse(page);
+    await saveControl(page).click();
+    assert.deepEqual((await reply).request().postDataJSON().selection.design.fonts, builtDesign.fonts, 'Save for the team shares the recovered design');
+    await showsBadge(page, 'Saved');
+    await paint(page, 'mauve');
+    await until(() => saves(calls).length === 2, 'autosave is back on after the save the team chose');
   });
 
   await scenario('the header never says saved beside Changes not saved', {seed: {[SESSION_KEY]: session()}}, async page => {
