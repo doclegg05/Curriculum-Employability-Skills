@@ -14,7 +14,7 @@
       "title": "Communicating with the Public",
       "source": {
         "path": "lesson-communicating-with-the-public/index.html",
-        "sha256": "92985bf7617c872421d5581d0428aa287f280394c8152b93bd4734bee4de28a6",
+        "sha256": "62acfc83daf0b2f53f5b8cd58a5c75ad55f2d5f6d6e153593cbbc809c02355bf",
         "status": "ready"
       },
       "roles": {
@@ -287,7 +287,7 @@
       "title": "Controlling Anger",
       "source": {
         "path": "lesson-controlling-anger/index.html",
-        "sha256": "0dea669c3f2517dffeb517d29557146f054eff32cc84192afc19c98e2706a632",
+        "sha256": "156223c9e8d9d85ed945493e6a2a80a664e80cbadd6379ddbfafdcf32464390f",
         "status": "ready"
       },
       "roles": {
@@ -547,7 +547,7 @@
       "title": "Employee Accountability",
       "source": {
         "path": "lesson-employee-accountability/index.html",
-        "sha256": "8e657781516fc7fa61a5f7e002c4ae5086a78f8124016827c6d035f43780a402",
+        "sha256": "bd46fbf3c8a11a66339230b903c865db79d0d7c8d562c32661967fb81be47eb0",
         "status": "ready"
       },
       "roles": {
@@ -810,7 +810,7 @@
       "title": "Interview Skills",
       "source": {
         "path": "lesson-interview-skills/index.html",
-        "sha256": "5d3c489749a527da72b76ec4c14e2c32837849fdff0f780033f594f4cd9c696f",
+        "sha256": "a44a2939f6b76e5b78c353a1651b44abfb75f16b62ea37f79728eaccdfd96b85",
         "status": "ready"
       },
       "roles": {
@@ -1062,7 +1062,7 @@
       "title": "Problem Solving & Decision Making",
       "source": {
         "path": "lesson-problem-solving-and-decision-making/index.html",
-        "sha256": "0f9e2f3db78c38481b1262f2d61e1b6f99a152eea90baf42ce70b4b13fafada3",
+        "sha256": "e00d35b7c5a4825074dbfbdd1b8608e88d423d81c33d71c0a55b791fd11a282e",
         "status": "ready"
       },
       "roles": {
@@ -1324,7 +1324,7 @@
       "title": "Time Management",
       "source": {
         "path": "lesson-time-management/index.html",
-        "sha256": "d03b7eb8c866b5a829cc2be503f5951a5095f239193f0ff8933989face8beebf",
+        "sha256": "80ec17db0f2ffd9388a32ed1c7afcb592214dd81f93880e00151b7b27618dbe4",
         "status": "ready"
       },
       "roles": {

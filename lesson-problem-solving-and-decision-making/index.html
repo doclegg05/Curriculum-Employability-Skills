@@ -222,6 +222,7 @@
     }
 
     .slide-item {
+      display: block; width: 100%; text-align: left; font: inherit; border: 0; background: transparent;
       padding: 0.5rem 1rem;
       cursor: pointer;
       color: rgba(255, 255, 255, 0.5);
@@ -3353,6 +3354,10 @@
       }
       .slide-closing .closing-box .download-prompt { color: rgba(255, 255, 255, 0.75); }
     }
+    /* Center short slides without putting overflow above the scroll origin. */
+    @media (max-width: 768px) {
+      .main section.slide.active { justify-content: safe center; }
+    }
   </style>
   </head>
 <body>
@@ -4319,7 +4324,9 @@
         ul.className = "slide-list";
 
         chapterSlides.forEach(function(s) {
-          var slideItem = document.createElement("li");
+          var row = document.createElement("li");
+          var slideItem = document.createElement("button");
+          slideItem.type = "button";
           slideItem.className = "slide-item";
           slideItem.dataset.slide = s.index;
           slideItem.textContent = s.title;
@@ -4328,7 +4335,8 @@
           slideItem.addEventListener('keydown', function(e) {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
           });
-          ul.appendChild(slideItem);
+          row.appendChild(slideItem);
+          ul.appendChild(row);
         });
 
         li.appendChild(header);

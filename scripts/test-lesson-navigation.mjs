@@ -20,9 +20,6 @@ const DECKS = [
 ];
 // A known gap runs as a todo with its plan, so the gate stays green and the gap stays visible.
 const KNOWN_GAPS = {
-  'lesson-employee-accountability/index.html': {
-    announcer: 'The announcer says the title only. A11Y-05 wants "Slide X of Y: title". Fix with the shared engine.'
-  },
   'SPOKES Builder/template.html': {
     sidebarCue: 'The template has its own collapse button with no words on it. Give it the Hide menu label (NAV-16) when the template is rebuilt.'
   }
@@ -132,7 +129,7 @@ for (const deck of decks) {
       await goTo(page, 3);
       await page.waitForFunction(total => new RegExp(`Slide 3 of ${total}\\b`).test(document.getElementById('slideAnnouncer').textContent), has.total, { timeout: 2500 })
         .catch(async () => assert.fail('announcer said: ' + JSON.stringify(await page.locator('#slideAnnouncer').textContent())));
-    }, { gap: 'announcer' });
+    });
 
     check('a reload comes back to the same slide', async () => {
       await goTo(page, 4);
@@ -297,6 +294,14 @@ for (const deck of decks) {
       await fresh(page);
       await page.locator('.sidebar button', { hasText: /^\s*Print All\s*$/ }).click();
       await page.locator('#printPlanner.open').waitFor();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await page.locator('#printPlanner .print-action-btn.primary:focus').count());
+      await page.keyboard.press('Tab');
+      assert.ok(await page.locator('#printPlanner .print-close:focus').count());
+      await page.keyboard.press('Enter');
+      await stays(page, 1, 'closing the planner with Enter');
+      await page.locator('.sidebar button', { hasText: /^\s*Print All\s*$/ }).click();
       await page.evaluate(() => document.activeElement?.blur());
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('PageDown');
@@ -304,6 +309,33 @@ for (const deck of decks) {
       await page.keyboard.press('Escape');
       await page.locator('#printPlanner.open').waitFor({ state: 'detached' }).catch(() => page.locator('#printPlanner').waitFor({ state: 'hidden' }));
     }, { needs: 'printAll' });
+
+    if (!deck.startsWith('SPOKES Builder')) check('every phone heading and announcement is reachable', async () => {
+      const phone = await browser.newPage({ reducedMotion: 'reduce' });
+      try {
+        await phone.goto(pathToFileURL(path.join(ROOT, deck)).href);
+        await phone.evaluate(() => document.fonts.ready);
+        for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+          await phone.setViewportSize(viewport);
+          const problems = await phone.evaluate(() => {
+            const slides = [...document.querySelectorAll('section.slide')];
+            const errors = [];
+            slides.forEach((slide, index) => {
+              document.querySelector('.slide-item[data-slide="' + index + '"]').click();
+              slide.scrollTop = 0;
+              const heading = slide.querySelector('h1, h2');
+              if (!slide.classList.contains('active') || (heading && heading.getBoundingClientRect().top < slide.getBoundingClientRect().top - 1))
+                errors.push('unreachable heading on ' + (index + 1));
+              const message = document.getElementById('slideAnnouncer').textContent;
+              if (!message.startsWith('Slide ' + (index + 1) + ' of ' + slides.length + ': ') || !message.split(':').slice(1).join(':').trim())
+                errors.push('bad announcement on ' + (index + 1));
+            });
+            return errors;
+          });
+          assert.deepEqual(problems, [], JSON.stringify(viewport) + ': ' + problems.join(', '));
+        }
+      } finally { await phone.close(); }
+    });
 
     check('with reduce motion on, every slide shows all of its text at once', async () => {
       const calm = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });

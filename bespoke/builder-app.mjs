@@ -1636,7 +1636,9 @@ function saveDraft(){
  try{
   if(localStorage.getItem(STORAGE_KEY)!==lastSavedRaw){storageConflict=true;fileNotice('Another tab changed this draft. Download your backup before reopening the newest browser draft.');return false;}
   state.stepId=STEPS[state.step].id;
-  lastSavedRaw=serializeDraft();localStorage.setItem(STORAGE_KEY,lastSavedRaw);
+  const draft=serializeDraft();
+  localStorage.setItem(STORAGE_KEY,draft);
+  lastSavedRaw=draft;
   setSaveStatus(draftStatusText());queueSaveAnnouncement();scheduleAutosave(AUTOSAVE.idleMs);updateCloudChrome();return true;
  }catch{setSaveStatus('Browser storage unavailable. Download a backup.');return false;}
 }

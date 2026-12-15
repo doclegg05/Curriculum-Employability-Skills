@@ -2,7 +2,7 @@
 window.SPOKES_PRINT_MANIFEST = {
   "version": 1,
   "lessonTitle": "Time Management",
-  "sourceHash": "435c0fd258f75f3c36f9fb3617e6013229ab16854824a2b1f216bda6ed6d2d9f",
+  "sourceHash": "52fdfdd12fd307525563b4d2c1850910b0c4bc2cd5a64ed9996066e087c77119",
   "pictures": [
     {
       "slide": 1,

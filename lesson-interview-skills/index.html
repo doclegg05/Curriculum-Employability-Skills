@@ -206,6 +206,7 @@
     }
 
     .slide-item {
+      display: block; width: 100%; text-align: left; font: inherit; border: 0; background: transparent;
       padding: 0.5rem 1rem;
       cursor: pointer;
       color: rgba(255,255,255,0.5);
@@ -3357,6 +3358,10 @@
       .slide-closing .closing-box h3 { order: 4; margin: 1.75rem 0 0 !important; font-size: 1.2rem !important; }
       .slide-closing .closing-box .download-resource { order: 5; justify-content: flex-start !important; margin-top: 1rem !important; }
     }
+    /* Center short slides without putting overflow above the scroll origin. */
+    @media (max-width: 768px) {
+      .main section.slide.active { justify-content: safe center; }
+    }
   </style>
   </head>
 <body>
@@ -4481,7 +4486,7 @@
           '<ul class="slide-list">';
 
         chapterSlides.forEach(s => {
-          html += '<li class="slide-item" tabindex="0" role="button" data-slide="' + s.index + '">' + s.title + '</li>';
+          html += '<li><button type="button" class="slide-item" data-slide="' + s.index + '">' + s.title + '</button></li>';
         });
 
         html += '</ul></li>';

@@ -255,7 +255,7 @@ There are no predefined theme packages. Each lesson's design is made for that le
 
 ### A11Y-20 — Readable Text Contrast
 - **Severity:** CRITICAL
-- **Validation:** computed. `scripts/a11y-check.mjs` measures the first slide of every deck. Other slides need review until that check covers them.
+- **Validation:** computed. `scripts/a11y-check.mjs` checks the full opening page and each subsequent active slide. Manually review contrast on images, textures and gradients.
 - **Rule:** All text must reach WCAG AA contrast against the background behind it: 4.5:1, or 3:1 for text at least 24px (19px if bold). On a gradient or texture, the ratio must hold against every color in it. This applies to every slide, including title, chapter-divider and closing slides. The six lessons released on September 23, 2026 are measured against the committed baseline in `scripts/a11y-baseline.json`; new lessons must have no contrast failures.
 - **Rationale:** Color combinations are open, so a combination can put a palette color on a background where it can't be read. The fixed palette alone doesn't guarantee readable slides.
 

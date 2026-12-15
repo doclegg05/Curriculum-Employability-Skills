@@ -1,5 +1,5 @@
 {
-  "$comment": "Shrink-only allowlist for scripts/a11y-check.mjs (axe-core WCAG A/AA, first slide view over file://). Keyed by deck then axe rule id -> allowed node count at baseline time. Entries may be removed or lowered as violations are fixed; never raised or added to admit a new violation. Regenerate with: node scripts/a11y-check.mjs --update",
+  "$comment": "Shrink-only allowlist for scripts/a11y-check.mjs (axe-core WCAG A/AA, full page and active slides over file://). Keyed by deck then axe rule id -> allowed node count at baseline time. Entries may be removed or lowered as violations are fixed; never raised or added to admit a new violation. Regenerate with: node scripts/a11y-check.mjs --update",
   "axeCoreTags": [
     "wcag2a",
     "wcag2aa",
@@ -7,21 +7,11 @@
     "wcag21aa"
   ],
   "decks": {
-    "lesson-communicating-with-the-public": {
-      "list": 7
-    },
-    "lesson-controlling-anger": {
-      "list": 7
-    },
-    "lesson-employee-accountability": {
-      "list": 7
-    },
-    "lesson-interview-skills": {
-      "list": 7
-    },
-    "lesson-problem-solving-and-decision-making": {
-      "list": 7
-    },
+    "lesson-communicating-with-the-public": {},
+    "lesson-controlling-anger": {},
+    "lesson-employee-accountability": {},
+    "lesson-interview-skills": {},
+    "lesson-problem-solving-and-decision-making": {},
     "lesson-time-management": {}
   }
 }

@@ -52,6 +52,7 @@
         line-height: 1;
       }
       .print-modal {
+        margin: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box;
         position: fixed;
         inset: 0;
         z-index: 5000;
@@ -255,7 +256,7 @@
 
   function ensureModal() {
     if (document.getElementById("printPlanner")) return;
-    const modal = document.createElement("div");
+    const modal = document.createElement("dialog");
     modal.className = "print-modal";
     modal.id = "printPlanner";
     modal.setAttribute("role", "dialog");
@@ -332,10 +333,12 @@
     renderPrintPlannerRows();
     const modal = document.getElementById("printPlanner");
     modal?.classList.add("open");
+    modal.showModal();
     modal?.querySelector("#studentCopyCount")?.focus();
   }
 
   function closePrintPlanner() {
+    document.getElementById("printPlanner")?.close();
     document.getElementById("printPlanner")?.classList.remove("open");
     document.querySelector(".print-all-btn")?.focus();
   }
@@ -484,10 +487,24 @@
   }
 
   function init() {
-    injectStyles();
-    ensureModal();
-    insertPrintButton();
-    bindModalEvents();
+    // Employee Accountability already supplies its own resource table and events.
+    if (!document.getElementById("printPlanner")) {
+      injectStyles();
+      ensureModal();
+      insertPrintButton();
+      bindModalEvents();
+    }
+    const planner = document.getElementById("printPlanner");
+    planner.addEventListener("close", () => planner.classList.remove("open"));
+    planner.addEventListener("keydown", event => {
+      if (event.key !== "Tab") return;
+      const controls = planner.querySelectorAll("button:enabled, input:enabled");
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    });
   }
 
   if (document.readyState === "loading") {

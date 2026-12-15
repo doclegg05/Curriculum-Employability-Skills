@@ -74,7 +74,7 @@ async function build(page, handout) {
     return found;
   });
   if (problems.length) throw new Error(`${handout.source}: ${problems.join('; ')}`);
-  const pdf = await page.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: { top: 0, right: 0, bottom: 0, left: 0 } });
+  const pdf = await page.pdf({ tagged: true, format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: { top: 0, right: 0, bottom: 0, left: 0 } });
   const pages = pageCount(pdf);
   if (pages !== handout.pages) throw new Error(`${handout.source}: made ${pages} page(s), the list says ${handout.pages}`);
   fs.writeFileSync(path.join(root, handout.pdf), pdf);

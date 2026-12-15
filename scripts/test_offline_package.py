@@ -1,5 +1,6 @@
 """Tests for build-offline-package.py, the teachers' offline lessons copy."""
 import base64
+import json
 import re
 import shutil
 import subprocess
@@ -8,6 +9,8 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+
+from release_materials import MANIFEST, pdf_inventory
 
 BUILDER = Path(__file__).parent / "build-offline-package.py"
 DATE = "2026-10-15"
@@ -62,6 +65,7 @@ TRACKED = {
     "lesson-alpha/Handouts/sheet.pdf": "pdf",
     "lesson-alpha/Teacher-Resources/guide.pdf": "pdf",
     "lesson-alpha/Source Material/raw.docx": "raw",
+    "lesson-alpha/Teacher-Resources/notes.PPTX": "internal",
     "lesson-alpha/.gitignore": "*.tmp",
     "lesson-alpha/.hidden/notes.txt": "local tool state",
     "lesson-beta/index.html": "<html lang='en'></html>",
@@ -75,6 +79,8 @@ def make_repo(root, overrides=None):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    (root / MANIFEST).parent.mkdir(exist_ok=True)
+    (root / MANIFEST).write_text(json.dumps(pdf_inventory(root, list(files))))
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)
     (root / "lesson-alpha" / "untracked.txt").write_text("local only")
@@ -102,6 +108,9 @@ class OfflinePackageBuild(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp)
+
+    def test_source_presentations_are_never_distributed(self):
+        self.assertFalse((self.files / "lesson-alpha/Teacher-Resources/notes.PPTX").exists())
 
     def test_build_succeeds(self):
         self.assertEqual(self.result.returncode, 0, self.result.stdout + self.result.stderr)
@@ -177,6 +186,14 @@ class OfflinePackageFailures(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
+
+    def test_changed_pdf_blocks_the_zip(self):
+        make_repo(self.repo)
+        (self.repo / "lesson-alpha/Handouts/sheet.pdf").write_text("changed")
+        result = run_builder(self.repo, self.out)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("PDF added, removed or changed", result.stderr)
+        self.assertFalse((self.out / f"{PACKAGE}.zip").exists())
 
     def test_missing_caption_file_fails(self):
         html = LESSON_HTML.replace("videos/clip.vtt", "videos/gone.vtt")

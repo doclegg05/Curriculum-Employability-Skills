@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime
-import json
 import re
 import shutil
 import subprocess
@@ -37,23 +36,17 @@ from html import escape
 from pathlib import Path
 from urllib.parse import unquote
 
+from release_materials import MANIFEST, InputError, check_pdfs, copy_files, ready_lessons, select_files
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_PREFIX = "SPOKES-Lessons-Offline-"
 FILES_DIR = "lesson-files"
 START_PAGE = "START HERE.html"
-SHARED_PATHS = (
-    "Dashboard.html",
-    "SPOKES-Logo.png",
-    "fonts",
-    "scripts/print-slides.js",
-    "scripts/print-planner.js",
-)
-EXCLUDED_FOLDER = "Source Material"
 # Windows Extract All fails past 260 characters. A zip path of 190 leaves room
 # for C:\Users\<name>\Downloads\ plus the zip's own folder name, which Extract
 # All adds on top of the folder inside the zip.
 MAX_ZIP_PATH = 190
-ALREADY_COMPRESSED = {".mp4", ".jpg", ".jpeg", ".png", ".webp", ".wdp", ".pdf", ".pptx", ".docx", ".woff2"}
+ALREADY_COMPRESSED = {".mp4", ".jpg", ".jpeg", ".png", ".webp", ".pdf", ".woff2"}
 
 REFERENCE = re.compile(r"""(?:\bsrc|\bhref|\bposter|\bdata-src)\s*=\s*["']([^"'#?]*)|url\(\s*["']?([^"')#?]*)""")
 NOT_A_FILE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//|\$\{)", re.IGNORECASE)
@@ -61,10 +54,6 @@ CAPTION_TRACK = re.compile(r'(<track\b[^>]*?\bsrc=")([^"]+)(")')
 PRINT_PICTURE = re.compile(r"""["']([^"']+\.(?:jpg|jpeg|png|webp))["']""")
 BESPOKE_ITEM = re.compile(r'[ \t]*<li>\s*<a\b[^>]*\bhref="bespoke/[^"]*"[^>]*>.*?</a>\s*</li>[ \t]*\n?', re.DOTALL)
 BESPOKE_LINK = re.compile(r'[ \t]*<a\b[^>]*\bhref="bespoke/[^"]*"[^>]*>.*?</a>[ \t]*\n?', re.DOTALL)
-
-
-class InputError(Exception):
-    """The repo cannot be read: no registry, no released lessons, git failed."""
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -79,46 +68,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--no-zip", action="store_true", help="build the folder only")
     return parser.parse_args(argv)
-
-
-def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
-    if result.returncode != 0:
-        raise InputError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
-    return result.stdout
-
-
-def ready_lessons(root: Path) -> list[str]:
-    """Folder names of the lessons the registry marks ready."""
-    try:
-        registry = json.loads((root / "lesson-registry.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise InputError(f"cannot read lesson-registry.json: {error}") from error
-    folders = [
-        Path(entry["path"]).parent.as_posix()
-        for entry in registry.get("lessons", [])
-        if entry.get("status") == "ready"
-    ]
-    if not folders:
-        raise InputError("lesson-registry.json has no lessons with status ready")
-    return folders
-
-
-def belongs_in_copy(rel: str) -> bool:
-    parts = rel.split("/")
-    return EXCLUDED_FOLDER not in parts and not any(part.startswith(".") for part in parts)
-
-
-def select_files(root: Path, lessons: list[str]) -> list[str]:
-    listed = git(root, "ls-files", "-z", "--", *lessons, *SHARED_PATHS).split("\0")
-    return sorted(rel for rel in listed if rel and belongs_in_copy(rel))
-
-
-def copy_files(root: Path, files: list[str], dest: Path) -> None:
-    for rel in files:
-        target = dest / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / rel, target)
 
 
 def embed_captions(page: Path) -> list[str]:
@@ -221,6 +170,7 @@ def build(root: Path, out: Path, built: datetime.date, make_zip: bool) -> list[s
     problems += broken_references(package.resolve(), [page.resolve() for page in pages])
     problems += missing_print_pictures(lesson_dirs)
     problems += overlong_paths(package)
+    problems += check_pdfs(files_root, files, root / MANIFEST)
     if problems:
         shutil.rmtree(package)
         return problems

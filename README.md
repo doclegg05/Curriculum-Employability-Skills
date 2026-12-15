@@ -111,9 +111,9 @@ python3 scripts/build-offline-package.py
 ```
 
 It writes `dist/SPOKES-Lessons-Offline-<date>/` and a zip of that folder, about
-550 MB. Only lessons marked `ready` in `lesson-registry.json` go in, with their
-Handouts, Teacher-Resources and print pictures. Source Material, BeSpoke and the
-build tools stay out. Chrome and Edge won't load caption files from a local
+570 MB. Only lessons marked `ready` in `lesson-registry.json` go in, with their
+audited PDFs, media and print pictures. Source presentations, Source Material,
+BeSpoke and build tools stay out. Chrome and Edge won't load caption files from a local
 folder, so the build embeds each caption file in its lesson page. It stops if
 any link in the copy points at a file the copy doesn't have.
 
@@ -127,6 +127,37 @@ Teachers unzip it and open `START HERE.html`, which carries their instructions.
 A copy never updates itself. Build and share a new one after lessons change.
 `scripts/quality.sh` runs the build tests and the browser check, so a lesson
 change that would break the offline copy fails the gate.
+
+## Distribution checks
+
+Both the website and offline builder compare every released PDF with
+`config/released-pdfs.json`. Keep the existing filenames when replacing PDFs.
+Stage new materials in Git so the builders can see them. After changing handout
+HTML, run `node scripts/build-handouts.mjs` to create tagged PDFs. For other
+documents, export with accessibility tags and preserve the original reading order.
+
+Inspect changed pages and review their text, links, tags and image descriptions.
+Run `uv run scripts/audit-release-pdfs.py --update` only after review, then inspect
+the manifest diff. Without `--update` it checks the existing inventory. The audit
+looks for structure trees, marked page content and SharePoint references in text
+and links. It cannot certify reading order, image text or PDF/UA conformance.
+
+Build a local static website with `python3 scripts/website-release.py`. It prints
+the candidate folder under `dist/`. Use that path in the following checks.
+
+```bash
+python3 scripts/website-release.py --check <candidate-folder>
+node scripts/check-website-release.mjs <candidate-folder>
+```
+
+The first check compares every staged file with the checkout. The second opens
+the dashboard, released lessons and BeSpoke code entry in Chromium with requests
+intercepted locally. These commands do not publish anything. Keep the inventory
+and `.nojekyll` with the candidate. After an authorized publication, run
+`python3 scripts/website-release.py --check-live` from the release checkout.
+It reads the publisher inventory and samples the public entry points. A mismatch
+or missing inventory fails the check. Hosted team Save/Open/Send requires
+separate verification.
 
 ## Current Status (high level)
 

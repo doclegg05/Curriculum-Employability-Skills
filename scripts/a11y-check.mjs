@@ -1,5 +1,5 @@
 // Computed accessibility check for the lesson decks: axe-core (WCAG A/AA,
-// real computed contrast) over the first slide view of every lesson-*/index.html,
+// real computed contrast) over the full page and each active slide of every lesson-*/index.html,
 // loaded over file:// exactly as a classroom machine opens them.
 //
 // Usage:  node scripts/a11y-check.mjs            — check against the baseline
@@ -67,16 +67,26 @@ async function auditDecks(decks) {
           )
       );
       await page.addScriptTag({ content: axeSource });
-      const axe = await page.evaluate(
-        (tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
-        AXE_TAGS
-      );
-      const ruleCounts = Object.fromEntries(
-        axe.violations
-          .map((v) => [v.id, v.nodes.length])
-          .sort(([a], [b]) => a.localeCompare(b))
-      );
-      results.push({ deck, ruleCounts });
+      // The first pass includes the whole page (especially the sidebar). On
+      // later slides isolate the active content to avoid counting chrome twice.
+      const { counts, problems, total } = await page.evaluate(async tags => {
+        const slides = [...document.querySelectorAll('section.slide')];
+        if (!slides.length) throw new Error('No lesson slides');
+        const counts = {}, problems = [];
+        for (const [index, slide] of slides.entries()) {
+          if (index) document.querySelector('.slide-item[data-slide="' + index + '"]').click();
+          if (!slide.classList.contains('active')) throw new Error('Failed to open slide ' + (index + 1));
+          await document.fonts.ready;
+          const result = await window.axe.run(index ? slide : document, { runOnly: { type: 'tag', values: tags } });
+          for (const { id, nodes } of result.violations) {
+            counts[id] = (counts[id] || 0) + nodes.length;
+            problems.push('slide ' + (index + 1) + ' ' + id + ' ' + nodes.map(n => n.target.join(' ')).join(', '));
+          }
+        }
+        return { counts, problems, total: slides.length };
+      }, AXE_TAGS);
+      for (const problem of problems) console.log('  ' + deck + ': ' + problem);
+      results.push({ deck, ruleCounts: counts, total });
       await page.close();
     }
   } finally {
@@ -127,13 +137,17 @@ async function main() {
     const summary = rules.length === 0
       ? "clean"
       : rules.map(([rule, n]) => `${rule}: ${n}`).join(", ");
-    console.log(`  ${result.deck} — ${summary}`);
+    console.log(`  ${result.deck} (${result.total} slides) — ${summary}`);
   }
 
   if (update) {
+    const prior = await loadBaseline();
+    if (prior && compareToBaseline(results, prior).failures.length) {
+      throw new Error("Refusing to increase the accessibility baseline. Fix the reported violations first.");
+    }
     const baseline = {
       $comment:
-        "Shrink-only allowlist for scripts/a11y-check.mjs (axe-core WCAG A/AA, first slide view " +
+        "Shrink-only allowlist for scripts/a11y-check.mjs (axe-core WCAG A/AA, full page and active slides " +
         "over file://). Keyed by deck then axe rule id -> allowed node count at baseline time. " +
         "Entries may be removed or lowered as violations are fixed; never raised or added " +
         "to admit a new violation. Regenerate with: node scripts/a11y-check.mjs --update",

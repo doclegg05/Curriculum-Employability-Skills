@@ -2,7 +2,7 @@
 window.SPOKES_PRINT_MANIFEST = {
   "version": 1,
   "lessonTitle": "Employee Accountability",
-  "sourceHash": "0ff9d6220c5c7d55d1547d0499f63d35216661b319252682293afbb1b6adcc5a",
+  "sourceHash": "d75bdcb6e60fc6a8c7335afee0ce2a879da487146430c1d8c7a2bde8338ddc26",
   "pictures": [
     {
       "slide": 1,

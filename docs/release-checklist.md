@@ -50,6 +50,13 @@ Use this checklist before merging or publishing any lesson.
 - [ ] Deferred issues logged with SLA category
 - [ ] Lesson registry entry updated (`lesson-registry.json`)
 
+## 7) Distribution
+
+- [ ] Run the [distribution checks](../README.md#distribution-checks). Review changed PDF reading order and links before accepting new hashes.
+- [ ] Verify the offline ZIP and the staged website come from the same reviewed checkout.
+- [ ] Use the staged contents for a future authorized publication. Remove obsolete public files when replacing a previous release.
+- [ ] After publication, compare the live inventory and entry points with the release checkout. Record hosted BeSpoke acceptance separately.
+
 ## Release Decision
 
 - [ ] **Release Approved** (no Critical defects)

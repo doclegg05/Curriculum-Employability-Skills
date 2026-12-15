@@ -94,7 +94,7 @@ async function scenario(name, {seed = {}, local = false, autosave = {enabled: fa
     page.setDefaultTimeout(10000);
     try {
       await page.goto(local ? server.baseUrl + '/bespoke/' : 'https://bespoke.test/bespoke/');
-      await run(page, calls);
+      await run(page, calls, data);
     } catch (error) {
       // A page file that failed to load is the likelier cause of a timeout, so say so.
       if (failedFetches.length) error.message += `\nPage files that failed to load: ${failedFetches.join('; ')}`;
@@ -221,6 +221,31 @@ try {
     await paint(page, 'accent');
     await until(() => saves(calls).length === 2, 'autosave sends the next change');
     await showsBadge(page, 'Saved');
+  });
+
+  await scenario("a temporary draft write failure allows the next edit to autosave", {
+    seed: {[SESSION_KEY]: session()}, autosave: {enabled: true, idleMs: 150, stepMs: 150}
+  }, async (page, calls, data) => {
+    await savedState(page);
+    await page.evaluate(key => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === key) {
+          window.failedDraftWrite = true;
+          throw new DOMException('Temporary write failure', 'QuotaExceededError');
+        }
+        return original.call(this, name, value);
+      };
+      window.resumeWrites = () => { Storage.prototype.setItem = original; };
+    }, DRAFT_KEY);
+    await paint(page, 'mauve');
+    assert.equal(await page.evaluate(() => window.failedDraftWrite), true);
+    await page.evaluate(() => window.resumeWrites());
+    await paint(page, 'accent');
+    await until(() => saves(calls).length === 1, 'autosave recovers after a failed local write');
+    await showsBadge(page, 'Saved');
+    const draft = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), DRAFT_KEY);
+    assert.deepEqual(draft.design, data.selection.design);
   });
 
   await scenario("state 3: an opened save shows its time, colors and the edit line", {seed: {[SESSION_KEY]: session()}}, async page => {

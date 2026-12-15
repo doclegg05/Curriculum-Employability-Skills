@@ -2,7 +2,7 @@
 window.SPOKES_PRINT_MANIFEST = {
   "version": 1,
   "lessonTitle": "Communicating with the Public",
-  "sourceHash": "b72fb917517ddf90c3cfd1a83fe30c69e8d5a24cdd7915b992237fdc18c304e5",
+  "sourceHash": "bff2af229c3cd664ea3a9e62778db690907acf1533ec377b77f235c917057077",
   "pictures": [
     {
       "slide": 1,

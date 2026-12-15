@@ -11,3 +11,9 @@ exclude:
   - vendor/cache/
   - vendor/gems/
   - vendor/ruby/
+  # Original presentations contain internal references in notes and metadata.
+  # The staged static site omits them too. Keep them off repository-based Pages.
+  - "lesson-communicating-with-the-public/Teacher-Resources/Communicating with the Public PowerPoint Example 2026.pptx"
+  - "lesson-interview-skills/Teacher-Resources/Updated_Interview_Skills_Presentation Edited 01.29.26 (2).pptx"
+  - "lesson-problem-solving-and-decision-making/Teacher-Resources/2026 Problem Solving & Decision Making.pptx"
+  - dist/

@@ -116,6 +116,9 @@ if [ -d node_modules/playwright ] && [ -d node_modules/axe-core ]; then
   offline_out="$(mktemp -d)"
   python3 scripts/build-offline-package.py --no-zip --out "$offline_out"
   node scripts/check-offline-package.mjs "$offline_out"/SPOKES-Lessons-Offline-*
+  echo "==> website candidate opens with all requests intercepted locally"
+  python3 scripts/website-release.py --stage "$offline_out/site"
+  node scripts/check-website-release.mjs "$offline_out/site"
   rm -rf "$offline_out"
   echo "==> print slides dialog and lesson printouts"
   node --test scripts/test-print-slides-browser.mjs scripts/test-print-slides-lessons.mjs
@@ -140,7 +143,7 @@ node scripts/readability-gate.mjs --baseline --format html \
   lesson-*/index.html \
   || echo "readability baseline step failed (non-blocking)"
 
-# Computed accessibility (axe-core WCAG A/AA, first slide view of every deck
+# Computed accessibility (axe-core WCAG A/AA, whole page and all active slides of every deck
 # over file://). Ratchet: fails only on violations beyond the committed
 # shrink-only allowlist scripts/a11y-baseline.json. The Node harness deps
 # (devDependencies: playwright + axe-core) are test-only — the decks need
