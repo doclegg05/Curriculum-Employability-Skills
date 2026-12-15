@@ -1,0 +1,14 @@
+{
+  "schema": "bespoke-review-package/v1",
+  "submissionId": "2026-12-15-7436f9f3954ddc25",
+  "selectionSha256": "7436f9f3954ddc2567c4e13fa021a726c46d55738f06ecd92c1053881219dde4",
+  "chosenOption": null,
+  "files": {
+    "selection.json": "4e06e8c0da6327ee5681eba48de98dcb08593fe0233f307643717a66adb5dac6",
+    "design.css": "142a73f274010e335fad9271438cd70c7cbd99065cd6c544a587156b92e54641",
+    "build-contract.json": "683bb209d12578322f82a5aeaaa105daf68f13d87c2b7c8db979919738e7944e",
+    "component-samples.html": "4812dbf91df74a104302a3b3bbd296b0640641ce2e6d4eb954085e24dd974a9e",
+    "review.html": "07262689e6f2b53814b4d4179743b9df29d102a4b2275d09be74eed4ac05ebfc"
+  },
+  "reviewStatus": "Ready for review on request."
+}
