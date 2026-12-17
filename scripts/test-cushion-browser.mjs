@@ -2,6 +2,7 @@
 // Browser test for the Cushion Challenge: class mode, change pick, Back, Change this answer, reload, mode switch.
 // Run outside the agent sandbox: npm install && npx playwright install chromium && node scripts/test-cushion-browser.mjs
 // CHROME=/path/to/chrome overrides the Playwright browser.
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
@@ -10,13 +11,33 @@ const url = "file://" + GAME + "?mode=class";
 
 (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  // Chrome blocks caption files on file:// pages; the hosted site loads them and the offline
-  // package embeds them (decision 2026-10-15 in .claude/MEMORY.md). Ignore only that message.
-  const FILE_VTT_BLOCKED = /^Unsafe attempt to load URL file:\S+\.vtt from frame with URL file:/;
-  page.on("console", (m) => { if (m.type() === "error" && !FILE_VTT_BLOCKED.test(m.text())) errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.setDefaultTimeout(15000);
+  async function clip(name, duration) {
+    const v = page.locator("video");
+    for (const el of [v, page.locator(".scene .next")]) {
+      const box = await el.boundingBox();
+      assert.ok(box.y + box.height <= 768, name + " projector fit " + (box.y + box.height));
+    }
+    await page.setViewportSize({width: 375, height: 800});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " phone width");
+    await page.setViewportSize({width: 1366, height: 768});
+    assert.equal(await v.locator("source").getAttribute("src"), name + ".mp4");
+    const caption = await v.locator("track").getAttribute("src");
+    assert.equal(decodeURIComponent(caption.split(",")[1]), readFileSync(GAME.replace("cushion-challenge.html", name + ".vtt"), "utf8").trim());
+    await v.evaluate(async video => {
+      video.muted = true;
+      video.playbackRate = 8;
+      await video.play();
+    });
+    await page.waitForFunction(() => document.querySelector("video").ended);
+    const info = await v.evaluate(video => [video.duration, video.textTracks[0].mode, video.textTracks[0].cues.length]);
+    assert.ok(Math.abs(info[0] - duration) < 0.025, "AAC padding must stay under 25 ms");
+    assert.deepEqual(info.slice(1), ["showing", {"save-first": 4, "flat-tire": 6, "meet-jess-intro": 10}[name]]);
+  }
   await page.goto(url);
   await page.evaluate(() => localStorage.clear());
   await page.goto(url);
@@ -26,6 +47,10 @@ const url = "file://" + GAME + "?mode=class";
   const key = (k) => page.keyboard.press(k);
   const log = [];
 
+  await page.click('[data-go="intro"]');
+  await clip("meet-jess-intro", 33);
+  await page.click('[data-go="payday"]');
+  await clip("save-first", 11);
   await next();                                   // Month 1
   await key("A"); await key("B");                 // $10 then change to $25
   assert.equal(await page.isEnabled('.choice[data-key="A"]'), true, "choices stay live before reveal");
@@ -37,7 +62,16 @@ const url = "file://" + GAME + "?mode=class";
   await next(); await key("A"); await reveal();   // auto yes
   assert.equal(await amt(), "$200");
   await next(); await key("B"); await reveal();   // planned
-  await next();                                   // tire
+  await next();
+  await clip("flat-tire", 15.5);
+  assert.equal(await amt(), "$300");
+  assert.doesNotMatch(await page.textContent("body main"), /\$120/);
+  assert.doesNotMatch(await page.textContent("#announce"), /repair/i);
+  await page.reload();
+  assert.equal(await amt(), "$300");
+  await page.click('[data-go="repair"]');
+  assert.match(await page.textContent("h2"), /\$120/);
+  await page.reload();
   assert.equal(await amt(), "$180"); log.push("tire month $180");
   await next(); await key("C"); await reveal();   // ask
   await next(); await key("A"); await reveal();   // refund 0
@@ -65,6 +99,8 @@ const url = "file://" + GAME + "?mode=class";
   assert.equal(await page.isEnabled('.choice[data-key="A"]'), true, "later answer was cleared");
   await key("A"); await reveal();                 // pictures from cushion
   await next();                                   // tire, busy month
+  assert.equal(await amt(), "$170");
+  await page.click('[data-go="repair"]');
   assert.equal(await amt(), "$50"); log.push("redo path: 200-30=170, tire -120 = $50");
 
   await page.click("#mode");                      // to solo with nothing pending

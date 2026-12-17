@@ -154,9 +154,15 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
 .ghost { font: inherit; font-weight: 600; cursor: pointer; border: 2px solid var(--line); background: transparent; color: var(--ink); border-radius: 12px; padding: 12px 20px; min-height: 52px; }
 
 .intro-video { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; background: var(--royal); border: 4px solid var(--gold); }
-.fig { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-.fig svg { flex: 0 0 auto; }
-.fig > div { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.scene { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: center; }
+.scene > div { min-width: 0; display: grid; gap: 0.7rem; }
+@media (min-width: 960px) {
+  .class-mode .scene { grid-template-columns: 1fr 1fr; line-height: 1.35; }
+  .class-mode .scene > div { gap: 0.45rem; }
+  .class-mode .wrap:has(.scene) header { padding: 0.65rem 1rem; gap: 0.4rem; }
+  .class-mode .stage:has(.scene) { padding: 1rem; }
+  .class-mode .wrap:has(.scene) .steps li { padding: 2px 6px; }
+}
 
 .card-out { border: 4px solid var(--gold); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
 .card-out .t { font-family: var(--font-heading); font-size: 1.5rem; color: var(--head); }
@@ -232,16 +238,20 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
     var GOAL = 250, PAY = 400, WEEKS = 4, TIRE = 120, FEE = 12, JAR = 40, PICS = 30, DEFAULT_SPLIT = 25, REFUND_TOTAL = 1200;
     var LAST = 9;
     var QUESTION_SCREEN = { save1: 1, acct: 2, auto: 3, pics: 4, snap: 6, refund: 7 };
-    var OPTIONS = { save1: [10, 25, 50, 0], acct: ["jar", "fee", "bankon"], auto: ["yes", "no"],
+    var OPTIONS = { save1: [10, 25, 50, 0], acct: ["jar", "fee", "bankon"], auto: ["yes", "no", "reminder"],
                     pics: ["emergency", "planned"], snap: ["stop", "hide", "ask"], refund: [0, 100, 300, 600] };
 
     function fresh() { return { v: 2, screen: 0, furthest: 0, answers: {}, revealed: {} }; }
     function copy(s) {
-      return { v: 2, screen: s.screen, furthest: s.furthest, answers: Object.assign({}, s.answers), revealed: Object.assign({}, s.revealed) };
+      return Object.assign({}, s, { answers: Object.assign({}, s.answers), revealed: Object.assign({}, s.revealed) });
     }
     function answered(s, name) { return Object.prototype.hasOwnProperty.call(s.answers, name); }
 
+    function validRoutine(account, value) {
+      return value === "no" || (account === "jar" ? value === "reminder" : value === "yes" && (account === "bankon" || account === "fee"));
+    }
     function choose(s, name, value, classMode) {
+      if (name === "auto" && !validRoutine(s.answers.acct, value)) return s;
       if (s.revealed[name] || OPTIONS[name].indexOf(value) < 0) return s;
       var t = copy(s);
       t.answers[name] = value;
@@ -255,12 +265,20 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
       return t;
     }
     function next(s) {
+      if (s.pendingRepair) return s;
       var t = copy(s);
       t.screen = Math.min(LAST, s.screen + 1);
+      if (t.screen === 5) t.pendingRepair = true;
       t.furthest = Math.max(s.furthest, t.screen);
       return t;
     }
-    function back(s) { var t = copy(s); t.screen = Math.max(0, s.screen - 1); return t; }
+    function showRepair(s) {
+      if (!s.pendingRepair) return s;
+      var t = copy(s);
+      delete t.pendingRepair;
+      return t;
+    }
+    function back(s) { var t = copy(s); delete t.pendingRepair; t.screen = Math.max(0, s.screen - 1); return t; }
     function changeAnswer(s, name) {
       var from = QUESTION_SCREEN[name], t = copy(s);
       Object.keys(QUESTION_SCREEN).forEach(function (q) {
@@ -283,7 +301,8 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
       var save1 = get("save1"), acct = get("acct"), auto = get("auto");
       var split = save1 > 0 ? save1 : DEFAULT_SPLIT;
       function monthSaving(month, busy) {
-        if (auto === "yes") add("split", "Split deposit, " + WEEKS + " paydays", split * WEEKS, month);
+        if (acct === "jar" && auto === "reminder") add("hand", "Cash set aside after reminders, " + WEEKS + " paydays", split * WEEKS, month);
+        else if (auto === "yes" && validRoutine(acct, auto)) add("split", "Split deposit, " + WEEKS + " paydays", split * WEEKS, month);
         else if (auto === "no" && save1 > 0 && !busy) add("hand", "Moved to savings by hand", save1 * WEEKS, month);
         else if (auto === "no") add("none", busy ? "Busy month, money never moved" : "Nothing moved to savings", 0, month);
       }
@@ -294,13 +313,15 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
       monthSaving(2, false);
       if (get("pics") === "emergency") add("pics", "School pictures from cushion", -PICS, 2);
       if (s.screen >= 5) {
-        tireHit = true;
         monthFee(3);
         monthSaving(3, true);
         if (acct === "jar") add("jar", "Dipped into the jar", -JAR, 3);
-        var paid = Math.min(cushion, TIRE);
-        shortfall = TIRE - paid;
-        add("tire", "Flat tire repair", -paid, 3);
+        if (!s.pendingRepair) {
+          tireHit = true;
+          var paid = Math.min(cushion, TIRE);
+          shortfall = TIRE - paid;
+          add("tire", "Flat tire repair", -paid, 3);
+        }
       }
       if (get("refund") !== null) {
         monthFee(4);
@@ -351,6 +372,7 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
       if (!ok) return fresh();
       var t = fresh();
       t.screen = raw.screen;
+      if (raw.screen === 5 && raw.pendingRepair === true) t.pendingRepair = true;
       t.furthest = typeof raw.furthest === "number" && raw.furthest % 1 === 0 && raw.furthest <= LAST ? Math.max(raw.furthest, raw.screen) : raw.screen;
       Object.keys(OPTIONS).forEach(function (q) {
         if (Object.prototype.hasOwnProperty.call(raw.answers, q) && OPTIONS[q].indexOf(raw.answers[q]) >= 0) {
@@ -358,12 +380,18 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
           if (raw.revealed[q] === true) t.revealed[q] = true;
         }
       });
+      // Older games could send payroll to a jar. Keep earlier votes and ask again.
+      if (answered(t, "auto") && !validRoutine(t.answers.acct, t.answers.auto)) {
+        t.screen = Math.min(t.screen, QUESTION_SCREEN.auto);
+        delete t.pendingRepair;
+        return changeAnswer(t, "auto");
+      }
       return t;
     }
 
     return { GOAL: GOAL, PAY: PAY, WEEKS: WEEKS, TIRE: TIRE, FEE: FEE, JAR: JAR, PICS: PICS, DEFAULT_SPLIT: DEFAULT_SPLIT,
              REFUND_TOTAL: REFUND_TOTAL, QUESTION_SCREEN: QUESTION_SCREEN, fresh: fresh, choose: choose, reveal: reveal,
-             next: next, back: back, changeAnswer: changeAnswer, isCounted: isCounted, summary: summary,
+             next: next, showRepair: showRepair, back: back, changeAnswer: changeAnswer, isCounted: isCounted, summary: summary,
              headline: headline, tireOutcome: tireOutcome, ledgerLines: ledgerLines, load: load };
   })();
   /* cushion-model:end */
@@ -379,6 +407,7 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
   var STEPS = ["Meet Jess", "Month 1", "Month 2", "Month 3", "Month 4", "How it went", "Your turn"];
 
   var s;
+  var showIntro = false;
   var KEY = "cushion-challenge-v2";
   var FIRST = ["Pick an amount to save first each payday", "Open a safe place for savings", "Set up one automatic transfer or split deposit", "Ask my caseworker one question about saving", "Plan part of my tax refund before it arrives"];
 
@@ -387,6 +416,10 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
   try { if (localStorage.getItem("cushion-mode") === "solo") classMode = false; } catch (e) {}
   var qm = /[?&]mode=(solo|class)\b/.exec(location.search);
   if (qm) classMode = qm[1] === "class";
+  // Explicit launches have separate progress. A new projector tab starts clean.
+  var classroomLaunch = classMode;
+  KEY += classroomLaunch ? "-class" : "-solo";
+  function progressStore() { return classroomLaunch ? sessionStorage : localStorage; }
   function applyMode() {
     document.documentElement.classList.toggle("class-mode", classMode);
     var b = document.getElementById("mode");
@@ -458,20 +491,102 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
   function next(label) { return '<div class="actions"><button type="button" class="next" data-go="next">' + (label || "Next") + '</button></div>'; }
   function saveOpt(v) { return { v: v, t: "Save " + money(v) + " first each payday", d: money(v * WEEKS) + " this month" }; }
 
+  // Local files cannot load sibling caption tracks in Chromium. Keep the offline
+  // copies in sync with the hosted WebVTT tracks (test-cushion-browser.mjs).
+  var offlineCaptions = {
+    "meet-jess-intro": `WEBVTT
+
+00:00:00.000 --> 00:00:03.600
+It is morning in a small West Virginia town.
+
+00:00:03.600 --> 00:00:06.900
+This is Jess. She's a mom of two,
+getting lunches packed
+
+00:00:06.900 --> 00:00:09.900
+and backpacks zipped before the school bus arrives.
+
+00:00:09.900 --> 00:00:13.400
+She is also stepping into a hopeful new chapter today
+
+00:00:13.400 --> 00:00:16.000
+because she just started a new job.
+
+00:00:16.000 --> 00:00:18.700
+During her break at work, Jess checks her phone.
+
+00:00:18.700 --> 00:00:21.700
+The screen shows a standard payday notification,
+
+00:00:21.700 --> 00:00:24.700
+but every payday, her money already has a job:
+
+00:00:24.700 --> 00:00:28.400
+rent, lights, gas, groceries, and the kids.
+
+00:00:28.600 --> 00:00:32.900
+[On screen] Which of those costs
+helps Jess get to work?`,
+    "save-first": `WEBVTT
+
+00:00:00.000 --> 00:00:02.000
+[Chime] It’s payday for Jess.
+
+00:00:02.190 --> 00:00:03.740
+Jess wants a cushion,
+
+00:00:03.740 --> 00:00:06.840
+just enough that one bad week
+doesn’t turn into a crisis.
+
+00:00:07.980 --> 00:00:09.680
+Can you help her build it?`,
+    "flat-tire": `WEBVTT
+
+00:00:00.000 --> 00:00:01.460
+[Keys jingle. Engine starts.]
+
+00:00:01.510 --> 00:00:02.890
+[Month 3 · On the way to work]
+
+00:00:02.930 --> 00:00:04.380
+Then life happens.
+
+00:00:04.540 --> 00:00:07.250
+[A thump, then air hissing.]
+
+00:00:08.370 --> 00:00:10.360
+A bill nobody saw coming.
+
+00:00:11.560 --> 00:00:15.450
+[On screen] A flat tire.
+What do we need to know?`,
+  };
+  function sceneVideo(name, label) {
+    var track = location.protocol === "file:" ?
+      "data:text/vtt;charset=utf-8," + encodeURIComponent(offlineCaptions[name]) : name + ".vtt";
+    return '<video class="intro-video" controls preload="none" playsinline poster="' + name + '.jpg" aria-label="' + label + '">' +
+      '<source src="' + name + '.mp4" type="video/mp4">' +
+      '<track kind="captions" src="' + track + '" srclang="en" label="English" default></video>';
+  }
+
   /* ---------- screens ---------- */
   var screens = [
     function intro() {
-      return '<span class="kicker">Meet Jess</span>' +
-        '<video class="intro-video" controls preload="none" playsinline poster="Meet_Jess_poster.jpg" aria-label="Video: Meet Jess, about one minute">' +
-        '<source src="Meet_Jess.mp4" type="video/mp4">' +
-        '<track kind="captions" src="Meet_Jess.vtt" srclang="en" label="English" default>' +
-        '</video>' +
-        '<div class="fig"><div>' +
+      if (showIntro) {
+        return '<div class="scene">' + sceneVideo("meet-jess-intro", "Meet Jess, 33 seconds") +
+          '<div><span class="kicker">Meet Jess</span><h2 tabindex="-1">Which of those costs helps Jess get to work?</h2>' +
+          '<div class="actions"><button type="button" class="next" data-go="payday">Continue to Save First</button></div></div></div>';
+      }
+      return '<div class="scene">' + sceneVideo("save-first", "Save First, 11 seconds") +
+        '<div><span class="kicker">Save First</span>' +
         '<h2 tabindex="-1">Jess Just Started a New Job</h2>' +
         '<p>Jess is a mom of two. She found work through SPOKES and still gets SNAP. Her take-home pay is <b>' + money(PAY) + '</b> a week. Every dollar has a job: rent, lights, gas, food, the kids.</p>' +
         '<p>Her goal is a small cushion, so one bad week doesn\'t turn into a crisis. You\'ll make her choices for four months of paydays.</p>' +
         '<p class="fine">Jess and her numbers are made up. Nobody shares their own money in this activity.</p>' +
-        '</div></div>' + next("Start Month 1");
+        '<p><b>What needs to be covered before the next payday?</b></p>' +
+        '<div class="actions"><button type="button" class="next" data-go="next">Start Month 1</button>' +
+        '<button type="button" class="ghost" data-go="intro">Meet Jess · 33 seconds</button></div></div></div>';
     },
     function month1() {
       var v = picked("save1");
@@ -503,6 +618,21 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
     },
     function automate() {
       var save1 = picked("save1"), amt = save1 > 0 ? save1 : M.DEFAULT_SPLIT, v = picked("auto");
+      if (picked("acct") === "jar") {
+        var cash = '<span class="kicker">Month 2</span><h2 tabindex="-1">How Will Jess Remember to Save Cash?</h2>' +
+          '<p>Payroll cannot send money to a jar. ' + (save1 === 0 ? 'This month Jess can try ' : 'Jess can keep setting aside ') +
+          money(amt) + ' in cash each payday. What would help?</p>' +
+          choices("auto", [
+            { v: "reminder", t: "Set a payday reminder", d: "Put the cash away by hand" },
+            { v: "no", t: "Decide each payday", d: "No reminder" }
+          ]);
+        if (v === null) return cash;
+        if (!open("auto")) return cash + revealBtn("auto");
+        return cash + (v === "reminder"
+          ? fb("A Payday Reminder", "In this example Jess follows the reminder each week and puts away " + money(amt * WEEKS) + " this month.")
+          : fb("No Reminder", "In this example Jess misses the chance to put cash aside during a busy Month 3.", true)) +
+          monthLedger(2) + next();
+      }
       var h = '<span class="kicker">Month 2</span><h2 tabindex="-1">Should Jess Make Saving Automatic?</h2>' +
         '<p>Her employer can split her direct deposit, sending <b>' + money(amt) + '</b> to savings every payday, <b>' + money(amt * WEEKS) + '</b> a month, before she sees it.</p>' +
         choices("auto", [
@@ -535,6 +665,13 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
       return h + next("Go to Month 3");
     },
     function month3() {
+      if (s.pendingRepair) {
+        return '<div class="scene">' + sceneVideo("flat-tire", "The Flat Tire, 15.5 seconds") +
+          '<div><span class="kicker">Month 3</span><h2 tabindex="-1">A Flat Tire on the Way to Work</h2>' +
+          '<p>Jess needs the car. What do we need to know before deciding what to do?</p>' +
+          monthLedger(3) +
+          '<div class="actions"><button type="button" class="next" data-go="repair">Reveal the repair cost</button></div></div></div>';
+      }
       var m = M.summary(s);
       var h = '<span class="kicker">Month 3</span><h2 tabindex="-1">Flat Tire on the Way to Work: ' + money(TIRE) + '</h2>' + monthLedger(3);
       var tire = M.tireOutcome(m);
@@ -611,7 +748,8 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
     var save1 = picked("save1"), acct = picked("acct");
     sort(save1 > 0, "Saved first every payday", "Waited to save what was left");
     sort(acct === "bankon", "Chose a safe, low-fee account", acct === "fee" ? "Lost money to account fees every month" : "Kept cash where it was easy to spend");
-    sort(picked("auto") === "yes", "Made saving automatic", "Skipped saving in a busy month");
+    if (acct === "jar") sort(picked("auto") === "reminder", "Followed a payday reminder to put cash aside", "Skipped saving in a busy month");
+    else sort(picked("auto") === "yes", "Made saving automatic", "Skipped saving in a busy month");
     sort(picked("pics") === "planned", "Kept planned costs out of the cushion", "Used the cushion for a planned cost");
     sort(picked("snap") === "ask", "Asked her caseworker instead of guessing", "Acted on a rumor about benefits");
     sort(picked("refund") > 0, "Planned her refund before spending it", "Spent the whole refund");
@@ -630,7 +768,7 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
     h += '<p>' + HEADLINE[key] + '</p>';
     if (!covered) h += fb("The Flat Tire Left Her " + money(m.shortfall) + " Short", "Her savings ran out before the repair was paid.", true);
     h += resultsLists();
-    h += '<div class="why"><span class="tag">The whole idea</span><p><b>Save a little first, automatically, somewhere safe, so a small cushion protects your family. You can do it while on benefits.</b></p></div>';
+    h += '<div class="why"><span class="tag">The whole idea</span><p><b>When essentials are covered, choose an amount, a safe place and a routine you can repeat.</b></p></div>';
     return h + '<div class="actions"><button type="button" class="next" data-go="next">Your turn</button><button type="button" class="ghost" data-go="restart">Play again</button></div>';
   }
 
@@ -640,16 +778,20 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
     var q = Object.keys(M.QUESTION_SCREEN).filter(function (k) { return M.QUESTION_SCREEN[k] === s.screen; })[0];
     var change = q && open(q) && s.screen < s.furthest
       ? '<button type="button" class="ghost" data-change="' + q + '">Change this answer</button>' : "";
-    return '<div class="actions"><button type="button" class="ghost" data-go="back">← Back</button>' + change + '</div>';
+    return '<div class="actions"><button type="button" class="ghost" data-go="back"><span aria-hidden="true">← </span>Back</button>' + change + '</div>';
   }
 
   function render(focus) {
+    // A new screen or pending vote must not expose the previous result.
+    if ($("announce").textContent) $("announce").textContent = "";
+    var video = $("stage").querySelector("video");
+    if (video) video.pause();
     steps();
     meter();
     $("stage").dataset.tone = ["navy", "blue", "green", "green", "green", "gold", "gold", "mauve", "green", "blue"][s.screen];
     $("stage").innerHTML = screens[s.screen]() + navRow();
     if (focus) { var h = $("stage").querySelector("h2"); if (h) h.focus({ preventScroll: false }); }
-    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+    try { progressStore().setItem(KEY, JSON.stringify(s)); } catch (e) {}
   }
 
   function showFeedback() {
@@ -664,9 +806,15 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
     s = M.choose(s, name, value, classMode);
     render(false);
     if (open(name)) { announceChange(before); showFeedback(); }
-    else { var r = $("stage").querySelector("[data-reveal]"); if (r) r.focus(); }
+    else {
+      var r = $("stage").querySelector("[data-reveal]");
+      if (r) {
+        r.setAttribute("aria-label", "Reveal what happens. Current choice: " + $("stage").querySelector(".picked .ct").innerText.replace(/\s+/g, " "));
+        r.focus();
+      }
+    }
   }
-  function go(fn) { s = fn(s); render(true); window.scrollTo({ top: 0 }); }
+  function go(fn) { showIntro = false; s = fn(s); render(true); window.scrollTo({ top: 0 }); }
 
   $("stage").addEventListener("click", function (e) {
     var b = e.target.closest("button");
@@ -681,13 +829,19 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
       var first = $("stage").querySelector(".choice"); if (first) first.focus();
     }
     if (b.dataset.go === "next") { var far = s.furthest; go(M.next); if (s.screen > far) announceChange(before); }
+    if (b.dataset.go === "intro" || b.dataset.go === "payday") {
+      showIntro = b.dataset.go === "intro";
+      render(true);
+      window.scrollTo(0, 0);
+    }
+    if (b.dataset.go === "repair") { go(M.showRepair); announceChange(before); }
     if (b.dataset.go === "back") go(M.back);
     if (b.dataset.go === "restart") go(M.fresh);
   });
 
   $("mode").addEventListener("click", function () {
     classMode = !classMode;
-    try { localStorage.setItem("cushion-mode", classMode ? "class" : "solo"); } catch (e) {}
+    if (!qm) { try { localStorage.setItem("cushion-mode", classMode ? "class" : "solo"); } catch (e) {} }
     applyMode();
     render(false);
   });
@@ -718,7 +872,7 @@ button:focus-visible, input:focus-visible, label:focus-within { outline: 3px sol
   function start(data) {
     applyMode();
     var saved = data && data.s;
-    if (!saved) { try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { saved = null; } }
+    if (!saved) { try { saved = JSON.parse(progressStore().getItem(KEY) || "null"); } catch (e) { saved = null; } }
     s = M.load(saved);
     render(false);
   }

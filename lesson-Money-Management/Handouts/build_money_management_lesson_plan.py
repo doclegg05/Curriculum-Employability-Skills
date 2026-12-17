@@ -87,7 +87,8 @@ HANDOUTS = [
 ONLINE = [
     "Money Management intro animation, narrated, with captions: lesson-Money-Management/Money Management "
     "Intro (narrated).mp4 and intro-narration/money-management-intro.vtt",
-    "The Cushion Challenge with the Meet Jess video: Part-2-Save-Money-Before-You-Spend-It-Britt/"
+    "Save First presentation and notes: Part-2-Save-Money-Before-You-Spend-It-Britt/save-first.html and teaching-notes.html",
+    "Full Cushion Challenge for the extension: Part-2-Save-Money-Before-You-Spend-It-Britt/"
     "cushion-challenge.html",
     "Part 2 Teacher's Guide: Teacher-Resources/Part2_Save_First_Teachers_Guide.pdf",
     "Lesson flow, a two-page view of this plan for the team: lesson-Money-Management/lesson-flow.pdf",
@@ -106,7 +107,7 @@ ACTIVITY_PLAN = [
       "Ask learners to name kinds of costs a family runs into. Take the kind of cost, never an amount."],
      ["Intro animation (captioned)", "Projector, speakers"]),
     ("Introduction", "", "5 minutes",
-     ["Play the one-minute Meet Jess video, moved here from Part 2. Jess and her numbers are made up; no one "
+     ["Open Meet Jess in the Save First teaching notes. Play the 33-second introduction. Jess and her numbers are made up; no one "
       "shares their own money today.",
       "State the seven objectives and review the rubric once.", SEGMENT_STEPS],
      ["Meet Jess video (captioned)", "Rubric"]),
@@ -118,12 +119,12 @@ ACTIVITY_PLAN = [
       "Objective 1. Rubric row 1."],
      ["Pay stub and sort handout", "Slides: set at build"]),
     ("Presentation", "Know and Plan: Part 2, Save First (Britt)", "12 minutes",
-     ["Jess moment: payday, and she decides to save before she spends.",
+     ["Play Save First (11 seconds). What needs to be covered before the next payday?",
       "Teach: pay yourself first, keep it somewhere safe, make it automatic.",
-      "Core activity: The Cushion Challenge in Class mode. The full game takes about 10 minutes of votes; until "
-      "a short version exists, stop after Month 3 or let this segment run long.",
-      "Objective 2. Rubric row 1."],
-     ["The Cushion Challenge", "Part 2 Teacher's Guide"]),
+      "Use the 13-slide Save First presentation. Compare a week with room to save and a week when Jess needs gas. "
+      "Play The Flat Tire. Wait for predictions before revealing the cost, then compare what is still owed.",
+      "Partners explain an amount, place and routine. Circle a private step. Pass to Money Leaks. Objective 2. Rubric row 1."],
+     ["Save First presentation and teaching notes", "My First Step cards"]),
     ("Presentation", "Keep More of It: Part 4, Money Leaks (Whitney)", "12 minutes",
      ["Jess moment: small costs that add up over a month. The owner writes the slide.",
       "Teach: a small daily cost is a big yearly cost.",

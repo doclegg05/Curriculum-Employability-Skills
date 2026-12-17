@@ -38,7 +38,7 @@ Britt decided these on October 27, 2026.
 | 1 Warm-Up, 5 min | Intro animation, Britt's team | Learners name kinds of costs, not amounts | |
 | 2 Introduction, 5 min | Meet Jess, objectives, rubric | Meet Jess video, moved here from Part 2 | |
 | 3 Presentation: Know and Plan | Part 1 Know Your Money, Helena and Hilary | Read a pay stub, then sort money into cash and SNAP | NGPF needs and wants, W-4 quiz |
-| | Part 2 Save First, Britt | Cushion Challenge paydays | Full game with How It Went |
+| | Part 2 Save First, Britt | [12-minute presentation](Part-2-Save-Money-Before-You-Spend-It-Britt/save-first.html) and [teaching notes](Part-2-Save-Money-Before-You-Spend-It-Britt/teaching-notes.html) | Full game with How It Went |
 | 4 Presentation: Keep More of It | Part 4 Money Leaks, Whitney | Leak math table and Smart Plug matching | Personal leak assessment |
 | | Part 6 Lower Your Bills, Catherine | Sheet 2, Review a Bill | Sheets 3 to 8, Stretching guide as a take-home |
 | | Part 3 & 5 Shop Smarter and Use Technology, Todd | Empty. Should cover in-store tactics and a weekly money in and out tool | |
@@ -111,7 +111,7 @@ Git tracks only Part 2. Git ignores the other part folders until licenses and dr
 | Part | Folder | State |
 |---|---|---|
 | 1 | `Part-1-Know-Your-Money-Helena-and-Hilary/` | Raw materials, mostly NGPF and CFPB. Several assume a middle-class surplus budget, which the topic map rules out. Nothing yet covers keeping cash and SNAP separate. |
-| 2 | `Part-2-Save-Money-Before-You-Spend-It-Britt/` | Built as a 10-minute mini-WIPPEA around the Cushion Challenge. As a segment, the game is the core activity. Its Meet Jess warm-up and How It Went screen fold into the lesson's opening and closing or get trimmed. The lesson plan and guide are in `Teacher-Resources/`. |
+| 2 | `Part-2-Save-Money-Before-You-Spend-It-Britt/` | Use the 13-slide Save First presentation after Part 1. Play Meet Jess in the shared introduction. Save the full Cushion Challenge for the optional extension. |
 | 3 & 5 | `Part-3-and-5-Shop-Smarter-and-Use-Technology-Todd/` | Empty. Day-one objective 3 (in-store tactics) depends on it. |
 | 4 | `Part-4-Find-Your-Money-Leaks-Whitney/` | A worksheet plus a facilitation guide, a good fit for the audience. It names banks by brand, which breaks the topic map's cite-or-abstain rule. |
 | 6 | `Part-6-Lower-Your-Bills-Catherine/` | Two drafts totaling 19 pages, more than one segment can use. The 9-sheet Lower Your Bills packet fits the segment. The Stretching Your Budget guide reads like a take-home for the whole lesson. |
@@ -143,8 +143,8 @@ Git tracks only Part 2. Git ignores the other part folders until licenses and dr
 - `Old Money Management Module/` holds the 7 original files. Git ignores it.
 - `Previous-Lesson-Deck/slides.html` is the 28-slide deck redesigned from that module. It is reference only, not part of the new lesson.
 
-## Known stale items
+## Part 2 instructor package
 
-- The Part 2 Teacher's Guide PDF and lesson plan still list the Cushion Challenge at `lesson-Money-Management/cushion-challenge.html`.
-- The guide's source script is fixed. Since November 9, 2026 it also matches the rebalanced Cushion Challenge: Month labels, the $120 tire, the habit and refund split, and Back. The script uses `fpdf2`, `fonttools` and `brotli`, not `reportlab`. Britt rebuilt the PDF on November 9, 2026; two later text fixes (the tire note for an empty cushion and the checklist path) need one more rebuild.
-- The Part 2 lesson plan still uses Payday labels. The game now says Month 1 to Month 4.
+Run `python3 scripts/package-save-first.py` from the repository root. Extract the ZIP and open `START HERE.html`. The presentation and the solo activity have separate entry points. Use the full game in Class mode for extra practice. The 12-minute path is in the [Part 2 plan](Teacher-Resources/Part2_Save_First_Lesson_Plan.pdf).
+
+After changing the deck, run `node scripts/test-save-first.mjs --capture` to refresh print slides before rebuilding the package.

@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Money Management · Video review</title>
+<style>
+body{margin:0 auto;padding:24px 16px;max-width:930px;font:17px/1.45 system-ui;color:#00133f;background:#edf3f7}h1{font:normal clamp(30px,5vw,46px) Georgia;margin:6px 0 18px}small{font-weight:700;letter-spacing:.12em;color:#004071}nav{display:flex;flex-wrap:wrap;gap:6px}button{background:white;color:#004071;font:inherit;border:1px solid #004071;padding:10px 13px;border-radius:6px;cursor:pointer}button[aria-pressed=true]{color:white;background:#004071}button:focus-visible,video:focus-visible{outline:4px solid #ad8806}video{display:block;aspect-ratio:16/9;width:100%;background:#00133f;margin:14px 0}p{margin:8px 0}strong{color:#004071}summary{cursor:pointer;padding:10px 0}details{margin-top:12px;border-top:1px solid #d1d3d4}
+</style>
+<small>SPOKES &nbsp; / &nbsp; INSTRUCTOR REVIEW</small><h1>Money Management</h1>
+<nav aria-label="Choose a clip"><button>1 · Budget</button><button>2 · Meet Jess</button><button>3 · Save First</button><button>4 · Flat tire</button></nav>
+<video controls playsinline preload="auto" aria-label="Current video"></video>
+<button id="version" hidden></button>
+<div aria-live="polite"><strong id="when"></strong><p id="ask"></p></div>
+<details><summary>Transcript and screen text</summary><div id="words"></div></details>
+<script>
+const clips=[["01-money-management.mp4", [[1.5, 3.482, "Welcome to Money Management and Budget."], [7.5, 8.71, "Money comes in."], [8.76, 11.83, "That's your income, whatever it\nlooks like for you this month."], [14.8, 17.567, "Then money goes out,\nin a lot of directions."], [20.5, 23.99, "Some of these you have to pay.\nOthers you get to choose."], [27.0, 31.148, "Needs keep you housed, fed,\nconnected, and able to get to work."], [33.5, 35.88, "Wants are the extras\nthat make life better."], [35.93, 39.843, "Streaming, dining out, games, new shoes."], [40.5, 42.55, "A budget gives every dollar a job."], [42.6, 46.1, "Needs first, then savings,\neven if it's a little."], [50.0, 51.8, "Here's one to think about."], [51.9, 54.9, "[On screen] What would Jess check first?"]]], ["02-meet-jess.mp4", [[0.0, 3.6, "It is morning in a small West Virginia town."], [3.6, 6.9, "This is Jess. She's a mom of two,\ngetting lunches packed"], [6.9, 9.9, "and backpacks zipped before the school bus arrives."], [9.9, 13.4, "She is also stepping into a hopeful new chapter today"], [13.4, 16.0, "because she just started a new job."], [16.0, 18.7, "During her break at work, Jess checks her phone."], [18.7, 21.7, "The screen shows a standard payday notification,"], [21.7, 24.7, "but every payday, her money already has a job:"], [24.7, 28.4, "rent, lights, gas, groceries, and the kids."], [28.6, 32.9, "[On screen] Which of those costs\nhelps Jess get to work?"]]], ["03-save-first.mp4", [[0.0, 2.0, "[Chime] It\u2019s payday for Jess."], [2.19, 3.74, "Jess wants a cushion,"], [3.74, 6.84, "just enough that one bad week\ndoesn\u2019t turn into a crisis."], [7.98, 9.68, "Can you help her build it?"]]], ["04-flat-tire.mp4", [[0.0, 1.46, "[Keys jingle. Engine starts.]"], [1.51, 2.89, "[Month 3 \u00b7 On the way to work]"], [2.93, 4.38, "Then life happens."], [4.54, 7.25, "[A thump, then air hissing.]"], [8.37, 10.36, "A bill nobody saw coming."], [11.56, 15.45, "[On screen] A flat tire.\nWhat do we need to know?"]]], ["03-save-first-v1.mp4", [[0.65, 2.0, "Jess wants a cushion,"], [2.0, 5.2, "just enough that one bad week\ndoesn\u2019t turn into a crisis."], [5.35, 6.6, "Can you help her build it?"], [6.65, 7.98, "[On screen] It\u2019s payday for Jess."]]], ["04-flat-tire-v1.mp4", [[0.0, 1.32, "[On screen] Month 3. On the way to work."], [1.35, 2.72, "Then life happens."], [2.8, 5.05, "[A car stops beside the road.]"], [5.1, 7.15, "A bill nobody saw coming."], [7.8, 12.4, "[On screen] A flat tire.\nWhat do we need to know?"]]]];
+const prompts=[['Warm-up · 55 seconds','Read the final question aloud. Invite a cost Jess would need to cover before setting money aside.'],['Shared introduction · 33 seconds','Which of those costs helps Jess get to work? Use this introduction once.'],['Part 2 opening · 11 seconds','Jess takes home $400 this week. What needs to be covered before the next payday?'],['Part 2 at 07:00 · 15.5 seconds','Ask what the class needs to know. Wait for a prediction before revealing the $120 price on storyboard frame 8.']];
+const v=document.querySelector('video'),btn=[...document.querySelectorAll('nav button')];
+const captions=v.addTextTrack('captions','English','en');
+function select(i,first=false){
+const variant=document.querySelector('#version'),clip=clips[first?i+2:i];
+variant.hidden=i<2;
+variant.textContent=first?'Watch cinematic cut':'Compare first cut';
+variant.onclick=()=>{select(i,!first);v.play().catch(()=>{})};
+v.pause();v.src=clip[0];v.setAttribute('aria-label',btn[i].textContent);v.load();
+btn.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+captions.mode='hidden';for(const c of Array.from(captions.cues))captions.removeCue(c);
+const out=document.querySelector('#words');out.replaceChildren();
+for(const [a,b,t] of clip[1]){const c=new VTTCue(a,b,t);if(t.startsWith('[On screen]'))c.line=1;captions.addCue(c);const p=document.createElement('p');p.textContent=t;out.append(p)}
+captions.mode='showing';document.querySelector('#when').textContent=first?'First cut · '+(i===2?'8':'12.5')+' seconds':(i>1?'Cinematic cut · ':'')+prompts[i][0];document.querySelector('#ask').textContent=prompts[i][1];
+}
+btn.forEach((b,i)=>b.onclick=()=>select(i));select(2);
+</script></html>

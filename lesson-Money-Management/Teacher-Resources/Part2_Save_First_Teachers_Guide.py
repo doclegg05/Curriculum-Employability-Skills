@@ -127,16 +127,16 @@ def build_guide():
 
     pdf.slide_entry(1, "Meet Jess", "Story Intro")
     pdf.speaking_notes(
-        "Part 2 runs about 10 minutes and is taught as one idea through one story. "
+        "Use this guide for the optional four-month game. For the 12-minute presentation, use Teaching notes. "
         "Before class, open The Cushion Challenge on the classroom screen and press Start over. "
         "It opens in Class mode: large text for the projector, lettered choices, and answers that wait "
         "until you reveal them. Check that the Class mode button at the top says On.\n\n"
-        "Play the Meet Jess video at the top of the screen (about one minute, captions on). "
-        "It introduces Jess, a mom of two who found work through SPOKES, and ends by asking the class to help her.\n\n"
+        "If the class has not met Jess, select Meet Jess and play the 33-second introduction. "
+        "Ask which cost helps her get to work. Select Continue to Save First. Play Save First with captions.\n\n"
         "Then point to the facts on screen: she still gets SNAP, her take-home pay is $400 a week, and every dollar "
         "already has a job. Her goal is a small cushion so one bad week does not turn into a crisis."
     )
-    pdf.video("Meet Jess (about one minute, captioned)")
+    pdf.video("Save First (11 seconds). Optional introduction: Meet Jess (33 seconds).")
     pdf.discussion(
         "Ask: 'What is one surprise cost families run into?' "
         "Take two or three quick answers. Ask for the kind of cost, never the amount."
@@ -203,10 +203,10 @@ def build_guide():
 
     pdf.slide_entry(4, "Month 2: Make Saving Automatic?", "Class Vote")
     pdf.speaking_notes(
-        "Jess's employer can split her direct deposit so the same amount goes to savings every payday.\n\n"
-        "Expected answer: yes. If the class says no, Jess skips saving during a busy Month 3 -- "
+        "With a jar, choose a payday reminder or decide each payday. Cash must be moved by hand. In this example Jess follows the reminder. With an account, discuss a split deposit.\n\n"
+        "With no reminder or split deposit, Jess skips saving during a busy Month 3 -- "
         "the class will see the difference on the meter.\n\n"
-        "Pop-up line to say: 'Set it once. Automatic saving does not depend on remembering or willpower.'"
+        "Ask how Jess could adjust the routine if she needs that money for essentials."
     )
 
     pdf.slide_entry(5, "Month 2: Emergency or Planned?", "Class Vote")
@@ -225,7 +225,7 @@ def build_guide():
 
     pdf.slide_entry(6, "Month 3: Flat Tire", "Story Event")
     pdf.speaking_notes(
-        "No vote here. The screen applies this month's saving, then a $120 flat tire hits.\n\n"
+        "Play The Flat Tire (15.5 seconds). Ask what the class needs to know. The meter shows the cushion before the repair. Wait for a prediction, then select Reveal the repair cost to show the $120 bill and the result.\n\n"
         "If the cushion covered it, point out what that prevented: no late rent, no borrowing, no missed shift. "
         "If Jess came up a little short, note that a slightly bigger cushion would have covered it. "
         "If she had nothing saved, the screen says she borrowed the whole repair: point out that even "
@@ -268,8 +268,8 @@ def build_guide():
         "what held her back. If the refund did most of the work, point that out: a flat tire does not wait "
         "for refund season. "
         "Read the one-sentence idea at the bottom aloud.\n\n"
-        "Use the class's votes during the game as evidence of understanding. Learners who chose save-first, "
-        "a safe account, automation, and asking a caseworker have met the objective."
+        "Listen to each learner explain a choice. A group vote alone cannot show individual understanding. Ask about "
+        "an amount, a safe place and a repeatable routine."
     )
     pdf.discussion(
         "Ask: 'Which one choice made the biggest difference for Jess?' "
@@ -306,7 +306,7 @@ def build_guide():
     pdf.checklist([
         ("The Cushion Challenge (HTML)", "cushion-challenge.html in the Part 2 folder"),
         ("Projector, smart board, or shared screen", "Open the game, press Start over, check Class mode is On"),
-        ("Speakers for the Meet Jess video", "Video and captions play inside the game"),
+        ("Speakers for the three clips", "Video and captions play inside the game"),
         ("My First Step cards", "Part2_My_First_Step_Cards.pdf, 4 per page, cut apart"),
         ("Part 2 Lesson Plan", "Teacher-Resources folder"),
         ("Pens or pencils", "For paper cards"),

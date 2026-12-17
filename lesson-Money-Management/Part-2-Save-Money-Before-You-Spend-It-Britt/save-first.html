@@ -1,0 +1,2633 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- TEMPLATE: Replace the title below with "Save First — SPOKES" -->
+    <title>Money Management · Save First — SPOKES</title>
+    <style>
+      /* ================================================================
+       SPOKES DESIGN SYSTEM — DO NOT MODIFY THIS CSS
+       This entire <style> block is the SPOKES brand standard.
+       Copy it verbatim into every new lesson.
+       ================================================================ */
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      @font-face {
+        font-family: "DM Serif Display";
+        src: url("../../fonts/dm-serif-display-latin.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      @font-face {
+        font-family: "DM Serif Display";
+        src: url("../../fonts/dm-serif-display-italic-latin.woff2") format("woff2");
+        font-weight: 400;
+        font-style: italic;
+        font-display: swap;
+      }
+
+      @font-face {
+        font-family: "Outfit";
+        src: url("../../fonts/outfit-latin.woff2") format("woff2");
+        font-weight: 300 800;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      :root {
+        --primary: #007baf;
+        --accent: #37b550;
+        --dark: #004071;
+        --light: #ffffff;
+        --muted: #edf3f7;
+        --gray: #60636b;
+        --gold: #d3b257;
+        --royal: #00133f;
+        --mauve: #a7253f;
+        --offwhite: #d1d3d4;
+        --muted-gold: #ad8806;
+        --font-heading: "DM Serif Display", serif;
+        --font-body: "Outfit", sans-serif;
+      }
+
+      body {
+        font-family: var(--font-body);
+        background: var(--dark);
+        color: var(--dark);
+        overflow: hidden;
+        height: 100vh;
+      }
+
+      /* Layout */
+      .container {
+        display: flex;
+        height: 100vh;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        width: 280px;
+        background: var(--dark);
+        padding: 2rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        transition:
+          width 0.3s ease,
+          padding 0.3s ease,
+          opacity 0.3s ease;
+        flex-shrink: 0;
+        position: relative;
+      }
+
+      .sidebar.collapsed {
+        width: 52px;
+        padding: 1rem 0.5rem;
+        overflow: hidden;
+      }
+
+      .sidebar.collapsed .sidebar-title,
+      .sidebar.collapsed .resources-section,
+      .sidebar.collapsed .slide-counter,
+      .sidebar.collapsed .slide-list,
+      .sidebar.collapsed .chapter-arrow {
+        display: none;
+      }
+
+      .sidebar.collapsed .chapter-header {
+        justify-content: center;
+        border-left-color: transparent;
+        padding: 0.6rem 0.25rem;
+      }
+
+      .sidebar.collapsed .chapter-header > span:last-child {
+        display: none;
+      }
+
+      .sidebar.collapsed .wippea-badge {
+        font-size: 0.7rem;
+        padding: 0.25rem 0.35rem;
+      }
+
+      .sidebar-toggle {
+        position: absolute;
+        top: 1rem;
+        left: 1rem;
+        z-index: 300;
+        background: var(--dark);
+        color: var(--light);
+        border: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 1.1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          background 0.2s ease,
+          transform 0.2s ease;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .sidebar-toggle:hover {
+        background: var(--primary);
+        transform: scale(1.05);
+      }
+
+      .sidebar-toggle:active {
+        transform: scale(0.95);
+      }
+
+      .sidebar-collapse-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.15);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        color: var(--light);
+        font-size: 0.85rem;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 1rem auto 0;
+        transition: background 0.2s ease;
+        flex-shrink: 0;
+      }
+
+      .sidebar-collapse-btn:hover {
+        background: rgba(255, 255, 255, 0.25);
+      }
+
+      .sidebar-collapse-btn:focus-visible {
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+      }
+
+      .sidebar-title {
+        color: var(--gold);
+        font-size: 0.875rem;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        margin-bottom: 2rem;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .chapter-list {
+        list-style: none;
+        flex: 1;
+      }
+
+      .chapter-item {
+        margin-bottom: 0.25rem;
+      }
+
+      .chapter-header {
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        cursor: pointer;
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 0.95rem;
+        transition: all 0.3s ease;
+        border-left: 3px solid transparent;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        width: 100%;
+        border-top: 0;
+        border-right: 0;
+        border-bottom: 0;
+        background: transparent;
+        text-align: left;
+      }
+
+      .chapter-header:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--light);
+      }
+
+      .chapter-item.active > .chapter-header {
+        background: rgba(0, 123, 175, 0.25);
+        color: var(--light);
+        border-left-color: var(--gold);
+      }
+
+      .chapter-arrow {
+        font-size: 0.7rem;
+        transition: transform 0.3s ease;
+      }
+
+      .chapter-item.expanded .chapter-arrow {
+        transform: rotate(90deg);
+      }
+
+      .wippea-badge {
+        display: inline-block;
+        font-size: 0.6rem;
+        font-weight: 700;
+        letter-spacing: 1px;
+        padding: 0.15rem 0.4rem;
+        border-radius: 4px;
+        text-transform: uppercase;
+        flex-shrink: 0;
+      }
+
+      .wippea-badge.w {
+        background: var(--gold);
+        color: var(--dark);
+      }
+      .wippea-badge.i {
+        background: var(--primary);
+        color: var(--light);
+      }
+      .wippea-badge.p {
+        background: var(--accent);
+        color: var(--light);
+      }
+      .wippea-badge.e {
+        background: var(--gold);
+        color: var(--dark);
+      }
+      .wippea-badge.a {
+        background: var(--dark);
+        color: var(--gold);
+        border: 1px solid var(--gold);
+      }
+
+      .slide-list {
+        list-style: none;
+        max-height: 0;
+        overflow: hidden;
+        transition: max-height 0.3s ease;
+        padding-left: 1rem;
+      }
+
+      .chapter-item.expanded .slide-list {
+        max-height: 500px;
+      }
+
+      .slide-item {
+        padding: 0.5rem 1rem;
+        cursor: pointer;
+        color: rgba(255, 255, 255, 0.72);
+        font-size: 0.85rem;
+        border-radius: 6px;
+        transition: all 0.2s ease;
+        white-space: normal;
+        word-wrap: break-word;
+        width: 100%;
+        border: 0;
+        background: transparent;
+        text-align: left;
+      }
+
+      .slide-item:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: rgba(255, 255, 255, 0.8);
+      }
+
+      .slide-item.active {
+        background: rgba(211, 178, 87, 0.3);
+        color: var(--light);
+      }
+
+      .slide-counter {
+        color: rgba(255, 255, 255, 0.72);
+        font-size: 0.875rem;
+        padding-top: 1rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      /* Resources Section */
+      .resources-section {
+        margin-top: 1.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .resources-title {
+        color: var(--gold);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        margin-bottom: 0.75rem;
+      }
+
+      .resource-link {
+        display: block;
+        padding: 0.5rem 0.75rem;
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 0.8rem;
+        text-decoration: none;
+        border-radius: 6px;
+        transition: all 0.2s ease;
+        margin-bottom: 0.25rem;
+      }
+
+      .resource-link:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--light);
+      }
+
+      .resource-link:active {
+        background: rgba(255, 255, 255, 0.2);
+        transform: scale(0.97);
+      }
+
+      .resource-link::before {
+        content: "\2193 ";
+        opacity: 0.6;
+      }
+
+      /* Download Button */
+      .download-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        /* Each color lead sets its own background (and ink where white fails AA). */
+        background: var(--primary);
+        color: var(--light);
+        text-decoration: none;
+        border-radius: 8px;
+        font-size: 1.1rem;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        margin-top: 1.5rem;
+        cursor: pointer;
+      }
+
+      .download-btn:hover {
+        filter: brightness(0.88);
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.22);
+      }
+
+      .download-btn:active {
+        transform: translateY(0px) scale(0.97);
+        box-shadow: none;
+      }
+
+      .download-btn::before {
+        content: "\2193";
+        font-size: 1.2rem;
+      }
+
+      /* Video Button */
+      .video-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        background: var(--gold);
+        color: var(--dark);
+        text-decoration: none;
+        border-radius: 8px;
+        font-size: 1.1rem;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        margin-top: 1.5rem;
+        cursor: pointer;
+      }
+
+      .video-btn:hover {
+        background: var(--gold);
+        filter: brightness(0.92);
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.22);
+      }
+
+      .video-btn:active {
+        transform: translateY(0px) scale(0.97);
+        box-shadow: none;
+      }
+
+      .video-btn::before {
+        content: "\25B6";
+        font-size: 1rem;
+      }
+
+      /* Download Resource Container */
+      .download-resource {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-top: 2rem;
+        padding: 1rem 1.5rem;
+        background: rgba(0, 123, 175, 0.06);
+        border-radius: 12px;
+        border: 1px solid rgba(0, 123, 175, 0.1);
+        align-self: flex-start;
+        flex-wrap: wrap;
+      }
+
+      .download-prompt {
+        font-size: 0.9rem;
+        color: var(--gray);
+        font-style: italic;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .download-resource .download-btn,
+      .download-resource .video-btn {
+        margin-top: 0;
+        font-size: 0.95rem;
+        padding: 0.6rem 1.2rem;
+      }
+
+      /* Main Content */
+      .main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--light);
+        position: relative;
+      }
+
+      /* Progress Bar */
+      .progress-bar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 10px;
+        background: linear-gradient(90deg, var(--primary) 0%, var(--gold) 100%);
+        transition: width 0.3s ease;
+        z-index: 200;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      }
+
+      /* Branding Logo */
+      .branding-logo {
+        position: absolute;
+        bottom: 1.5rem;
+        right: 1.5rem;
+        max-width: 80px;
+        height: auto;
+        opacity: 1;
+        z-index: 100;
+        padding: 0.5rem;
+        border-radius: 6px;
+        background: var(--light);
+      }
+
+      /* Slides */
+      .slide {
+        display: none;
+        width: 100%;
+        height: 100%;
+        padding: 4rem 5rem;
+        animation: slideIn 0.5s ease-out;
+      }
+
+      .slide.active {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        overflow-y: auto;
+      }
+
+      .slide.active::before,
+      .slide.active::after {
+        content: "";
+        flex: 1 0 0px;
+        min-height: 1rem;
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateX(30px);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+
+      /* Staggered content animations */
+      .slide.active h2 {
+        animation: fadeUp 0.5s ease-out both;
+      }
+
+      .slide.active .card,
+      .slide.active .takeaway-item,
+      .slide.active .smart-row,
+      .slide.active .principle-item,
+      .slide.active .area-card,
+      .slide.active .matrix-cell,
+      .slide.active .danger-card {
+        animation: fadeUp 0.5s ease-out both;
+      }
+
+      .slide.active .card:nth-child(1),
+      .slide.active .takeaway-item:nth-child(1),
+      .slide.active .smart-row:nth-child(1),
+      .slide.active .danger-card:nth-child(1),
+      .slide.active .matrix-cell:nth-child(1),
+      .slide.active .area-card:nth-child(1) {
+        animation-delay: 0.1s;
+      }
+
+      .slide.active .card:nth-child(2),
+      .slide.active .takeaway-item:nth-child(2),
+      .slide.active .smart-row:nth-child(2),
+      .slide.active .danger-card:nth-child(2),
+      .slide.active .matrix-cell:nth-child(2),
+      .slide.active .area-card:nth-child(2) {
+        animation-delay: 0.2s;
+      }
+
+      .slide.active .card:nth-child(3),
+      .slide.active .takeaway-item:nth-child(3),
+      .slide.active .smart-row:nth-child(3),
+      .slide.active .danger-card:nth-child(3),
+      .slide.active .matrix-cell:nth-child(3),
+      .slide.active .area-card:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+
+      .slide.active .card:nth-child(4),
+      .slide.active .takeaway-item:nth-child(4),
+      .slide.active .smart-row:nth-child(4),
+      .slide.active .danger-card:nth-child(4),
+      .slide.active .matrix-cell:nth-child(4) {
+        animation-delay: 0.4s;
+      }
+
+      .slide.active .card:nth-child(5),
+      .slide.active .takeaway-item:nth-child(5),
+      .slide.active .smart-row:nth-child(5),
+      .slide.active .danger-card:nth-child(5) {
+        animation-delay: 0.5s;
+      }
+
+      .slide.active .takeaway-item:nth-child(6) {
+        animation-delay: 0.6s;
+      }
+
+      @keyframes fadeUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Card hover effects */
+      .card,
+      .area-card,
+      .danger-card,
+      .matrix-cell {
+        transition:
+          transform 0.3s ease,
+          box-shadow 0.3s ease;
+      }
+
+      .card:hover,
+      .card:active,
+      .area-card:hover,
+      .area-card:active,
+      .danger-card:hover,
+      .matrix-cell:hover,
+      .matrix-cell:active {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+      }
+
+      .matrix-cell.do-first:hover,
+      .matrix-cell.schedule:hover,
+      .matrix-cell.delegate:hover {
+        transform: translateY(-8px) scale(1.02);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+        filter: brightness(1.12);
+      }
+
+      /* Title Slide */
+      .slide-title {
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        background: linear-gradient(
+          135deg,
+          var(--primary) 0%,
+          var(--dark) 100%
+        );
+        overflow: hidden;
+        padding-top: 2rem;
+        padding-bottom: 1rem;
+      }
+      .slide-title.active::before {
+        flex: 0.7;
+      }
+      .slide-title.active::after {
+        flex: 1;
+      }
+
+      .slide-title.active .logo {
+        animation: dropIn 0.8s ease-out both;
+      }
+      .slide-title.active h1 {
+        animation: zoomIn 0.8s ease-out 0.3s both;
+      }
+      .slide-title.active .divider {
+        animation: expandWidth 0.6s ease-out 0.7s both;
+      }
+      .slide-title.active .subtitle {
+        animation: fadeUp 0.8s ease-out 1s both;
+      }
+
+      @keyframes dropIn {
+        from {
+          opacity: 0;
+          transform: translateY(-100px) scale(0.5);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes zoomIn {
+        from {
+          opacity: 0;
+          transform: scale(0.5);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @keyframes expandWidth {
+        from {
+          width: 0;
+          opacity: 0;
+        }
+        to {
+          width: 120px;
+          opacity: 1;
+        }
+      }
+
+      .slide-title h1 {
+        font-family: var(--font-heading);
+        font-size: 5rem;
+        color: var(--light);
+        margin-bottom: 1.5rem;
+        font-weight: 400;
+      }
+
+      .slide-title .subtitle {
+        font-size: 2rem;
+        color: var(--gold);
+        margin-bottom: 3rem;
+      }
+
+      .slide-title .divider {
+        width: 120px;
+        height: 5px;
+        flex-shrink: 0; /* a long title must not squeeze the rule to nothing */
+        background: var(--gold);
+        margin-bottom: 2rem;
+      }
+
+      .slide-title .logo {
+        max-width: 280px;
+        height: auto;
+        margin-bottom: 2rem;
+        background: var(--light);
+        padding: 1rem;
+        border-radius: 8px;
+      }
+
+      .slide-title .copyright {
+        font-size: 0.85rem;
+        color: rgba(255, 255, 255, 0.5);
+        margin-top: 1rem;
+      }
+
+      /* Hide corner branding on title and closing slides */
+      .slide-title.active ~ .branding-logo,
+      .slide-closing.active ~ .branding-logo {
+        display: none;
+      }
+
+      /* Content Slides */
+      .slide h2 {
+        font-family: var(--font-heading);
+        font-size: 3.5rem;
+        color: var(--primary);
+        margin-bottom: 2.5rem;
+        font-weight: 400;
+      }
+
+      .slide h3 {
+        font-family: var(--font-heading);
+        font-size: 2.5rem;
+        color: var(--dark);
+        margin-bottom: 2rem;
+        font-weight: 400;
+      }
+
+      .slide p {
+        font-size: 2rem;
+        line-height: 1.6;
+        color: var(--gray);
+      }
+
+      .slide .highlight {
+        color: var(--primary);
+        font-weight: 700;
+      }
+
+      .slide .accent {
+        color: var(--dark);
+        font-weight: 700;
+      }
+
+      .slide .gold {
+        color: var(--muted-gold);
+        font-weight: 700;
+      }
+
+      /* Cards Grid */
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 2rem;
+        flex: 1;
+      }
+
+      .card {
+        background: var(--muted);
+        padding: 2rem 2.5rem;
+        border-radius: 12px;
+        border-left: 6px solid var(--accent);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .card.gold-border {
+        border-left-color: var(--gold);
+      }
+
+      .card h4 {
+        font-family: var(--font-heading);
+        font-size: 1.75rem;
+        color: var(--primary);
+        margin-bottom: 1rem;
+        font-weight: 400;
+      }
+
+      .card p {
+        font-size: 1.5rem;
+        color: var(--gray);
+      }
+
+      /* Takeaways / Numbered Items */
+      .takeaways {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        flex: 1;
+        justify-content: center;
+      }
+
+      .takeaway-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+
+      .takeaway-num {
+        width: 40px;
+        height: 40px;
+        background: var(--primary);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--light);
+        flex-shrink: 0;
+        transform: scale(0);
+        transition: transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+      }
+
+      .slide.active .takeaway-num {
+        transform: scale(1);
+      }
+      .slide.active .takeaway-item:nth-child(1) .takeaway-num {
+        transition-delay: 0.2s;
+      }
+      .slide.active .takeaway-item:nth-child(2) .takeaway-num {
+        transition-delay: 0.4s;
+      }
+      .slide.active .takeaway-item:nth-child(3) .takeaway-num {
+        transition-delay: 0.6s;
+      }
+      .slide.active .takeaway-item:nth-child(4) .takeaway-num {
+        transition-delay: 0.8s;
+      }
+      .slide.active .takeaway-item:nth-child(5) .takeaway-num {
+        transition-delay: 1s;
+      }
+      .slide.active .takeaway-item:nth-child(6) .takeaway-num {
+        transition-delay: 1.2s;
+      }
+
+      .takeaway-num.alt {
+        background: var(--gold);
+        color: var(--dark);
+      }
+
+      .takeaway-item p {
+        font-size: 1.35rem;
+      }
+
+      /* SMART Goals / Letter+Content Rows */
+      .smart-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        flex: 1;
+        justify-content: center;
+      }
+
+      .smart-row {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+      }
+
+      .smart-letter {
+        width: 44px;
+        height: 44px;
+        background: var(--primary);
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--light);
+        flex-shrink: 0;
+      }
+
+      .smart-letter.alt {
+        background: var(--gold);
+        color: var(--dark);
+      }
+
+      .smart-content {
+        flex: 1;
+        background: var(--muted);
+        padding: 0.5rem 1.25rem;
+        border-radius: 8px;
+      }
+
+      .smart-content h4 {
+        font-family: var(--font-heading);
+        font-size: 1.15rem;
+        color: var(--primary);
+        margin-bottom: 0;
+        font-weight: 400;
+      }
+
+      .smart-content p {
+        font-size: 0.95rem;
+      }
+
+      /* Eisenhower Matrix */
+      .matrix-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1.5rem;
+        flex: 1;
+      }
+
+      .matrix-cell {
+        padding: 1.5rem;
+        border-radius: 16px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+      }
+
+      .matrix-cell.do-first {
+        background: var(--primary);
+        color: var(--light);
+      }
+
+      .matrix-cell.schedule {
+        background: var(--accent);
+        color: var(--light);
+      }
+
+      .matrix-cell.delegate {
+        background: var(--gold);
+        color: var(--dark);
+      }
+
+      .matrix-cell.eliminate {
+        background: var(--muted);
+        color: var(--gray);
+        border: 2px solid var(--offwhite);
+      }
+
+      .matrix-cell .matrix-label {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        opacity: 0.8;
+      }
+
+      .matrix-cell .matrix-action {
+        font-family: var(--font-heading);
+        font-size: 2rem;
+        font-weight: 400;
+      }
+
+      .matrix-cell .matrix-desc {
+        font-size: 1.1rem;
+        opacity: 0.9;
+      }
+
+      /* Danger Cards (flip) */
+      .dangers-grid {
+        display: flex;
+        gap: 1.5rem;
+        flex: 1;
+        align-items: center;
+      }
+
+      .danger-card {
+        flex: 1;
+        perspective: 1000px;
+        cursor: pointer;
+        height: 200px;
+        min-width: 110px;
+      }
+
+      .danger-card-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        transition: transform 0.6s;
+        transform-style: preserve-3d;
+      }
+
+      .danger-card:hover .danger-card-inner {
+        transform: rotateY(180deg);
+      }
+
+      .danger-card.is-flipped .danger-card-inner {
+        transform: rotateY(180deg);
+      }
+
+      .danger-card-front,
+      .danger-card-back {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        backface-visibility: hidden;
+        border-radius: 16px;
+        padding: 1.25rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .danger-card-front {
+        background: var(--dark);
+        color: var(--light);
+      }
+
+      .danger-card-back {
+        background: var(--gold);
+        color: var(--dark);
+        transform: rotateY(180deg);
+      }
+
+      .danger-icon {
+        font-size: 2.5rem;
+        margin-bottom: 0.75rem;
+      }
+
+      .danger-card-front h4 {
+        font-size: 1.1rem;
+        font-weight: 600;
+      }
+
+      .danger-card-back p {
+        font-size: 0.85rem;
+        line-height: 1.4;
+      }
+
+      .danger-card-back h4 {
+        font-size: 1rem;
+        margin-bottom: 0.5rem;
+        font-weight: 600;
+      }
+
+      /* Area Cards (3 column) */
+      .areas-grid {
+        display: flex;
+        gap: 2rem;
+        flex: 1;
+      }
+
+      .area-card {
+        flex: 1;
+        background: var(--primary);
+        border-radius: 16px;
+        padding: 2rem;
+        color: var(--light);
+      }
+
+      .area-card.gold-card {
+        background: var(--gold);
+        color: var(--dark);
+      }
+
+      .area-header {
+        text-align: center;
+        margin-bottom: 1.5rem;
+      }
+
+      .area-icon {
+        width: 60px;
+        height: 60px;
+        background: var(--accent);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin: 0 auto 1rem;
+      }
+
+      .area-card.gold-card .area-icon {
+        background: var(--dark);
+        color: var(--gold);
+      }
+
+      .area-card h4 {
+        font-family: var(--font-heading);
+        font-size: 1.5rem;
+        font-weight: 400;
+      }
+
+      .area-card ul {
+        list-style: none;
+      }
+
+      .area-card li {
+        font-size: 1.25rem;
+        padding: 0.5rem 0;
+        color: rgba(255, 255, 255, 0.85);
+        padding-left: 1.5rem;
+        position: relative;
+      }
+
+      .area-card.gold-card li {
+        color: var(--dark);
+      }
+
+      .area-card li::before {
+        content: "\2022";
+        position: absolute;
+        left: 0;
+        color: var(--gold);
+      }
+
+      .area-card.gold-card li::before {
+        color: var(--dark);
+      }
+
+      /* Big Statement */
+      .big-statement {
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        background: radial-gradient(
+          ellipse at 50% 40%,
+          var(--muted) 0%,
+          var(--light) 60%
+        );
+      }
+
+      .big-statement h2 {
+        font-family: var(--font-heading);
+        font-size: 4.5rem;
+        font-weight: 400;
+        line-height: 1.3;
+        max-width: 900px;
+      }
+
+      .big-statement p {
+        max-width: 700px;
+      }
+
+      /* Video Embed Slides */
+      .slide-video {
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        background: linear-gradient(
+          170deg,
+          var(--muted) 0%,
+          var(--light) 50%,
+          var(--offwhite) 100%
+        );
+      }
+
+      .slide-video {
+        padding: 2rem 3rem;
+      }
+      .slide-video h2 {
+        font-family: var(--font-heading);
+        font-size: 2rem;
+        color: var(--primary);
+        margin-bottom: 1rem;
+        font-weight: 400;
+      }
+
+      .video-container {
+        position: relative;
+        width: 100%;
+        max-width: 1200px;
+        aspect-ratio: 16 / 9;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+      }
+
+      .video-container iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        border: none;
+      }
+
+      .slide-video.active .video-container {
+        animation: fadeUp 0.6s ease-out 0.3s both;
+      }
+
+      /* Activity Callout */
+      .activity-box {
+        background: rgba(211, 178, 87, 0.1);
+        border: 2px solid var(--gold);
+        border-radius: 12px;
+        padding: 1.5rem 2rem;
+        margin-top: 2rem;
+        align-self: stretch;
+      }
+
+      .activity-label {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        color: var(--gold);
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+      }
+
+      .activity-box p {
+        font-size: 1.25rem;
+        color: var(--dark);
+      }
+
+      /* Content with side visual */
+      .split-layout {
+        display: flex;
+        gap: 4rem;
+        flex: 1;
+        align-items: center;
+      }
+
+      .split-text {
+        flex: 1;
+      }
+      .split-visual {
+        flex: 0 0 300px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .visual-circle {
+        width: 250px;
+        height: 250px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--primary), var(--dark));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--light);
+        font-size: 5rem;
+      }
+
+      /* Content list */
+      .content-list {
+        list-style: none;
+        margin-top: 1rem;
+      }
+
+      .content-list li {
+        font-size: 1.5rem;
+        padding: 0.6rem 0;
+        padding-left: 2rem;
+        position: relative;
+        color: var(--gray);
+      }
+
+      .content-list li::before {
+        content: "\2192";
+        position: absolute;
+        left: 0;
+        color: var(--accent);
+        font-weight: bold;
+      }
+
+      .content-list.danger li::before {
+        color: var(--mauve);
+      }
+
+      /* Background Variation */
+      .slide:not(.slide-title):not(.slide-section):not(.slide-closing):not(
+          .big-statement
+        ) {
+        background: linear-gradient(
+          170deg,
+          var(--muted) 0%,
+          var(--light) 50%,
+          var(--offwhite) 100%
+        );
+      }
+
+      /* Key Takeaways */
+      .takeaway-item p {
+        font-size: 1.35rem;
+      }
+
+      /* Section Slide */
+      .slide-section {
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        background: var(--primary);
+        overflow: hidden;
+        padding-top: 2rem;
+        padding-bottom: 1rem;
+      }
+      .slide-section.active::before,
+      .slide-section.active::after {
+        flex: 0;
+        min-height: 0;
+      }
+
+      /* Section dividers — chapter image circle */
+      .slide-section .section-circle {
+        width: 280px;
+        height: 280px;
+        border-radius: 50%;
+        border: 3px solid rgba(211, 178, 87, 0.25);
+        position: absolute;
+        top: 50%;
+        left: 8%;
+        transform: translateY(-50%);
+        z-index: 2;
+        overflow: hidden;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      }
+      .slide-section .section-circle img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .slide-section.active .section-circle {
+        animation: circleReveal 0.7s ease-out 0.3s both;
+      }
+      @keyframes circleReveal {
+        from {
+          opacity: 0;
+          transform: translateY(-50%) scale(0.7);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(-50%) scale(1);
+        }
+      }
+
+      .slide-section.active {
+        animation: sectionSlideIn 0.6s ease-out;
+      }
+      .slide-section.active .chapter-label {
+        animation: fadeDown 0.5s ease-out 0.2s both;
+      }
+      .slide-section.active h2 {
+        animation: scaleIn 0.6s ease-out 0.4s both;
+      }
+      .slide-section.active .divider {
+        animation: expandWidth 0.5s ease-out 0.7s both;
+      }
+
+      @keyframes sectionSlideIn {
+        from {
+          opacity: 0;
+          background: var(--dark);
+        }
+        to {
+          opacity: 1;
+          background: var(--primary);
+        }
+      }
+
+      @keyframes fadeDown {
+        from {
+          opacity: 0;
+          transform: translateY(-30px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes scaleIn {
+        from {
+          opacity: 0;
+          transform: scale(0.8);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      .slide-section .chapter-label {
+        font-family: var(--font-body);
+        font-size: 1.1rem;
+        color: var(--gold);
+        text-transform: uppercase;
+        letter-spacing: 4px;
+        margin-bottom: 1.5rem;
+        font-weight: 600;
+      }
+
+      .slide-section h2 {
+        font-family: var(--font-heading);
+        font-size: 4rem;
+        color: var(--light);
+        font-weight: 400;
+        position: relative;
+        z-index: 2;
+      }
+
+      .slide-section .divider {
+        width: 100px;
+        height: 5px;
+        background: var(--gold);
+        margin-top: 2rem;
+        position: relative;
+        z-index: 2;
+      }
+
+      .slide-section::after {
+        content: attr(data-chapter-num);
+        position: absolute;
+        font-family: var(--font-heading);
+        font-size: 28rem;
+        font-weight: 400;
+        color: rgba(255, 255, 255, 0.04);
+        right: 5%;
+        top: 50%;
+        transform: translateY(-50%);
+        line-height: 1;
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      .slide-section[data-chapter-num="W"] {
+        background: linear-gradient(
+          135deg,
+          var(--primary) 0%,
+          var(--dark) 100%
+        );
+      }
+      .slide-section[data-chapter-num="I"] {
+        background: linear-gradient(225deg, var(--dark) 0%, var(--royal) 100%);
+      }
+      .slide-section[data-chapter-num="P1"] {
+        background: linear-gradient(
+          160deg,
+          var(--primary) 0%,
+          var(--royal) 100%
+        );
+      }
+      .slide-section[data-chapter-num="P2"] {
+        background: linear-gradient(
+          200deg,
+          var(--dark) 0%,
+          var(--primary) 100%
+        );
+      }
+      .slide-section[data-chapter-num="P3"] {
+        background: linear-gradient(
+          145deg,
+          var(--royal) 0%,
+          var(--primary) 100%
+        );
+      }
+      .slide-section[data-chapter-num="E"] {
+        background: linear-gradient(
+          190deg,
+          var(--primary) 0%,
+          var(--dark) 100%
+        );
+      }
+      .slide-section[data-chapter-num="A"] {
+        background: linear-gradient(170deg, var(--royal) 0%, var(--dark) 100%);
+      }
+
+      /* Closing Slide */
+      .slide-closing {
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        background: linear-gradient(
+          135deg,
+          var(--primary) 0%,
+          var(--dark) 100%
+        );
+        overflow: hidden;
+        position: relative;
+      }
+
+      .slide-closing.active .closing-box {
+        animation: celebrateIn 0.8s ease-out both;
+      }
+
+      @keyframes celebrateIn {
+        from {
+          opacity: 0;
+          transform: scale(0.5) rotate(-5deg);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1) rotate(0deg);
+        }
+      }
+
+      .confetti-container {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        overflow: hidden;
+      }
+
+      .confetti {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        top: -10px;
+        animation: confettiFall 4s ease-in-out forwards;
+      }
+
+      @keyframes confettiFall {
+        0% {
+          transform: translateY(0) rotate(0deg);
+          opacity: 1;
+        }
+        100% {
+          transform: translateY(100vh) rotate(720deg);
+          opacity: 0;
+        }
+      }
+
+      .closing-box {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 4rem 5rem;
+        border-radius: 20px;
+        max-width: 800px;
+        position: relative;
+        z-index: 10;
+      }
+
+      .closing-box p {
+        font-size: 1.75rem;
+        color: rgba(255, 255, 255, 0.9);
+        line-height: 1.6;
+        font-style: italic;
+        margin-bottom: 2rem;
+      }
+
+      .closing-box .divider {
+        width: 80px;
+        height: 4px;
+        background: var(--gold);
+        margin: 0 auto 2rem;
+      }
+
+      .closing-box h2 {
+        font-family: var(--font-heading);
+        font-size: 3.5rem;
+        color: var(--light);
+        font-weight: 400;
+      }
+
+      /* Navigation Hint */
+      .nav-hint {
+        position: absolute;
+        bottom: 1rem;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        color: var(--gray);
+        font-size: 0.8rem;
+        background: rgba(255, 255, 255, 0.9);
+        padding: 0.5rem 1rem;
+        border-radius: 8px;
+      }
+
+      .key-icon {
+        background: var(--muted);
+        padding: 0.5rem 0.75rem;
+        border-radius: 6px;
+        font-family: monospace;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        user-select: none;
+        width: 44px;
+        height: 44px;
+        border: 0;
+      }
+
+      .key-icon:hover {
+        background: var(--primary);
+        color: var(--light);
+      }
+
+      .key-icon:active {
+        transform: scale(0.95);
+      }
+
+      /* ===== Mobile Responsiveness ===== */
+      @media (max-width: 768px) {
+        .sidebar {
+          position: fixed;
+          top: 0;
+          left: 0;
+          height: 100vh;
+          z-index: 400;
+          width: 280px;
+          transform: translateX(-100%);
+          transition: transform 0.3s ease;
+        }
+        .sidebar.mobile-open {
+          transform: translateX(0);
+        }
+        .sidebar.collapsed {
+          width: 280px;
+          padding: 2rem 1.5rem;
+          overflow: visible;
+          transform: translateX(-100%);
+        }
+        .sidebar.collapsed.mobile-open {
+          transform: translateX(0);
+        }
+        .sidebar.collapsed .sidebar-title,
+        .sidebar.collapsed .resources-section,
+        .sidebar.collapsed .slide-counter,
+        .sidebar.collapsed .slide-list,
+        .sidebar.collapsed .chapter-arrow {
+          display: revert;
+        }
+        .sidebar.collapsed .chapter-header {
+          justify-content: flex-start;
+          border-left-color: transparent;
+          padding: 0.75rem 1rem;
+        }
+        .sidebar.collapsed .chapter-header > span:last-child {
+          display: inline;
+        }
+        .sidebar.collapsed .wippea-badge {
+          font-size: 0.6rem;
+          padding: 0.15rem 0.4rem;
+        }
+        .sidebar-collapse-btn {
+          display: none;
+        }
+        .sidebar-toggle {
+          display: flex;
+        }
+        .slide {
+          padding: 2rem 1.5rem;
+        }
+        .slide h1 {
+          font-size: 2.5rem;
+        }
+        .slide h2 {
+          font-size: 1.8rem;
+        }
+        .cards-grid {
+          grid-template-columns: 1fr;
+          gap: 1rem;
+        }
+        .matrix-grid {
+          grid-template-columns: 1fr;
+          gap: 1rem;
+        }
+        .dangers-grid {
+          flex-wrap: wrap;
+          gap: 1rem;
+        }
+        .danger-card {
+          min-width: 120px;
+          height: 180px;
+        }
+        .split-layout {
+          flex-direction: column;
+          gap: 1.5rem;
+        }
+        .split-visual {
+          flex: 0 0 auto;
+        }
+        .visual-circle {
+          width: 150px;
+          height: 150px;
+          font-size: 3rem;
+        }
+        .slide-section .section-circle {
+          width: 180px;
+          height: 180px;
+          left: 5%;
+        }
+        .areas-grid {
+          flex-direction: column;
+        }
+        .branding-logo {
+          max-width: 50px;
+          bottom: 0.75rem;
+          right: 0.75rem;
+        }
+        .nav-hint {
+          bottom: 1rem;
+          font-size: 0.8rem;
+        }
+        .slide-title h1 {
+          font-size: 3rem;
+        }
+        .logo {
+          max-width: 150px;
+        }
+        .download-resource {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .slide-video h2 {
+          font-size: 1.6rem;
+          margin-bottom: 1.5rem;
+        }
+        .video-container {
+          max-width: 100%;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .slide {
+          padding: 1.5rem 1rem;
+        }
+        .slide h1 {
+          font-size: 2rem;
+        }
+        .slide h2 {
+          font-size: 1.4rem;
+        }
+        .slide-title h1 {
+          font-size: 2.2rem;
+        }
+        .dangers-grid {
+          flex-direction: column;
+        }
+        .danger-card {
+          height: 160px;
+        }
+        .big-statement h2 {
+          font-size: 2rem;
+        }
+        .slide-section .section-circle {
+          width: 120px;
+          height: 120px;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          opacity: 0.15;
+        }
+        .branding-logo {
+          max-width: 40px;
+          bottom: 0.5rem;
+          right: 0.5rem;
+        }
+        .slide-video h2 {
+          font-size: 1.3rem;
+        }
+      }
+
+      /* ===== Reduced Motion Accessibility ===== */
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-delay: 0s !important;
+          transition-delay: 0s !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+          scroll-behavior: auto !important;
+        }
+        .slide {
+          animation: none !important;
+        }
+        .takeaway-num {
+          transform: scale(1) !important;
+          transition: none !important;
+        }
+        .confetti {
+          display: none !important;
+        }
+      }
+
+      .skip-link {
+        position: fixed;
+        top: 0.5rem;
+        left: 0.5rem;
+        z-index: 1000;
+        padding: 0.75rem 1rem;
+        background: var(--light);
+        color: var(--dark);
+        transform: translateY(-150%);
+      }
+
+      .skip-link:focus {
+        transform: translateY(0);
+      }
+
+      .sidebar-toggle:focus-visible,
+      .sidebar-collapse-btn:focus-visible,
+      .chapter-header:focus-visible,
+      .slide-item:focus-visible,
+      .resource-link:focus-visible,
+      .download-btn:focus-visible,
+      .key-icon:focus-visible,
+      .danger-card:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 3px;
+      }
+
+      /* ===== IntersectionObserver Reveal System ===== */
+      .reveal-item {
+        opacity: 0;
+        transform: translateY(20px);
+        transition:
+          opacity 0.5s ease-out,
+          transform 0.5s ease-out;
+        transition-delay: calc(var(--reveal-i, 0) * 60ms);
+      }
+
+      .reveal-item.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      /* ===== View Transitions ===== */
+      ::view-transition-old(root) {
+        animation: vt-fade-out 250ms ease-out;
+      }
+      ::view-transition-new(root) {
+        animation: vt-fade-in 250ms ease-in;
+      }
+      @keyframes vt-fade-out {
+        to {
+          opacity: 0;
+        }
+      }
+      @keyframes vt-fade-in {
+        from {
+          opacity: 0;
+        }
+      }
+    </style>
+    <style id="theme-override">
+      /* Save First · Room-scale sizing */
+@media(min-width:769px){html{font-size:clamp(12px,min(2.1vh,1.181vw),48px)}}
+body .sidebar{width:16rem;padding:1.4rem 1rem;background:var(--royal);color:var(--light);border-right:1px solid var(--dark)}
+.sidebar .sidebar-title{font:2.15rem/1.1 var(--font-heading);text-align:left;color:var(--light);margin:0;padding:0;border:0}
+.sidebar-title small,.cue,.bridge strong{font:700 .84rem/1.35 var(--font-body);text-transform:uppercase;letter-spacing:.11em}
+.sidebar-title small{display:block;color:var(--gold);font-size:.72rem;margin-bottom:.45rem}
+.hide-menu{font:600 1rem var(--font-body);border:0;background:none;align-self:start;color:var(--light);cursor:pointer;min-height:44px;margin:0 0 .7rem}
+.sidebar.collapsed .hide-menu,.sidebar-collapse-btn,.resource-link::before{display:none}
+.sidebar .chapter-header{padding:.6rem .35rem;color:var(--light);font:600 1.03rem var(--font-body);min-height:44px}
+.sidebar .wippea-badge.p{background:var(--gold);color:var(--royal)}
+.sidebar .slide-list{padding-left:.5rem}
+.sidebar .chapter-item:not(.expanded) .slide-list{visibility:hidden}
+.sidebar .slide-item,.sidebar .resource-link{font:400 .96rem/1.25 var(--font-body);color:var(--muted);padding:.48rem .65rem}
+.sidebar .slide-item.active{background:var(--gold);color:var(--royal);font-weight:700}
+.sidebar .resources-section{margin-top:.8rem}
+.sidebar .resources-title{margin-bottom:.2rem}
+.sidebar .slide-counter{color:var(--light);font-size:1rem}
+.sidebar button:focus-visible,.sidebar a:focus-visible,.main :focus-visible{outline:3px solid var(--gold);outline-offset:3px;box-shadow:0 0 0 3px var(--royal)}
+.main{min-width:0;isolation:isolate}
+.main .progress-bar{height:.32rem;background:var(--gold);box-shadow:none}
+.main .sidebar-toggle{min-width:44px;min-height:44px;z-index:201}
+.main .nav-hint{bottom:.65rem;z-index:102;background:var(--light);border:1px solid var(--offwhite);color:var(--dark);font:600 1rem var(--font-body);padding:.25rem;white-space:nowrap}
+.main .key-icon{height:max(44px,2.8rem);width:max(44px,3.4rem);color:var(--royal);font-size:1.55rem}
+.main .branding-logo{width:5.5rem;max-width:none;bottom:.65rem;right:1rem;display:block!important}
+.main .slide.story.active{display:flex;justify-content:flex-start;align-items:stretch;overflow:auto;background:var(--muted);color:var(--royal);padding:2rem 2.75rem 5.25rem;text-align:left;gap:1rem;animation:none;position:relative}
+.main .slide.story.night{background:var(--royal);color:var(--light)}
+.main .story.active::before,.main .story.active::after{display:none;content:none}
+.story .cue{display:flex;align-items:center;justify-content:space-between;color:var(--dark);padding-bottom:.85rem;border-bottom:1px solid var(--offwhite);gap:1rem;font-size:1rem}
+.story.night .cue{color:var(--gold);border-color:var(--dark)}
+.cue time{font-variant-numeric:tabular-nums;letter-spacing:.035em;white-space:nowrap}
+.story .spread{display:grid;grid-template-columns:1.05fr 1fr;gap:2.3rem;align-items:center;margin-block:auto}
+.story .copy{min-width:0;display:grid;gap:1.15rem;align-content:center}
+.main .story .copy :is(h1,h2){font:400 3.2rem/1.06 var(--font-heading);letter-spacing:-.022em;color:inherit;margin:0;text-shadow:none;animation:none;text-wrap:balance}
+.story p,.story dl,.story ol,.story details{font:400 1.52rem/1.32 var(--font-body);color:inherit;margin:0;text-wrap:pretty}
+.story .prompt{font-weight:600}
+.story .sum{font:400 5.6rem/1 var(--font-heading);color:var(--dark)}
+.night .sum{color:var(--gold)}
+.story .still{width:100%;height:30rem;object-fit:cover;object-position:center;border-radius:.25rem}
+.story .still[src$="kitchen.jpg"]{object-position:35%}
+.story .still[src$="keys.jpg"]{object-position:82%}
+.story.flip .still{order:-1}
+.story.film .spread{grid-template-columns:2fr 3fr;gap:1.7rem}
+.story video{width:100%;aspect-ratio:16/9;display:block;min-width:0;background:var(--dark);box-shadow:0 1.1rem 2rem rgba(0,0,0,.3)}
+.story dl div{display:flex;justify-content:space-between;gap:.4rem;padding:.8rem 0;border-bottom:1px solid var(--gray)}
+.story dd{font-weight:700;white-space:nowrap}
+.story summary,.story .advance{display:flex;align-items:center;justify-content:space-between;gap:.6rem;min-height:44px;padding:.72rem 1rem;cursor:pointer;background:var(--dark);color:var(--light);font:600 1.3rem/1.25 var(--font-body);border:0;border-radius:.25rem}
+.story summary::after{content:"+";font-size:1.5rem}
+.story details[open] summary::after{content:"−"}
+.story details p{font-size:1.32rem;margin-top:.6rem}
+.story .advance{justify-self:start}
+.story.night .advance,.story.night summary{color:var(--royal);background:var(--gold)}
+.story :is(summary,.advance):is(:hover,:active){text-decoration:underline}
+.deposits{display:flex;justify-content:space-between;margin-top:1rem}
+.deposits span{background:var(--gold);padding:.25rem .7rem;font-weight:700}
+.story.compare .spread{display:block;margin:1.4rem 0 0}
+.story.compare table{border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
+.story.compare th,.story.compare td{padding:.75rem .5rem;border-bottom:1px solid var(--dark);text-align:center;font:500 1.48rem/1.25 var(--font-body)}
+.story.compare tbody th{text-align:left}
+.story.compare td{font:400 2.1rem/1.05 var(--font-heading)}
+.story.compare tbody tr:first-child td{font-size:3.5rem}
+.story.compare tbody tr:nth-child(3){color:var(--gold)}
+.story.compare tbody tr:nth-child(3) td{font-size:2.65rem}
+.story.compare summary{width:fit-content}
+.story.finale ol{padding-left:1.6rem;font-size:1.35rem}
+.story.finale li{margin-bottom:.6rem;padding-left:.35rem}
+.story.finale li::marker{color:var(--dark);font-weight:700}
+.bridge{background:var(--royal);color:var(--light)}
+.bridge img{width:100%;display:block}
+.bridge strong{display:block;color:var(--gold);padding:1.5rem 1.5rem .6rem;font-size:1rem}
+.bridge p{padding:0 1.5rem 1.5rem}
+@media(min-width:769px){.sidebar.collapsed~.main .cue{padding-left:4rem}}
+@media(max-width:768px){
+ body .sidebar{width:min(85vw,19rem)}
+ .sidebar:not(.mobile-open){visibility:hidden}
+ .main .slide.story.active{padding:4.75rem 1rem 2rem;height:calc(100% - 4.5rem)}
+ .main{align-items:flex-start;background:var(--muted)}
+ .story .cue{font-size:.78rem}
+ .story .spread,.story.film .spread{display:flex;flex-direction:column;gap:1rem;align-items:stretch;margin:0}
+ .story .copy{gap:.8rem}
+ .main .story .copy :is(h1,h2){font-size:2.1rem}
+ .story .sum{font-size:3.5rem}
+ .story p,.story details p,.story ol,.story.finale ol,.story dl,.story summary,.story .advance{font-size:1.15rem}
+ .story .still{height:12rem}
+ .story.flip .still{order:0}
+ .story.compare .spread{margin:0}
+ .story.compare th,.story.compare td{font-size:1rem;padding:.65rem .12rem;overflow-wrap:anywhere}
+ .story.compare tbody tr:first-child td,.story.compare tbody tr:nth-child(3) td{font-size:1.6rem}
+ .main .nav-hint{left:1rem;transform:none}
+ .main .branding-logo{width:4rem;right:.35rem}
+ .deposits span{font-size:1rem}
+}
+.main .slide.story.compare.night.active{background:var(--royal)}
+.story .copy.activity-box{margin:0;padding:0;border:0;background:transparent}
+.story .copy.activity-box p{color:inherit}
+.sidebar-title{letter-spacing:normal;text-transform:none}
+.sidebar-title small{text-transform:uppercase}
+.sidebar .chapter-item.expanded .slide-list{max-height:none}
+.sidebar .chapter-list{flex-shrink:0}
+.main .slide.story .cue{flex-shrink:0}
+.slide.story .copy details[open] p{font-size:1.27rem}
+@media(max-width:768px){.main .sidebar-toggle{display:flex!important}.slide.story .copy details[open] p{font-size:1.1rem}}
+
+    </style>
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <div id="slideAnnouncer" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;"></div>
+    <div class="container">
+      <!-- Sidebar — Auto-built by JavaScript from slide data-chapter attributes -->
+      <nav class="sidebar" id="sidebar-nav" aria-label="Lesson chapters">
+        <div class="sidebar-title"><small>Money Management · 02</small>Save First</div>
+        <button class="hide-menu" type="button" onclick="toggleSidebar()" aria-controls="sidebar-nav">« Hide menu</button>
+        <ul class="chapter-list" id="chapterList">
+          <!-- Dynamically populated by buildSidebar() -->
+        </ul>
+
+        <!-- TEMPLATE: Add resource links for this lesson's downloadable PDFs -->
+        <div class="resources-section">
+          <div class="resources-title">Resources</div>
+          <a class="resource-link" href="teaching-notes.html" target="_blank" rel="noopener noreferrer">Teaching notes ↗</a>
+          <a class="resource-link" href="../Teacher-Resources/Part2_My_First_Step_Cards.pdf" target="_blank" rel="noopener noreferrer">My First Step cards ↗</a>
+          <a class="resource-link" href="cushion-challenge.html?mode=class" target="_blank" rel="noopener noreferrer">Full game · Extension ↗</a>
+        </div>
+
+        <div class="slide-counter">
+          Slide <span id="currentSlide">1</span> of
+          <span id="totalSlides">0</span>
+        </div>
+
+        <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-expanded="true" aria-controls="sidebar-nav" aria-label="Toggle menu" title="Toggle menu">&#171;</button>
+      </nav>
+
+      <!-- Main Content -->
+      <main class="main" id="main-content">
+        <!-- Sidebar Toggle -->
+        <button
+          class="sidebar-toggle"
+          id="sidebarToggle"
+          onclick="toggleSidebar()"
+          title="Show menu" aria-label="Toggle menu"
+          aria-expanded="true"
+          aria-controls="sidebar-nav"
+        >
+          &#9776;
+        </button>
+
+        <section class="slide story film night slide-title active slide-section" data-chapter="1">
+          <div class="cue"><span>Money Management &nbsp; / &nbsp; Save First</span><time>00:00–01:00</time></div>
+          <div class="spread">
+            <div class="copy"><h1>It’s payday for Jess.</h1>
+              <div class="sum">$400</div><p>Take-home pay for one week</p><p class="prompt">What needs to be covered before the next payday?</p>
+            </div>
+            <video controls playsinline preload="none" poster="scene-payday.jpg" aria-label="Save First, 11 seconds"><source src="save-first.mp4" type="video/mp4"><track kind="captions" srclang="en" label="English" default src="data:text/vtt;base64,V0VCVlRUCgowMDowMDowMC4wMDAgLS0+IDAwOjAwOjAyLjAwMApbQ2hpbWVdIEl04oCZcyBwYXlkYXkgZm9yIEplc3MuCgowMDowMDowMi4xOTAgLS0+IDAwOjAwOjAzLjc0MApKZXNzIHdhbnRzIGEgY3VzaGlvbiwKCjAwOjAwOjAzLjc0MCAtLT4gMDA6MDA6MDYuODQwCmp1c3QgZW5vdWdoIHRoYXQgb25lIGJhZCB3ZWVrCmRvZXNu4oCZdCB0dXJuIGludG8gYSBjcmlzaXMuCgowMDowMDowNy45ODAgLS0+IDAwOjAwOjA5LjY4MApDYW4geW91IGhlbHAgaGVyIGJ1aWxkIGl0Pwo="></video>
+          </div>
+        </section>
+        <section class="slide story " data-chapter="1">
+          <div class="cue"><span>This week</span><time>01:00–01:45</time></div>
+          <div class="spread">
+            <div class="copy checkpoint"><h2>Could Jess save $50?</h2>
+              <dl><div><dt>Take-home pay</dt><dd>$400</dd></div><div><dt>Costs due before payday</dt><dd>− ?</dd></div></dl><details><summary>What’s missing?</summary><p>We need to know what’s already spoken for. The paycheck alone can’t tell us what fits.</p></details>
+            </div>
+            <img class="still" src="scene-plan.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story flip" data-chapter="1">
+          <div class="cue"><span>Two possible weeks</span><time>01:45–02:30</time></div>
+          <div class="spread">
+            <div class="copy activity-box"><h2>Where does the $10 go?</h2>
+              <p>Jess checks what’s due. This week she has $10 left. What if she needs it for gas?</p><details><summary>She needs gas</summary><p>Protect the trip to work. Save $0 this week and check again next payday.</p></details><details><summary>Gas is covered</summary><p>Try putting $10 aside before optional spending. We’ll follow this week in our example.</p></details>
+            </div>
+            <img class="still" src="scene-keys.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story  slide-section" data-chapter="2">
+          <div class="cue"><span>Month 1 &nbsp; / &nbsp; Four Fridays</span><time>02:30–04:00</time></div>
+          <div class="spread">
+            <div class="copy"><h2>When should Jess move the $10?</h2>
+              <p>On payday, or after the week is over? Give a reason.</p><p>A cushion is money set aside for a surprise that can’t wait.</p>
+<details><summary>Show four paydays</summary><div class="deposits" aria-label="Four deposits of ten dollars"><span>$10</span><span>$10</span><span>$10</span><span>$10</span></div>
+<p>Each payday leaves $390 for the week. After four Fridays, Jess has <b>$40 saved.</b></p></details>
+            </div>
+            <img class="still" src="scene-calendar.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story flip" data-chapter="2">
+          <div class="cue"><span>Month 2 &nbsp; / &nbsp; Partner discussion</span><time>04:00–06:00</time></div>
+          <div class="spread">
+            <div class="copy activity-box"><h2>Where will Jess keep it?</h2>
+              <p>What would remind her to put it there next Friday?</p><details><summary>In an account</summary><p>Can payroll split her deposit? Check fees and whether Jess can get the money when she needs it.</p></details><details><summary>In cash</summary><p>Choose a secure place and a payday reminder. Jess has to move the cash herself.</p></details><p class="prompt">Name one advantage and one drawback.</p>
+            </div>
+            <img class="still" src="scene-phone.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story " data-chapter="2">
+          <div class="cue"><span>Month 2 &nbsp; / &nbsp; School pictures</span><time>06:00–07:00</time></div>
+          <div class="spread">
+            <div class="copy"><h2>The form came home two weeks ago.</h2>
+              <p>The pictures cost <b>$30.</b> What could Jess do if money is tight?</p>
+<p>Four more $10 deposits bring her cushion to <b>$80.</b></p><details><summary>Compare her options</summary><p>She could plan for pictures, ask about a smaller option or pass. Using $30 from savings leaves $50. For our example, she keeps the $80.</p></details>
+            </div>
+            <img class="still" src="scene-school.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story film night slide-section" data-chapter="3">
+          <div class="cue"><span>Month 3 &nbsp; / &nbsp; Twelve paydays</span><time>07:00–07:40</time></div>
+          <div class="spread">
+            <div class="copy"><h2>A flat tire on the way to work.</h2>
+              <p>Four more deposits bring Jess’s cushion to <b>$120.</b></p><p class="prompt">Jess needs the car. What do we need to know?</p><button class="advance" type="button" onclick="nextSlide()">Reveal the repair cost →</button>
+            </div>
+            <video controls playsinline preload="none" poster="flat-tire.jpg" aria-label="The Flat Tire, 15.5 seconds"><source src="flat-tire.mp4" type="video/mp4"><track kind="captions" srclang="en" label="English" default src="data:text/vtt;base64,V0VCVlRUCgowMDowMDowMC4wMDAgLS0+IDAwOjAwOjAxLjQ2MApbS2V5cyBqaW5nbGUuIEVuZ2luZSBzdGFydHMuXQoKMDA6MDA6MDEuNTEwIC0tPiAwMDowMDowMi44OTAKW01vbnRoIDMgwrcgT24gdGhlIHdheSB0byB3b3JrXQoKMDA6MDA6MDIuOTMwIC0tPiAwMDowMDowNC4zODAKVGhlbiBsaWZlIGhhcHBlbnMuCgowMDowMDowNC41NDAgLS0+IDAwOjAwOjA3LjI1MApbQSB0aHVtcCwgdGhlbiBhaXIgaGlzc2luZy5dCgowMDowMDowOC4zNzAgLS0+IDAwOjAwOjEwLjM2MApBIGJpbGwgbm9ib2R5IHNhdyBjb21pbmcuCgowMDowMDoxMS41NjAgLS0+IDAwOjAwOjE1LjQ1MApbT24gc2NyZWVuXSBBIGZsYXQgdGlyZS4KV2hhdCBkbyB3ZSBuZWVkIHRvIGtub3c/Cg=="></video>
+          </div>
+        </section>
+        <section class="slide story " data-chapter="3">
+          <div class="cue"><span>Repair estimate</span><time>07:40–08:30</time></div>
+          <div class="spread">
+            <div class="copy checkpoint"><h2>The repair costs</h2>
+              <div class="sum">$120</div><p>Jess has $120 in her cushion.</p><p class="prompt">If she uses it, what will be left? What will still be due?</p><button class="advance" type="button" onclick="nextSlide()">Compare the balances →</button>
+            </div>
+            <img class="still" src="scene-repair.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story compare night" data-chapter="3">
+          <div class="cue"><span>Month 3 &nbsp; / &nbsp; Same repair</span><time>08:30–09:00</time></div>
+          <div class="spread">
+            <div class="copy"><h2>Two versions of the bill.</h2>
+              <table aria-label="The same repair in two different weeks"><thead><tr><td></td><th scope="col">Saved $10 a week</th><th scope="col">No room to save</th></tr></thead><tbody><tr><th scope="row">Savings left</th><td>$0</td><td>$0</td></tr></tbody></table><p>Both balances say zero. Which part of the story is different?</p><button class="advance" type="button" onclick="nextSlide()">Look at the bill →</button>
+            </div>
+            
+          </div>
+        </section>
+        <section class="slide story compare night" data-chapter="3">
+          <div class="cue"><span>Month 3 &nbsp; / &nbsp; Same repair</span><time>09:00–10:00</time></div>
+          <div class="spread">
+            <div class="copy"><h2>What changed?</h2>
+              <table aria-label="The same repair in two different weeks"><thead><tr><td></td><th scope="col">Saved $10 a week</th><th scope="col">No room to save</th></tr></thead><tbody><tr><th scope="row">Savings left</th><td>$0</td><td>$0</td></tr><tr><th scope="row">Paid from savings</th><td>$120</td><td>$0</td></tr><tr><th scope="row">Still owed</th><td>$0</td><td>$120</td></tr></tbody></table><p>What did the cushion do for Jess?</p><details><summary>What if she used $30 for pictures?</summary><p>She’d have $90 to put toward the repair and $30 still to cover.</p></details>
+            </div>
+            
+          </div>
+        </section>
+        <section class="slide story  slide-section" data-chapter="4">
+          <div class="cue"><span>A question worth asking</span><time>10:00–10:45</time></div>
+          <div class="spread">
+            <div class="copy checkpoint"><h2>“Could saving affect my benefits?”</h2>
+              <p>Who could check Jess’s situation? What could she ask?</p><details><summary>One way to ask</summary><p>Jess could ask her caseworker, “What should I report if I start saving?”</p></details>
+            </div>
+            <img class="still" src="scene-kitchen.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story flip" data-chapter="4">
+          <div class="cue"><span>Tell a partner</span><time>10:45–11:30</time></div>
+          <div class="spread">
+            <div class="copy activity-box"><h2>What would you choose for Jess?</h2>
+              <p>“For Jess, I’d set aside ___ because ___.”</p><p>“I’d keep it ___ because ___.”</p><p>“Each payday I’d ___ because ___.”</p><p class="prompt">Take turns. Speak, write or point.</p>
+            </div>
+            <img class="still" src="scene-jess.jpg" alt="" aria-hidden="true">
+          </div>
+        </section>
+        <section class="slide story finale" data-chapter="4">
+          <div class="cue"><span>My First Step &nbsp; / &nbsp; Keep your card</span><time>11:30–12:00</time></div>
+          <div class="spread">
+            <div class="copy activity-box"><h2>Circle one step for this week.</h2>
+              <ol><li>Pick an amount to save first each payday</li><li>Open a safe place for savings</li><li>Set up one automatic transfer or split deposit</li><li>Ask my caseworker one question about saving</li><li>Plan part of my tax refund before it arrives</li></ol><p>Amounts are optional. Keep your card private.</p>
+            </div>
+            <div class="bridge"><img src="scene-kitchen.jpg" alt="" aria-hidden="true"><strong>Next &nbsp; / &nbsp; Money Leaks</strong><p>Jess has a plan for the next $10. What could quietly use it up before she notices?</p></div>
+          </div>
+        </section>
+        <!-- Navigation Hint -->
+        <div class="nav-hint">
+          <button type="button" class="key-icon" id="prevBtn" onclick="prevSlide()" aria-label="Previous slide">&#8592;</button>
+          <span>Back &nbsp; / &nbsp; Next</span>
+          <button type="button" class="key-icon" id="nextBtn" onclick="nextSlide()" aria-label="Next slide">&#8594;</button>
+        </div>
+
+        <!-- Branding Logo -->
+        <img src="../../SPOKES-Logo.png" alt="SPOKES" class="branding-logo" />
+
+        <!-- Progress Bar -->
+        <div class="progress-bar" id="progressBar" role="progressbar" aria-label="Lesson progress" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></div>
+      </main>
+    </div>
+
+    <script>
+      /* ================================================================
+       SPOKES NAVIGATION ENGINE — DO NOT MODIFY THIS JAVASCRIPT
+       This entire <script> block is the SPOKES standard.
+       Copy it verbatim into every new lesson.
+       The ONLY thing you change is the chapterNames object below.
+       ================================================================ */
+
+      // Accessibility: reduced motion preference
+      const prefersReduced = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+
+      // Slide Navigation
+      const slides = document.querySelectorAll(".slide");
+      const chapterListEl = document.getElementById("chapterList");
+      const currentSlideEl = document.getElementById("currentSlide");
+      const totalSlidesEl = document.getElementById("totalSlides");
+      const progressBar = document.getElementById("progressBar");
+      const slideAnnouncer = document.getElementById("slideAnnouncer");
+      const mainEl = document.querySelector(".main");
+      const storageKey = "spokes_slide_" + document.title;
+
+      let currentIndex = 0;
+      let sidebarCollapsed = false;
+      let confettiTriggered = false;
+      const sidebarEl = document.querySelector(".sidebar");
+      const sidebarToggleBtn = document.getElementById("sidebarToggle");
+      const sidebarCollapseBtn = document.getElementById("sidebarCollapseBtn");
+      totalSlidesEl.textContent = slides.length;
+      progressBar.setAttribute("aria-valuemax", String(slides.length));
+
+      // Hide external toggle when sidebar starts expanded (desktop)
+      if (window.innerWidth > 768) {
+        sidebarToggleBtn.style.display = "none";
+      }
+
+      function toggleSidebar() {
+        if (window.innerWidth <= 768) {
+          // Mobile: slide sidebar in/out
+          sidebarEl.classList.toggle("mobile-open");
+          var isOpen = sidebarEl.classList.contains("mobile-open");
+          sidebarToggleBtn.setAttribute("aria-expanded", String(isOpen));
+        } else {
+          // Desktop: icon-rail collapse
+          sidebarCollapsed = !sidebarCollapsed;
+          sidebarEl.classList.toggle("collapsed", sidebarCollapsed);
+
+          // Update ARIA on both buttons
+          var expanded = String(!sidebarCollapsed);
+          sidebarToggleBtn.setAttribute("aria-expanded", expanded);
+          sidebarCollapseBtn.setAttribute("aria-expanded", expanded);
+
+          // Update collapse button text (static entities, no user input)
+          sidebarCollapseBtn.textContent = sidebarCollapsed ? "\u00BB" : "\u00AB";
+
+          // Show external toggle when collapsed, hide when expanded
+          sidebarToggleBtn.style.display = sidebarCollapsed ? "flex" : "none";
+        }
+      }
+
+      sidebarCollapseBtn.addEventListener("click", toggleSidebar);
+
+      // Sound effects (gated on reduced motion)
+      let audioCtx;
+      try {
+        if (!prefersReduced) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+      } catch (e) {
+        /* silent fail */
+      }
+
+      function playClickSound() {
+        if (!audioCtx || prefersReduced) return;
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.frequency.value = 800;
+        oscillator.type = "sine";
+        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(
+          0.01,
+          audioCtx.currentTime + 0.1,
+        );
+        oscillator.start(audioCtx.currentTime);
+        oscillator.stop(audioCtx.currentTime + 0.1);
+      }
+
+      function playSuccessSound() {
+        if (!audioCtx || prefersReduced) return;
+        const notes = [523, 659, 784];
+        notes.forEach((freq, i) => {
+          setTimeout(() => {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.frequency.value = freq;
+            oscillator.type = "sine";
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(
+              0.01,
+              audioCtx.currentTime + 0.3,
+            );
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + 0.3);
+          }, i * 150);
+        });
+      }
+
+      /* ================================================================
+       TEMPLATE: Update the chapter names below for your lesson.
+       - Keys 1-7 correspond to data-chapter="1" through data-chapter="7"
+       - badge values: w=Warm-Up, i=Introduction, p=Presentation, e=Evaluation, a=Application
+       ================================================================ */
+      const chapterNames = {
+        1: { name: "Payday", badge: "p" },
+        2: { name: "The plan", badge: "p" },
+        3: { name: "The surprise", badge: "p" },
+        4: { name: "Your turn", badge: "p" },
+      };
+
+      const wippeaLabels = { w: "W", i: "I", p: "P", e: "E", a: "A" };
+
+      function buildSidebar() {
+        const chapters = {};
+
+        slides.forEach((slide, index) => {
+          const chapter = slide.dataset.chapter;
+          if (!chapters[chapter]) chapters[chapter] = [];
+          const h1 = slide.querySelector("h1");
+          const h2 = slide.querySelector("h2");
+          let title = h1
+            ? h1.textContent
+            : h2
+              ? h2.textContent
+              : "Slide " + (index + 1);
+          title = title.replace(/\s+/g, " ").trim();
+          chapters[chapter].push({ index, title });
+        });
+
+        let html = "";
+        Object.keys(chapters).forEach((chapterNum) => {
+          const chapterSlides = chapters[chapterNum];
+          const info = chapterNames[chapterNum] || {
+            name: "Chapter " + chapterNum,
+            badge: "p",
+          };
+          const badgeLetter = wippeaLabels[info.badge] || "P";
+
+          html +=
+            '<li class="chapter-item" data-chapter="' +
+            chapterNum +
+            '">' +
+            '<button type="button" class="chapter-header" aria-expanded="false" aria-controls="chapter-slides-' +
+            chapterNum +
+            '">' +
+            '<span class="chapter-arrow">&#9654;</span>' +
+            '<span class="wippea-badge ' +
+            info.badge +
+            '" aria-label="' +
+            info.name +
+            '">' +
+            badgeLetter +
+            "</span>" +
+            "<span>" +
+            info.name +
+            "</span>" +
+            "</button>" +
+            '<ul class="slide-list" id="chapter-slides-' +
+            chapterNum +
+            '">';
+
+          chapterSlides.forEach((s) => {
+            html +=
+              '<li><button type="button" class="slide-item" data-slide="' +
+              s.index +
+              '">' +
+              s.title +
+              "</button></li>";
+          });
+
+          html += "</ul></li>";
+        });
+
+        chapterListEl.innerHTML = html;
+
+        document.querySelectorAll(".chapter-header").forEach((header) => {
+          header.addEventListener("click", () => {
+            const chapterItem = header.parentElement;
+            const wasExpanded = chapterItem.classList.contains("expanded");
+            document
+              .querySelectorAll(".chapter-item")
+              .forEach((item) => {
+                item.classList.remove("expanded");
+                item.querySelector(".chapter-header")?.setAttribute("aria-expanded", "false");
+              });
+            if (!wasExpanded) {
+              chapterItem.classList.add("expanded");
+              header.setAttribute("aria-expanded", "true");
+            }
+          });
+        });
+
+        document.querySelectorAll(".slide-item").forEach((item) => {
+          item.addEventListener("click", (e) => {
+            e.stopPropagation();
+            showSlide(parseInt(item.dataset.slide));
+          });
+        });
+      }
+
+      // IntersectionObserver: staggered content reveals within active slides
+      function observeSlideContent(slideEl) {
+        // Clean up previous observer
+        if (slideEl._contentObserver) {
+          slideEl._contentObserver.disconnect();
+          delete slideEl._contentObserver;
+        }
+
+        const items = slideEl.querySelectorAll(".reveal-item");
+        if (!items.length) return;
+
+        // Assign stagger indices
+        items.forEach((el, i) => el.style.setProperty("--reveal-i", i));
+
+        // If reduced motion, show everything immediately
+        if (prefersReduced) {
+          items.forEach((el) => el.classList.add("visible"));
+          return;
+        }
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add("visible");
+                observer.unobserve(entry.target);
+              }
+            });
+          },
+          { root: slideEl, threshold: 0.1 },
+        );
+
+        items.forEach((el) => observer.observe(el));
+        slideEl._contentObserver = observer;
+      }
+
+      function showSlide(index) {
+        if (index < 0) index = 0;
+        if (index >= slides.length) index = slides.length - 1;
+
+        // Counted now, so a second press before the change is drawn still moves one more slide.
+        const fromIndex = currentIndex;
+        currentIndex = index;
+
+        const doTransition = () => {
+          const departingSlide = slides[fromIndex];
+          if (departingSlide && fromIndex !== index) {
+            departingSlide.querySelectorAll("video").forEach((video) => video.pause());
+          }
+          currentIndex = index;
+
+          // Clean up observers and reveal states on previous slides
+          slides.forEach((slide, i) => {
+            if (i !== index) {
+              if (slide._contentObserver) {
+                slide._contentObserver.disconnect();
+                delete slide._contentObserver;
+              }
+              slide
+                .querySelectorAll(".reveal-item.visible")
+                .forEach((el) => el.classList.remove("visible"));
+            }
+            slide.classList.toggle("active", i === index);
+          });
+
+          const currentChapter = slides[index].dataset.chapter;
+          document.querySelectorAll(".chapter-item").forEach((item) => {
+            const isActive = item.dataset.chapter === currentChapter;
+            item.classList.toggle("active", isActive);
+            if (isActive) item.classList.add("expanded");
+            item.querySelector(".chapter-header")?.setAttribute(
+              "aria-expanded",
+              String(item.classList.contains("expanded")),
+            );
+          });
+
+          document.querySelectorAll(".slide-item").forEach((item) => {
+            item.classList.toggle(
+              "active",
+              parseInt(item.dataset.slide) === index,
+            );
+            item.setAttribute(
+              "aria-current",
+              parseInt(item.dataset.slide) === index ? "step" : "false",
+            );
+          });
+
+          // Auto-scroll sidebar to keep active item visible
+          const activeSlideItem = document.querySelector(".slide-item.active");
+          const activeChapterItem = document.querySelector(
+            ".chapter-item.active",
+          );
+          const scrollTarget = activeSlideItem || activeChapterItem;
+          if (scrollTarget) {
+            scrollTarget.scrollIntoView({
+              behavior: "smooth",
+              block: "nearest",
+              inline: "nearest",
+            });
+          }
+
+          currentSlideEl.textContent = index + 1;
+          progressBar.style.width = ((index + 1) / slides.length) * 100 + "%";
+          progressBar.setAttribute("aria-valuenow", String(index + 1));
+
+          const heading = slides[index].querySelector("h1, h2");
+          const slideTitle = heading ? heading.textContent.replace(/\s+/g, " ").trim() : "Untitled slide";
+          slideAnnouncer.textContent = `Slide ${index + 1} of ${slides.length}: ${slideTitle}`;
+          try {
+            sessionStorage.setItem(storageKey, String(index));
+          } catch (error) {
+            console.warn("Unable to save lesson position.", error);
+          }
+
+          // Handle branding logo visibility
+          const brandingLogo = document.querySelector(".branding-logo");
+          if (
+            slides[index].classList.contains("slide-title") ||
+            slides[index].classList.contains("slide-closing")
+          ) {
+            brandingLogo.style.display = "none";
+          } else {
+            brandingLogo.style.display = "block";
+          }
+
+          // Observe reveal-items in the new active slide
+          observeSlideContent(slides[index]);
+
+          if (
+            slides[index].classList.contains("slide-closing") &&
+            !prefersReduced &&
+            !confettiTriggered
+          ) {
+            confettiTriggered = true;
+            triggerConfetti();
+            playSuccessSound();
+          }
+
+          document.activeElement?.blur();
+        };
+
+        // Use View Transitions API when available and motion is OK
+        if (document.startViewTransition && !prefersReduced) {
+          document.startViewTransition(doTransition);
+        } else {
+          doTransition();
+        }
+      }
+
+      function triggerConfetti() {
+        const container = document.getElementById("confettiContainer");
+        container.innerHTML = "";
+        const colors = ["#37b550", "#007baf", "#d3b257", "#a7253f", "#FFFFFF"];
+        for (let i = 0; i < 100; i++) {
+          const confetti = document.createElement("div");
+          confetti.className = "confetti";
+          confetti.style.left = Math.random() * 100 + "%";
+          confetti.style.backgroundColor =
+            colors[Math.floor(Math.random() * colors.length)];
+          confetti.style.animationDelay = Math.random() * 2 + "s";
+          confetti.style.animationDuration = Math.random() * 2 + 3 + "s";
+          const size = Math.random() * 10 + 5;
+          confetti.style.width = size + "px";
+          confetti.style.height = size + "px";
+          confetti.style.borderRadius = Math.random() > 0.5 ? "50%" : "0";
+          container.appendChild(confetti);
+        }
+      }
+
+      function nextSlide() {
+        showSlide(currentIndex + 1);
+      }
+      function prevSlide() {
+        showSlide(currentIndex - 1);
+      }
+
+      // Keyboard navigation
+      // Keys (NAV-09, NAV-14, NAV-15). The same handler in every lesson.
+      document.addEventListener('keydown', (e) => {
+        const target = e.target instanceof Element ? e.target : document.body;
+        if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+        // Typing keeps every key. So does an open dialog, wherever focus is.
+        if (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        if (document.querySelector('#printPlanner.open, dialog[open]')) return;
+        const video = target.closest('video');
+        const tab = target.closest('[role="tab"]');
+        // Presenter remotes send PageDown and PageUp. Nothing on a slide uses them, so they always move the deck.
+        if (e.key === 'PageDown' || e.key === 'PageUp') {
+          e.preventDefault();
+          if (e.key === 'PageDown') nextSlide(); else prevSlide();
+          return;
+        }
+        // Home and End belong to a video or a tab list while it has focus.
+        if (e.key === 'Home' || e.key === 'End') {
+          if (video || target.closest('[role="tablist"]')) return;
+          e.preventDefault();
+          showSlide(e.key === 'Home' ? 0 : slides.length - 1);
+          return;
+        }
+        const arrow = e.key === 'ArrowRight' || e.key === 'ArrowLeft';
+        if (!arrow && e.key !== ' ') return;
+        // A video keeps Space (play, pause). It keeps the arrows (seek) only while it is part way through.
+        if (video && (!arrow || (video.currentTime > 0 && !video.ended))) return;
+        // On a focused tab the arrows move to the next tab.
+        if (arrow && tab) {
+          const tabs = [...(tab.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]') ?? [])];
+          if (tabs.length < 2) return;
+          e.preventDefault();
+          const next = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+          next.focus();
+          next.click();
+          return;
+        }
+        // Space presses whatever control has focus.
+        if (!arrow && target.closest('button, a, summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])')) return;
+        e.preventDefault();
+        if (e.key === 'ArrowLeft') prevSlide(); else nextSlide();
+      });
+
+      // A mouse click on a tab hands the keyboard back to the deck (NAV-15).
+      // A keyboard user keeps the tab: Enter, Space and a scripted click report detail 0.
+      document.addEventListener('click', (e) => {
+        const tab = e.detail > 0 && e.target instanceof Element ? e.target.closest('.slide [role="tab"]') : null;
+        if (tab) tab.blur();
+      });
+
+      // Swipe (NAV-10): sideways only, and never one that starts on a video, a tab list, a carousel or a text box.
+      let swipeStart = null;
+      mainEl.addEventListener('touchstart', (e) => {
+        const from = e.target instanceof Element ? e.target : null;
+        const owned = from && from.closest('video, [role="tablist"], [class*="carousel"], textarea, input, select');
+        swipeStart = owned ? null : { x: e.changedTouches[0].screenX, y: e.changedTouches[0].screenY };
+      }, { passive: true });
+      mainEl.addEventListener('touchend', (e) => {
+        if (!swipeStart) return;
+        const dx = swipeStart.x - e.changedTouches[0].screenX;
+        const dy = swipeStart.y - e.changedTouches[0].screenY;
+        swipeStart = null;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) { dx > 0 ? nextSlide() : prevSlide(); }
+      }, { passive: true });
+
+      document.querySelectorAll(".danger-card").forEach((card) => {
+        card.setAttribute("tabindex", "0");
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-pressed", "false");
+        const toggle = () => {
+          const flipped = card.classList.toggle("is-flipped");
+          card.setAttribute("aria-pressed", String(flipped));
+        };
+        card.addEventListener("click", toggle);
+        card.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            toggle();
+          }
+        });
+      });
+
+      // Auto-collapse sidebar on small screens
+      function initSidebarState() {
+        if (window.innerWidth <= 768) {
+          // Mobile: sidebar hidden via CSS transform, toggle shows it
+          sidebarEl.classList.remove("collapsed");
+          sidebarToggleBtn.setAttribute("aria-expanded", "false");
+        }
+      }
+
+      // Initialize
+      buildSidebar();
+      initSidebarState();
+      let savedSlide = 0;
+      try {
+        const saved = Number.parseInt(sessionStorage.getItem(storageKey) || "0", 10);
+        if (Number.isInteger(saved) && saved >= 0 && saved < slides.length) savedSlide = saved;
+      } catch (error) {
+        console.warn("Unable to restore lesson position.", error);
+      }
+      showSlide(savedSlide);
+    </script>
+
+  <script src="print/manifest.js"></script>
+    <script src="../../scripts/print-slides.js"></script>
+  </body>
+</html>

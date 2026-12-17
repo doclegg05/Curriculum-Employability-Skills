@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "lesson-Money-Management/Part-2-Save-Money-Before-You-Spend-It-Britt/cushion-challenge.html"
+        ],
+        "createdAt": "2026-12-15T18:50:27.913Z",
+        "reason": "Codex review: the existing gold header rule and month-specific stage stripe are intentional SPOKES section markers under DSN-01 and DSN-09."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "lesson-Money-Management/Part-2-Save-Money-Before-You-Spend-It-Britt/cushion-challenge.html"
+        ],
+        "createdAt": "2026-12-15T18:50:27.947Z",
+        "reason": "Codex review: the goal note uses SPOKES silver on royal at 12:1 contrast in light and dark modes."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "lesson-Money-Management/lesson-flow.html"
+        ],
+        "createdAt": "2026-12-15T19:29:10.779Z",
+        "reason": "Codex review: all eleven existing chapter map stripes encode material status with the four-color legend and matching text labels."
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "lesson-Money-Management/Part-2-Save-Money-Before-You-Spend-It-Britt/save-first.html"
+        ],
+        "createdAt": "2026-12-15T19:29:10.809Z",
+        "reason": "Codex review: all four activity text columns have transparent backgrounds, no border, no outline style and no shadow in Chromium. Slide padding provides the inset."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "lesson-Money-Management/Part-2-Save-Money-Before-You-Spend-It-Britt/save-first.html"
+        ],
+        "createdAt": "2026-12-15T19:29:10.833Z",
+        "reason": "Codex review: active Month 1 and caseworker slides render dark blue and royal text on #edf3f7, verified by Chromium computed styles and axe. The detected template blue is overridden."
+      }
+    ]
+  }
+}

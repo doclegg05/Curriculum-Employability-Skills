@@ -32,10 +32,12 @@ const ORDER = [["save1", 1], ["acct", 2], ["auto", 3], ["pics", 4], ["snap", 6],
 function playTo(answers, stop = 8, classMode = false) {
   let s = M.fresh();
   while (s.screen < stop) {
+    if (s.pendingRepair) s = M.showRepair(s);
     s = M.next(s);
     const q = ORDER.find(([, screen]) => screen === s.screen);
     if (q && s.screen <= stop && answers[q[0]] !== undefined) {
-      s = M.choose(s, q[0], answers[q[0]], classMode);
+      const routine = q[0] === "auto" && answers.acct === "jar" && answers.auto === "yes";
+      s = M.choose(s, q[0], routine ? "reminder" : answers[q[0]], classMode);
       if (classMode) s = M.reveal(s, q[0]);
     }
   }
@@ -63,6 +65,20 @@ check("good25", () => {
   assert.equal(a.cushion, 280); assert.equal(M.headline(a), "habit");
 });
 check("feePath", () => assert.equal(sumOf({ ...GOOD, acct: "fee", save1: 25, refund: 0 }).cushion, 244));
+check("cashRoutine", () => {
+  for (const mode of [true,false]) {
+    const jar = playTo({...GOOD,acct:"jar",auto:undefined,save1:10},3,mode);
+    assert.equal(M.choose(jar,"auto","yes",mode),jar);
+    const bank = playTo({...GOOD,auto:undefined,save1:10},3,mode);
+    assert.equal(M.choose(bank,"auto","reminder",mode),bank);
+    const old = playTo({...GOOD,acct:"jar",save1:10,refund:300},8,mode);
+    assert.ok(!M.summary(old).rows.some(r=>r.kind==="split"));
+    old.answers.auto="yes";
+    const restored=M.load(old);
+    assert.equal(restored.screen,3);
+    assert.deepEqual(plain(restored.answers),{save1:10,acct:"jar"});
+  }
+});
 check("jarPath", () => assert.equal(sumOf({ ...GOOD, acct: "jar", save1: 25, refund: 0 }).cushion, 240));
 check("saveLeft", () => {
   for (const acct of ["jar", "fee", "bankon"]) for (const pics of ["emergency", "planned"]) {
@@ -109,10 +125,10 @@ check("backIsPointInTime", () => {
   for (let i = 0; i < 5; i++) s = M.back(s);
   assert.equal(s.screen, 3);
   assert.equal(M.summary(s).cushion, M.summary(playTo(a, 3)).cushion);
-  for (let i = 0; i < 5; i++) s = M.next(s);
+  for (let i = 0; i < 5; i++) s = M.next(M.showRepair(s));
   assert.equal(M.summary(s).cushion, 280);
   for (let i = 0; i < 7; i++) s = M.back(s);
-  for (let i = 0; i < 7; i++) s = M.next(s);
+  for (let i = 0; i < 7; i++) s = M.next(M.showRepair(s));
   assert.equal(M.summary(s).cushion, 280);
 });
 check("changeClearsLater", () => {
@@ -170,6 +186,19 @@ check("ledgerLinesNoZeroCharges", () => {
   assert.ok(left.some((l) => /couldn't cover/.test(l.label) && l.text === "$120" && l.neg), JSON.stringify(left));
   const good = M.ledgerLines(sumOf({ ...GOOD, save1: 25, refund: 0 }), 3);
   assert.ok(good.some((l) => l.label === "Flat tire repair" && l.text === "−$120"), JSON.stringify(good));
+});
+check("repairWaitsForReveal", () => {
+  eachPath(a => {
+    const pending = M.load(playTo(a, 5));
+    assert.equal(M.next(pending), pending);
+    const before = M.summary(pending);
+    assert.equal(M.tireOutcome(before), null);
+    assert.equal(before.cushion, beforeTire(sumOf(a)));
+    const shown = M.showRepair(pending);
+    assert.equal(M.summary(shown).cushion, Math.max(0, before.cushion - 120));
+    assert.deepEqual(M.summary(M.showRepair(M.load(shown))), M.summary(shown));
+    assert.equal(M.summary(pending).tireHit, false);
+  });
 });
 check("tireOutcome", () => {
   assert.equal(M.tireOutcome(sumOf({ ...GOOD, save1: 10, refund: 0 })), "covered");
