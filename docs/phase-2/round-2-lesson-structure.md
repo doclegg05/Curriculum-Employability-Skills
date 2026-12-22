@@ -1,6 +1,6 @@
 # Round 2 lesson structure
 
-Status: design, decided by Britt on October 27, 2026. It applies to all six Round 2 lessons: Goal Setting, Money Management (Budget), Professionalism and Diversity, Knowing Your Rights in the Workplace, Communicating Assertively, and Workplace Ethics.
+Status: design, decided by Britt on October 27, 2026. It applies to all seven Round 2 lessons: Goal Setting, Money Management (Budget), Professionalism and Diversity, Knowing Your Rights in the Workplace, Communicating Assertively, Workplace Ethics, and The Benefits Cliff. The Benefits Cliff was added to Round 2 after the first six.
 
 This file says how team-built content becomes one lesson. It does not authorize building a lesson. A build still needs Britt's explicit go and complete instructor-owned content (see `CLAUDE.md`).
 

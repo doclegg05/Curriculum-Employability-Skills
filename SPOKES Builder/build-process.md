@@ -93,7 +93,7 @@ Additional Presentation chapters (P4, P5, etc.) may be added with sequential dat
 #### Step B: Copy Template & Apply Theme
 
 1. Copy `template.html` to the new project directory as `index.html`, and copy `SPOKES Builder/print/manifest.js` to `print/manifest.js` in the new project. The template loads that placeholder, and the validator's REF-01 rule blocks every edit to `index.html` while it is missing.
-2. Add lesson-specific Google Font `<link>` tags in `<head>` (look up import URL in `font-pairings.md`)
+2. Add `@font-face` rules for the lesson's fonts in `<head>`, pointing at the repo `fonts/` folder with `font-display: swap` (TYP-05). Do not add Google Fonts links.
 3. Generate a `<style id="theme-override">` block AFTER the main CSS block by assembling snippets from `theme-library.css`:
    - Font family overrides
    - Background texture for the assigned `backgroundTexture`
@@ -151,7 +151,7 @@ Is there a simple list?
 ### Phase 5: Build the Presentation
 
 1. **Copy `template.html`** to the new project as `index.html`
-2. **Add font imports** — add lesson-specific Google Font `<link>` tags in `<head>`
+2. **Add fonts:** `@font-face` rules pointing at the repo `fonts/` folder (TYP-05). Do not add Google Fonts links.
 3. **Add theme override** — add `<style id="theme-override">` block AFTER main CSS with:
    - Font family overrides
    - Combinatorial design overrides (Subtle CSS pattern backgrounds on `.main`, or card shadow/border variations)

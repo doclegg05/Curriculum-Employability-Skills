@@ -14,9 +14,9 @@ to lesson HTML, merges a proposal, or publishes content.
 
 This flow is implemented by the service and builder. The initial v1 hosted release
 passed [live acceptance on September 22, 2026](verification-2026-09-22.md). The
-current v2 three-stage builder is prepared for local review; its synthetic Save
-test design/Open test design service blocks Send and receipt-status calls. The
-earlier acceptance does not establish hosted v2 readiness. Deploy compatible
+current v2 four-stage builder is live, and its hosted checks are recorded under
+[Deployment acceptance](#deployment-acceptance). A local preview uses Save test
+design and Open test design and blocks Send. Deploy compatible
 reviewed builder/service versions and repeat the relevant checks below after
 service, workflow, access, or hosting changes.
 
@@ -371,8 +371,13 @@ The v2 builder passed hosted Save, Open and Send on October 30, 2026, against
 service deploy `6ae4a32718993eaabe906eaf`; its test proposal was closed without
 merging. On November 4, 2026 all six team view codes opened their lesson with
 view access on that deploy, and history and status requests made with a view
-code were refused. The checks across two devices, the view banner and Leave
-session in a real browser are still to run.
-The initial GitHub token expires December 21, 2026. Replace it before that date
-with a token set to **No expiration** (see [Configure the service](#configure-the-service)),
-without changing the draft encryption key. After that there is no renewal date to track.
+code were refused.
+
+On December 15, 2026 the service token was replaced and the service redeployed;
+GitHub reported no expiry date for the new token. Afterward an existing saved
+design opened unchanged, an invalid code was refused, the read-only view matched,
+and a hosted Save, reopen and Send reached draft pull request 81. Leave session
+cleared the team's code and backup. On December 17 Britt confirmed that the design
+in pull request 81 matches the hosted view link. This was one synthetic design for
+one team. Not recorded: a check on two separate devices, a pilot with a real team,
+and whether the old token was revoked.
