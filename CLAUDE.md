@@ -45,3 +45,7 @@ This package is not VisionQuest. Do not merge SPOKES HTML hosting into the Visio
 - A review request is received only when the matching proposal receipt is confirmed. Design approval does not authorize lesson construction; a later build needs explicit authorization and complete instructor-owned content.
 - The six Phase 1 lessons are out of QA and ready for teaching (Britt, September 23, 2026). `docs/qa-reports/project-review-2026-09-22.md` is earlier review evidence, not a list of open release blockers.
 - The September 22 review authorized foundation fixes, not construction of the six new lessons. March 2027 is a soft phase target.
+
+## Finding the right file
+
+`AGENTS.md` routes each kind of task to one card in `map/`. Each card names the governing document, what a change hits, and which documents are out of date.
