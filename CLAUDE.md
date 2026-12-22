@@ -1,5 +1,7 @@
 # SPOKES Curriculum — Agent Instructions
 
+For teaching, printing or locating a worksheet source, use [the index](START-HERE.md) and the requested lesson’s Markdown guide. Check the presentation if a link is disputed. Regenerate the guides after changing resources as described in [Instructor materials](README.md#instructor-materials).
+
 ## Required Reading
 
 Before creating or modifying any lesson, you MUST read `SPOKES-STANDARD.md` in full.

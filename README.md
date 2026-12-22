@@ -2,6 +2,16 @@
 
 SPOKES interactive employability curriculum system with standards, templates, and lesson production workflow.
 
+## Instructor materials
+
+Open [START HERE](START%20HERE.html) to choose a released lesson. The [Markdown index](START-HERE.md) points to the same guides for quick lookups. The student dashboard remains unchanged.
+
+### Keep the guides current
+
+Edit the lesson links, lesson registry or handout source mapping where the change belongs. The guide pages are generated. Run `python3 scripts/build-instructor-guides.py` to refresh them, then run it with `--check` to catch stale copies. The builder uses Python 3.10 or newer and Poppler’s `pdfinfo`. Opening a guide needs only a browser.
+
+For offline teaching, run `python3 scripts/build-instructor-guides.py --bundle "dist/SPOKES Instructor"` with a new destination name. Extract the ZIP and open **START HERE.html**. The kit embeds captions for offline playback and includes instructor PDFs and worksheet sources. Keep it for instructors. Continue using the existing classroom builder for the classroom package.
+
 ## Instructor collaboration
 
 Round 2 teams use BeSpoke during Teams calls to choose the visual style of their

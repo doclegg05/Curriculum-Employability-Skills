@@ -106,6 +106,9 @@ def ready_lessons(root: Path) -> list[str]:
 
 def belongs_in_copy(rel: str) -> bool:
     parts = rel.split("/")
+    # Instructor pages point to editable sources outside the classroom package.
+    if len(parts) == 2 and parts[0].startswith("lesson-") and parts[1] in {"START HERE.html", "START-HERE.md"}:
+        return False
     return EXCLUDED_FOLDER not in parts and not any(part.startswith(".") for part in parts)
 
 

@@ -55,6 +55,8 @@ TRACKED = {
     "scripts/build-tool.py": "# not for teachers",
     "bespoke/index.html": "<html></html>",
     "lesson-alpha/index.html": LESSON_HTML,
+    "lesson-alpha/START HERE.html": "instructor only",
+    "lesson-alpha/START-HERE.md": "instructor only",
     "lesson-alpha/videos/clip.mp4": "mp4",
     "lesson-alpha/videos/clip.vtt": VTT,
     "lesson-alpha/print/manifest.js": 'window.PRINT = [{"src": "print/s01.jpg"}];',
@@ -133,6 +135,11 @@ class OfflinePackageBuild(unittest.TestCase):
             "lesson-alpha/untracked.txt",
         ):
             self.assertFalse((self.files / rel).exists(), rel)
+
+    def test_instructor_views_stay_out_of_classroom_package(self):
+        for name in ("START HERE.html", "START-HERE.md"):
+            self.assertTrue((self.files / "lesson-alpha/index.html").exists())
+            self.assertFalse((self.files / "lesson-alpha" / name).exists())
 
     def test_embeds_captions_in_the_lesson_page(self):
         html = (self.files / "lesson-alpha/index.html").read_text(encoding="utf-8")
