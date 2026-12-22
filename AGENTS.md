@@ -30,6 +30,10 @@ Open one card. It names the governing file, what a change hits, and what looks r
 
 A plan, a saved design or an approved look never authorizes building a lesson. That takes Britt's explicit go and complete instructor content.
 
+## Keep it current
+
+When a test, deploy or decision changes a fact, update the file that owns that fact in the same change. A result written only in the vault, a chat or a handoff note does not reach the next reader here.
+
 ## Definition of done
 
 - The map still points at real places.

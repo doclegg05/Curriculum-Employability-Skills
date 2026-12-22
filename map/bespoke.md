@@ -19,9 +19,8 @@ The page is static on GitHub Pages. A small Netlify service holds the only secre
 ## What to know
 
 - Stages: Lesson & team, Pick a look, Make it yours, Send (`docs/bespoke/builder-handoff.md:43`).
-- Live: v2 passed hosted Save, Open and Send on October 30, 2026 (`docs/bespoke/auto-handoff-setup.md:370`). The Send changes merged in November had not been run hosted as of December 1 (`docs/qa-reports/project-review-2026-12-01.md:229`).
+- Live: v2 passed hosted Save, Open and Send on October 30, 2026 (`docs/bespoke/auto-handoff-setup.md:370`). It passed again on December 15, after the service token was replaced with one that has no expiry date. What is still untested is listed in the same section.
 - Team codes and what turns them off: `docs/bespoke/auto-handoff-setup.md:281`. Replacing the service token does not change them.
-- The first service token was set to expire December 21, 2026 (`docs/bespoke/auto-handoff-setup.md:376`). Confirm it was replaced before you say Save works.
 - Every design needs Britt's final approval before a lesson uses it (`docs/bespoke/decisions.md:15`).
 - Proposals are public. Keep private links and codes out of them.
 
@@ -36,5 +35,5 @@ The page is static on GitHub Pages. A small Netlify service holds the only secre
 
 ## Looks right, but is not
 
-- `docs/bespoke/auto-handoff-setup.md:17` says v2 has three stages and is only prepared for local review. The same file's line 370 is current.
+- Notes from December 1 that say the token expires on December 21, or that November's Send changes were never run on the live site. The December 15 checks came later.
 - Older entries in `decisions.md`: three stages, six or nine presets, background textures, one private link per team. Each was replaced by a later entry.

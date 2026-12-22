@@ -23,8 +23,9 @@ Each lesson is one `index.html` that runs with no server, so it carries its own 
 1. The validator, which runs on every edit (`CLAUDE.md:21`).
 2. The print pictures. Retake them: `node scripts/capture-print-slides.mjs <lesson-folder>` (`SPOKES-STANDARD.md:583`).
 3. BeSpoke's comparison data, which stores a checksum of each lesson: `node scripts/generate-lesson-fingerprints.mjs`.
-4. The offline copy already given to teachers. It never updates itself (`README.md:127`).
-5. The full gate: see [quality.md](quality.md).
+4. The slide index: `python3 scripts/slide-index.py`. The gate does not check this one (`docs/slide-index.md:4`).
+5. The offline copy already given to teachers. It never updates itself (`README.md:127`).
+6. The full gate: see [quality.md](quality.md).
 
 **It also hits, when relevant:**
 

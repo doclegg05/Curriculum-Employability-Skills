@@ -19,7 +19,12 @@ Teams write in parts. Taught as separate mini-lessons, nine parts would repeat t
 
 - **The shared structure hits:** every Round 2 lesson, including Money Management's applied version.
 - **A part folder hits:** nothing in Git. Git ignores `Part-*`, except Money Management Part 2, until licenses are reviewed (`docs/phase-2/round-2-lesson-structure.md:68`). The repo is public.
-- **The list of lessons hits:** the structure file, `README.md`, and BeSpoke's lesson list in `bespoke/catalog.json`, which the service bundles. New lessons need team codes too.
+- **Adding or removing a lesson hits:**
+  1. `docs/phase-2/round-2-lesson-structure.md:3` and `README.md:27`, which name all six.
+  2. BeSpoke's lesson list, `bespoke/catalog.json`, then both generated schemas: `python3 scripts/generate-selection-schema.py` and `node scripts/generate-selection-v2-schema.mjs`.
+  3. Suggested looks per lesson in `bespoke/brief.js`, and the "one of the six lessons" message in `netlify/functions/bespoke-handoff.mjs`.
+  4. `scripts/test-bespoke-provision.mjs`, which expects six codes.
+  5. Codes for the new lesson, then a service deploy before the page goes live. The service refuses a code table that names a lesson it does not know (`scripts/bespoke-provision.mjs:99`).
 - **Does not hit:** the six released lessons.
 
 ## Looks right, but is not

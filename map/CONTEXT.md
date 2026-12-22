@@ -22,9 +22,9 @@ Adapted from RinDig/icm-architect (MIT).
 **Live**
 
 - `SPOKES-STANDARD.md`, `CLAUDE.md`, `lesson-registry.json`
-- `docs/bespoke/decisions.md`, `builder-handoff.md`, `auto-handoff-setup.md` (see its stale paragraph in [bespoke.md](bespoke.md)), and `bespoke/README.md`
+- `docs/bespoke/decisions.md`, `builder-handoff.md`, `auto-handoff-setup.md`, and `bespoke/README.md`
 - `docs/phase-2/`, `docs/briefs/instructor-to-html-intake-2026-09-17.md`, `lesson-Money-Management/lesson-structure.md`
-- `SPOKES Builder/` (known wrong step in [builder.md](builder.md))
+- `SPOKES Builder/`
 - `docs/qa-reports/project-review-2026-12-01.md`: the latest review. Its follow-up section replaces parts of the sections above it.
 
 **Leftover.** Kept as history. Do not quote these as current.

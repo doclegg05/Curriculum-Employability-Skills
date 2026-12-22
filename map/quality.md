@@ -8,7 +8,7 @@ One script decides whether a change is safe: `bash scripts/quality.sh`. GitHub r
 
 - It needs the browser tools: `npm ci && npx playwright install chromium`. Without them it fails, unless you set `QUALITY_ALLOW_SKIP=1` to accept a partial run (`scripts/quality.sh:9`). A partial run proves little, so say so.
 - Report-only: the readability grades never fail the gate (`scripts/quality.sh:137`).
-- Not in the gate: `scripts/test-cushion-browser.mjs`, and whether handout PDFs match their pages.
+- Not in the gate: `scripts/test-cushion-browser.mjs`, whether handout PDFs match their pages, and whether the slide index is current.
 - The validator checks many rules by looking for words. A pass does not prove the behavior works. Known limits: `docs/qa-reports/project-review-2026-12-01.md:129`.
 - Release steps for a lesson: [release-checklist.md](../docs/release-checklist.md). Its "Instructor prompt panel" lines describe a feature no lesson has (`docs/qa-reports/project-review-2026-12-01.md:146`).
 

@@ -14,11 +14,15 @@
 
 ## Font Import Pattern
 
-```html
-<!-- Default fonts (always keep) -->
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<!-- Lesson-specific fonts -->
-<link href="https://fonts.googleapis.com/css2?family=HEADING_FONT:wght@400;600;700&family=BODY_FONT:wght@400;500;600&display=swap" rel="stylesheet">
+Fonts are self-hosted (TYP-05). Do not add Google Fonts links. Copy the pattern from the top of `template.html`, one rule per weight, using a file that exists in `fonts/`:
+
+```css
+@font-face {
+  font-family: 'HEADING_FONT';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/FILE_NAME.woff2') format('woff2');
+}
 ```
 
 ## Theme Override Pattern

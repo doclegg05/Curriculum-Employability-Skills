@@ -27,4 +27,4 @@ A build needs Britt's explicit go and complete instructor content (`CLAUDE.md:45
 
 ## Looks right, but is not
 
-- `SPOKES Builder/build-process.md:154` says to add Google Font links. The standard requires self-hosted fonts from `fonts/` (TYP-05).
+- Google Fonts links. Older notes allowed them. Fonts load from the repo `fonts/` folder (TYP-05).
