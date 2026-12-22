@@ -46,6 +46,12 @@ This package is not VisionQuest. Do not merge SPOKES HTML hosting into the Visio
 - The six Phase 1 lessons are out of QA and ready for teaching (Britt, September 23, 2026). `docs/qa-reports/project-review-2026-09-22.md` is earlier review evidence, not a list of open release blockers.
 - The September 22 review authorized foundation fixes, not construction of the six new lessons. March 2027 is a soft phase target.
 
+## SPOKES design system
+
+The SPOKES design system lives in `spokes-design-system/`. Read `spokes-design-system/HANDOFF.md`
+and `spokes-design-system/README.md` before any visual work. `SPOKES-STANDARD.md` still governs lessons.
+The folder is not in Git yet, so a fresh copy of this repo lacks it. Without it, work from `SPOKES-STANDARD.md`.
+
 ## Finding the right file
 
 `AGENTS.md` routes each kind of task to one card in `map/`. Each card names the governing document, what a change hits, and which documents are out of date.

@@ -10,7 +10,7 @@ Adapted from RinDig/icm-architect (MIT).
 
 | Name | Means | Not |
 |---|---|---|
-| Phase 2, Round 2 | The six lessons built with instructor teams | "Phase 2" in `conductor/tracks.md` and the Execution Spec, which are older plans |
+| Phase 2, Round 2 | The seven lessons built with instructor teams | "Phase 2" in `conductor/tracks.md` and the Execution Spec, which are older plans |
 | Builder | `SPOKES Builder/`, the lesson template and build steps | BeSpoke, whose code also says "builder" (`bespoke/builder-*.mjs`) |
 | BeSpoke v2 | The live tool at `bespoke/index.html` | v1, the original wizard at `bespoke/legacy.html` |
 | Team code | Opens and edits a team's design | View code (read-only), or the service token (teams never see it) |

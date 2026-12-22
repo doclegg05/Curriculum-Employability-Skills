@@ -36,6 +36,9 @@ When a test, deploy or decision changes a fact, update the file that owns that f
 
 ## Definition of done
 
+- The source for the task was read.
+  - Check: the session shows `CLAUDE.md` and the file your card names for the task.
+    Expected: both were read before the first change.
 - The map still points at real places.
   - Check: open each `path:line` the card you used cites for the fact you changed.
     Expected: the line supports the card. If not, the card is corrected in the same change.

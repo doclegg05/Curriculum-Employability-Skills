@@ -24,9 +24,9 @@ Pages. Its hosted Save, Open and Send passed on October 30, 2026. A local previe
 runs only on `localhost`, for developers. There the buttons read Save test design
 and Open test design, they use a local test service, and Send is hidden.
 The six Phase 1 lessons are out of QA and ready for teaching (September 23, 2026).
-Phase 2 (Round 2) builds six new lessons with instructor teams: Goal Setting,
+Phase 2 (Round 2) builds seven new lessons with instructor teams: Goal Setting,
 Money Management - Budget, Professionalism and Diversity, Knowing Your Rights in
-the Workplace, Communicating Assertively and Workplace Ethics. None is built yet;
+the Workplace, Communicating Assertively, Workplace Ethics and The Benefits Cliff. None is built yet;
 March 2027 is the soft target. Round 2 planning lives in `docs/phase-2/`.
 
 Earlier review evidence:
