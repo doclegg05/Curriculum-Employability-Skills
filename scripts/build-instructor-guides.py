@@ -314,7 +314,6 @@ def bundle(outputs, sources, dest):
         lessons = OFFLINE["ready_lessons"](ROOT)
         paths = OFFLINE["select_files"](ROOT, lessons)
         paths += [
-            "instructor/guides.css",
             "SPOKES-STANDARD.md",
             "handout-src/lines.js",
             "handout-src/spokes-handout.css",

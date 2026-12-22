@@ -48,6 +48,7 @@ REGISTRY = """{"lessons": [
 TRACKED = {
     "lesson-registry.json": REGISTRY,
     "Dashboard.html": DASHBOARD_HTML,
+    "instructor/guides.css": ".tile {}",
     "SPOKES-Logo.png": "png",
     "fonts/a.woff2": "font",
     "scripts/print-slides.js": "// print",
@@ -119,7 +120,7 @@ class OfflinePackageBuild(unittest.TestCase):
             self.assertTrue((self.files / rel).is_file(), rel)
 
     def test_copies_shared_files_the_pages_use(self):
-        for rel in ("Dashboard.html", "SPOKES-Logo.png", "fonts/a.woff2", "scripts/print-slides.js", "scripts/print-planner.js"):
+        for rel in ("Dashboard.html", "instructor/guides.css", "SPOKES-Logo.png", "fonts/a.woff2", "scripts/print-slides.js", "scripts/print-planner.js"):
             self.assertTrue((self.files / rel).is_file(), rel)
 
     def test_leaves_out_drafts_tools_and_local_files(self):

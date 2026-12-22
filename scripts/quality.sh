@@ -31,6 +31,7 @@ python3 -m unittest discover -s scripts -p 'test_offline_package.py' -v
 
 echo "==> registry / dashboard fallback sync"
 python3 scripts/check-registry-sync.py
+python3 -m unittest discover -s scripts -p 'test_instructor_guides.py' -v
 
 echo "==> print slides pictures current"
 node scripts/capture-print-slides.mjs --check

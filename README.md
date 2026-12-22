@@ -4,7 +4,7 @@ SPOKES interactive employability curriculum system with standards, templates, an
 
 ## Instructor materials
 
-Open [START HERE](START%20HERE.html) to choose a released lesson. The [Markdown index](START-HERE.md) points to the same guides for quick lookups. The student dashboard remains unchanged.
+Open [START HERE](START%20HERE.html) to choose a released lesson. The [Markdown index](START-HERE.md) points to the same guides for quick lookups. The [classroom dashboard](Dashboard.html) uses the same cover cards and opens each presentation directly.
 
 ### Keep the guides current
 

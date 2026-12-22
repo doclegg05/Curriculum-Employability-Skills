@@ -43,6 +43,16 @@ class InstructorGuides(unittest.TestCase):
                     set(deck.names), {x for x in linked if x.suffix == ".pdf"}
                 )
 
+    def test_classroom_counts_match_the_instructor_cards(self):
+        registry = json.loads((ROOT / "lesson-registry.json").read_text(encoding="utf-8"))
+        for entry in registry["lessons"]:
+            if entry["status"] == "ready":
+                deck = self.decks[entry["id"].removeprefix("lesson-")]
+                with self.subTest(lesson=deck.slug):
+                    self.assertEqual(entry["slides"], deck.slides)
+                    self.assertEqual(entry["chapters"], len(deck.chapters))
+                    self.assertEqual(entry["videos"], deck.videos)
+
     def test_slide_only_worksheet(self):
         deck = self.decks["communicating-with-the-public"]
         self.assertEqual(

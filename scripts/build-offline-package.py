@@ -43,6 +43,7 @@ FILES_DIR = "lesson-files"
 START_PAGE = "START HERE.html"
 SHARED_PATHS = (
     "Dashboard.html",
+    "instructor/guides.css",
     "SPOKES-Logo.png",
     "fonts",
     "scripts/print-slides.js",
