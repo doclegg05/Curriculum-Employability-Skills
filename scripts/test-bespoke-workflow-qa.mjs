@@ -218,6 +218,23 @@ try {
     assert.equal((await api(server)).selection.design.roles.sidebar, 'mauve');
   });
 
+  for (const mismatch of ['lesson', 'revision']) await scenario(`History refuses a response for another ${mismatch}`, async ({makePage}) => {
+    const page = await makePage(); await team(page); await save(page);
+    await paint(page, 'mauve'); await save(page); await paint(page, 'accent');
+    const before = await draft(page);
+    await page.route('**/api/bespoke', async route => {
+      if (route.request().postDataJSON()?.action !== 'openRevision') return route.fallback();
+      const response = await route.fetch(), json = await response.json();
+      if (mismatch === 'lesson') json.selection.lesson = {id: 'goal-setting', title: 'Goal Setting'};
+      else json.revision = 'a'.repeat(40);
+      return route.fulfill({response, json});
+    });
+    await clickMenuItem(page, '#btnHistory');
+    await page.locator('#historyPanel button').last().click();
+    await page.locator('#fileStatus').filter({hasText: /did not match/i}).waitFor();
+    assert.deepEqual(await draft(page), before, 'the selection, undo history and local ownership stay unchanged');
+  });
+
   await scenario('stale history requests collapse the panel and its accessible trigger together', async ({ makePage }) => {
     const page = await makePage(); await team(page); await save(page);
     const assertClosed = async () => {

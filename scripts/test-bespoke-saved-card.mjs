@@ -603,6 +603,23 @@ try {
     assert.deepEqual((await recoveryCopy(page)).design.fonts, builtDesign.fonts, 'the set-aside browser work is still in the recovery copy');
   });
 
+  await scenario('an answer for another lesson leaves the code dialog open and the draft untouched', {
+    hooks: {open: [{reply: {json: {
+      ok: true, access: 'edit', revision: REVISION, savedAt: SAVED_AT,
+      selection: {...savedSelection, lesson: {id: 'goal-setting', title: 'Goal Setting'}}
+    }}}]}
+  }, async page => {
+    await page.locator('#btnEnterTeamCode').click();
+    await page.locator('#openLesson').selectOption(LESSON.id);
+    await page.locator('#openEditCode').fill(CODE);
+    const before = await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
+    await page.locator('#openConfirm').click();
+    await page.locator('#openError').filter({hasText: /lesson|version/i}).waitFor();
+    assert.equal(await page.locator('#openDialog').isVisible(), true);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY), before);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), SESSION_KEY), null);
+  });
+
   for (const [label, reply] of [
     ['missing revision', {json: {ok: true}}],
     ['invalid revision', {json: {ok: true, revision: 'not-a-revision'}}],

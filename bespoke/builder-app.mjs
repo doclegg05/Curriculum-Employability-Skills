@@ -16,7 +16,7 @@ import { renderPickALook, closePickALook } from './pick-a-look.mjs';
 import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentState, receiptStatus, withSampleWords } from './showcase-model.mjs';
 import { renderSendStage, renderSentView, closeSendStage } from './send-stage.mjs';
 import { scopeLineParts, startingFrom, renderStartingFrom, markRail, pulseRail } from './make-it-yours.mjs';
-import { createTeamView, isShareHash, isSnapshotHash, viewLinkToOpen } from './team-view.mjs';
+import { createTeamView, isShareHash, isSnapshotHash, viewLinkToOpen, viewSelection } from './team-view.mjs';
 import { pendingForSession } from './team-session.mjs';
 import { guideMark, indexForMark, keepsGuide } from './guide/questions.mjs';
 import { buildQuestions, normalizeGuide } from './guide/questions.mjs';
@@ -674,7 +674,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function buildViewUrl() {
-    const payload = buildSelectionPayload();
+    const payload = viewSelection(buildSelectionPayload());
     const json = JSON.stringify(payload);
     const compressed = await encodeCompressedHash(json);
     if (!compressed) {
@@ -742,7 +742,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       ui.mode = "view";
       ui.editCodeHash = typeof link.payload?.editCodeHash === "string" ? link.payload.editCodeHash : "";
       try {
-        applySelectionPayload(link.payload);
+        applySelectionPayload(viewSelection(link.payload));
       } catch (err) {
         console.warn("Bespoke share link could not be opened", err);
         ui.restoreNote = "This link could not be opened. The design saved on this computer was left as it was.";
@@ -832,6 +832,18 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       }
       // An outage reads in plain words and says when to tell Britt; every other answer keeps the service's text.
       if (data.ok === true && !res.ok) return { ok: false, error: "unreadable", message: SERVICE_UNREADABLE, httpStatus: res.status };
+      if (data.ok === true && (action === "open" || action === "openRevision")) {
+        const empty = action === "open" && data.revision === null && data.selection === null;
+        const matches = validRevision(data.revision) && data.selection?.lesson?.id === fields.lessonId &&
+          (action !== "openRevision" || data.revision === fields.revision);
+        if ((!empty && !matches) || (data.access !== undefined && !["edit", "view"].includes(data.access))) {
+          return {ok: false, error: "mismatch", message: "The reply did not match your lesson or saved version. Your work was left unchanged."};
+        }
+        if (data.selection) {
+          try { validateSelectionPayload(data.selection, {draft: true}); }
+          catch (error) { return {ok: false, error: "unreadable", message: "The shared design could not be opened. " + error.message}; }
+        }
+      }
       return { ...data, ok: res.ok && data.ok === true, message: teacherMessage(data), httpStatus: res.status };
     } catch (error) {
       if (controller.signal.aborted || error?.name === "AbortError") {
@@ -919,13 +931,6 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         await teamView.open(lessonId + "." + encodeURIComponent(editCode), result);
         render();
         return false;
-      }
-      if (result.selection) {
-        try { validateSelectionPayload(result.selection,{draft:true}); }
-        catch (error) {
-          fileNotice("The shared design could not be opened. " + error.message + " Your browser draft is unchanged.");
-          return false;
-        }
       }
       // A reload can find our earlier save on the service and newer edits in the browser.
       const recovered = matchesPendingSave(session.pendingSave, result);
@@ -1400,13 +1405,6 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         if (err) err.textContent = "";
         byId("openDialog").close();
         return "same-team";
-      }
-      if (result.selection) {
-        try { validateSelectionPayload(result.selection,{draft:true}); }
-        catch (error) {
-          if (err) err.textContent = "The shared design could not be opened. " + error.message;
-          return;
-        }
       }
       // Work built before the code is this team's when it has no saved design yet.
       const keepWork = !ui.teamSession && !result.selection && hasUnclaimedWork();

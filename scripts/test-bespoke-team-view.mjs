@@ -157,6 +157,23 @@ test('an answer the Open dialog already has is used without a second request', a
 const SELECTION = { schema: 'bespoke-selection/v2', lesson: { id: 'money-management' }, design: defaultDesign(catalog) };
 const viewHost = (overrides = {}) => fakeHost({ catalog: () => catalog, design: () => SELECTION.design, request: async () => ({ ok: true, savedAt: SAVED_AT, selection: SELECTION }), ...overrides });
 
+test('a viewer never applies contact details, review notes or an archived design', async () => {
+  const host = viewHost(), view = createTeamView(host);
+  const selection = {...SELECTION, team: {name: 'Sample team', spokesperson: {name: 'Sample lead', email: 'lead@example.org'}},
+    unspoken: 'Review note', legacySelection: {original: true}};
+  await view.open(LINK, {ok: true, access: 'view', selection});
+  assert.deepEqual(host.applied, [{...SELECTION, team: {name: 'Sample team', spokesperson: {name: 'Sample lead'}}}]);
+  assert.equal(selection.team.spokesperson.email, 'lead@example.org', 'the editing copy is unchanged');
+});
+
+test('a view link that proves to be an editing code is never remembered or shown', async () => {
+  const host = viewHost(), view = createTeamView(host);
+  assert.equal(await view.open(LINK, {ok: true, access: 'edit', selection: SELECTION}), false);
+  assert.equal(view.stored(), '');
+  assert.deepEqual(host.applied, []);
+  assert.match(host.notes.at(-1), /team view link/i);
+});
+
 test('a view open shows the saved card with no badge and no edit line', async () => {
   const view = createTeamView(viewHost());
   await view.open(LINK);

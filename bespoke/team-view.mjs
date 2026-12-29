@@ -9,6 +9,16 @@ import { validTime } from './saved-session.mjs';
 import { convertToStandard } from './standard-conversion.mjs';
 
 export const VIEW_SESSION_KEY = 'bespoke-view-session';
+
+// Apply the same privacy boundary to a view response and an older snapshot.
+// Never mutate the editable copy that produced the view.
+export function viewSelection(selection) {
+  const {unspoken, legacySelection, ...shared} = selection;
+  if (!shared.team?.spokesperson) return shared;
+  const {email, ...spokesperson} = shared.team.spokesperson;
+  return {...shared, team: {...shared.team, spokesperson}};
+}
+
 // v, s and c carry a snapshot design; e is a retired edit link that opens read-only.
 const SNAPSHOT_KINDS = ['v', 's', 'c', 'e'];
 const NOTES = {
@@ -91,8 +101,14 @@ export function createTeamView(host) {
       host.note(result.error === 'code' && result.message ? result.message : NOTES.retry);
       return false;
     }
+    if (result.access === 'edit') {
+      end();
+      session = {...current, value: '', code: '', phase: 'none'};
+      host.note('This code is for editing. Ask your spokesperson for the team view link.');
+      return false;
+    }
     if (result.selection) {
-      try { host.apply(result.selection); }
+      try { host.apply(viewSelection(result.selection)); }
       catch (error) {
         console.warn('Team view could not be opened', error);
         if (!current.opened) session = { ...current, phase: 'failed' };
@@ -104,6 +120,10 @@ export function createTeamView(host) {
     try { converted = viewConverted(host.catalog?.(), result.selection); }
     catch (error) { console.warn('Team view could not check for updates', error); }
     session = { ...current, savedAt: result.selection ? result.savedAt || null : null, opened: true, phase: 'ready', hasSave: Boolean(result.selection), converted };
+    if (firstOpen) {
+      try { host.storage.setItem(VIEW_SESSION_KEY, current.value); }
+      catch { /* The view still works for this page load. */ }
+    }
     host.note(result.selection ? '' : NOTES.nothingSaved);
     if (firstOpen && result.selection) host.land();
     return true;
@@ -111,7 +131,8 @@ export function createTeamView(host) {
 
   async function open(value, answer) {
     const link = host.parseLink(value);
-    session = { lessonId: link?.lessonId || String(value).split('.')[0], code: link?.editCode || '', savedAt: null, opened: false, phase: 'checking', hasSave: false, converted: false };
+    if (stored() !== value) end();
+    session = { value, lessonId: link?.lessonId || String(value).split('.')[0], code: link?.editCode || '', savedAt: null, opened: false, phase: 'checking', hasSave: false, converted: false };
     dismissed = false;
     host.enter(link?.lessonId || '');
     if (!link) {
@@ -119,8 +140,6 @@ export function createTeamView(host) {
       host.note(NOTES.incomplete);
       return false;
     }
-    try { host.storage.setItem(VIEW_SESSION_KEY, value); }
-    catch { /* The view still works for this page load. */ }
     return load(true, answer);
   }
 
