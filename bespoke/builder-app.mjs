@@ -24,7 +24,7 @@ import { openChoices } from './saved-card.mjs';
 import { askReplace, replaceEachNamed, REPLACE_STALE_NOTICE, OPEN_CONFLICT_NOTICE, CHOOSE_VERSION_NOTICE, SAVE_CONFLICT_NOTICE, REPLACE_CONFLICT_NOTICE, KEPT_CHANGES_NOTICE, RECOVERY_FULL_NOTICE } from './replace-confirm.mjs';
 import { openOutcome } from './open-outcome.mjs';
 import { recoveredDraft } from './recovered-draft.mjs';
-import { expectedSubmissionId, matchingReceipt, pollStep } from './send-poll.mjs';
+import { expectedReceipt, matchingReceipt, pollStep } from './send-poll.mjs';
 import { teacherMessage, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
 import { chipShown, formatSavedTime } from './saved-status.mjs';
 
@@ -1481,7 +1481,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function rememberReceipt(result, receipt) {
-    if (!matchingReceipt(result, receipt.submissionId) || result.status !== "received") return;
+    if (!matchingReceipt(result, receipt) || result.status !== "received") return;
     if (!currentTeam() || !pendingForSession(receipt, ui.teamSession)) return;
     const lastReceipt = {
       submissionId: result.submissionId, url: result.url, artifactUrl: result.artifactUrl,
@@ -1530,7 +1530,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       runId: receipt.runId
     });
     if (!stillChecking(receipt, session)) return;
-    if (result.ok && !matchingReceipt(result, receipt.submissionId)) {
+    if (result.ok && !matchingReceipt(result, receipt)) {
       actionNotice(UNCONFIRMED_RECEIPT);
       scheduleSubmissionPoll(receipt);
       return;
@@ -1618,8 +1618,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         actionNotice("The shared version could not be confirmed. Open the latest team design and review the choices before sending.");
         return;
       }
-      let submissionId;
-      try { submissionId = await expectedSubmissionId(selection); }
+      let expected;
+      try { expected = await expectedReceipt(selection); }
       catch {
         actionNotice("This browser could not check the review receipt. Nothing was sent. Open your saved design in a current browser.");
         return;
@@ -1627,7 +1627,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (!stillAgreed() || session.revision !== expectedRevision) return;
       const request = {lessonId: session.lessonId, editCode: session.editCode, expectedRevision, selection, mutationId: newMutationId()};
       const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision, mutationId: request.mutationId,
-        submissionId, runId: null, designKey: designKey(state.design), detailsKey: reviewDetailsKey(selection),
+        ...expected, runId: null, designKey: designKey(state.design), detailsKey: reviewDetailsKey(selection),
         notes: selection.unspoken ?? "", sentAt: Date.now()};
       if (!await claimSubmission(receipt, () => stillAgreed() && session.revision === expectedRevision)) {
         if (currentTeam(session) && activeSubmission()) await resumePendingSubmission();
@@ -1649,7 +1649,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         scheduleSubmissionPoll(receipt);
         return;
       }
-      if (!matchingReceipt(result, submissionId)) {
+      if (!matchingReceipt(result, receipt)) {
         storePendingSubmission(receipt);
         actionNotice(UNCONFIRMED_RECEIPT);
         scheduleSubmissionPoll(receipt);
@@ -1680,7 +1680,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const prior = session.lastReceipt, selection = sharedSelections.get(session)?.selection;
     if (prior?.submissionId && !prior.detailsKey && selection) {
       let id;
-      try { id = await expectedSubmissionId(selection); } catch { /* leave it marked as earlier */ }
+      try { id = (await expectedReceipt(selection)).submissionId; } catch { /* leave it marked as earlier */ }
       if (!currentTeam(session)) return;
       if (id === prior.submissionId && session.lastReceipt === prior) {
         prior.designKey = designKey(selection.design);
@@ -1708,12 +1708,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (!saved.ok || saved.access === "view") return actionNotice(UNCONFIRMED_RECEIPT);
     }
     if (!saved?.selection || saved.revision !== pending.expectedRevision) return actionNotice(UNCONFIRMED_RECEIPT);
-    let submissionId;
-    try { submissionId = await expectedSubmissionId(saved.selection); }
+    let expected;
+    try { expected = await expectedReceipt(saved.selection); }
     catch { return actionNotice(UNCONFIRMED_RECEIPT); }
     if (!stillChecking(pending, session)) return;
-    if (submissionId !== pending.submissionId || pending.stage === "request" || !pending.detailsKey) {
-      Object.assign(pending, {stage: "receipt", submissionId, runId: null, notes: saved.selection.unspoken ?? "",
+    if (expected.submissionId !== pending.submissionId || expected.selectionSha256 !== pending.selectionSha256 ||
+        pending.stage === "request" || !pending.detailsKey) {
+      Object.assign(pending, {stage: "receipt", ...expected, runId: null, notes: saved.selection.unspoken ?? "",
         designKey: designKey(saved.selection.design), detailsKey: reviewDetailsKey(saved.selection)});
       storePendingSubmission(pending);
     }
