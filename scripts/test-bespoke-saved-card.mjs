@@ -296,6 +296,16 @@ try {
     await savedState(page);
     await page.locator('#teamName').fill('Only in memory');
     await showsBadge(page, 'Changes not saved');
+    for (const width of [1366, 1280, 1101, 1024, 768, 390, 320]) {
+      await page.setViewportSize({width, height: 768});
+      const visible = await page.locator('#saveStatus').evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= innerWidth &&
+          el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+      });
+      assert.ok(visible, `${width}: keep the entire backup instruction visible when storage is blocked`);
+    }
+    await page.setViewportSize({width: 1440, height: 1000});
     const download = page.waitForEvent('download');
     await clickMenuItem(page, '#btnDownloadBackup');
     const backup = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
@@ -639,6 +649,75 @@ try {
     assert.equal(saved.revision, REVISION);
     assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).teamName, DRAFT_KEY), 'This change is still local');
   });
+
+  for (const first of ['storage', 'shared save']) await scenario(`failed ${first} never promises a recoverable draft after both writes fail`, {
+    seed: {[SESSION_KEY]: session()},
+    hooks: {save: [{reply: {status: 503, json: {ok: false, error: 'store'}}}]}
+  }, async (page, calls, data) => {
+    await savedState(page);
+    await page.locator('#stage-review').click();
+    const notes = page.locator('#reviewNotes');
+    const fillDisk = () => page.evaluate(key => {
+      const put = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === key) throw new DOMException('Disk full', 'QuotaExceededError');
+        return put.call(this, name, value);
+      };
+    }, DRAFT_KEY);
+    if (first === 'storage') await fillDisk();
+    await notes.fill('The earlier choice');
+    await page.locator('#btnSendSave').click();
+    await showsBadge(page, 'Save failed');
+    if (first === 'shared save') {
+      assert.match(await page.locator('#fileStatus').innerText(), /safe in this browser/);
+      await fillDisk();
+    }
+    await notes.fill('The latest choice');
+    for (const id of ['#fileStatus', '#sendFeedback']) {
+      const text = await page.locator(id).innerText();
+      assert.doesNotMatch(text, /safe in this browser/);
+      assert.match(text, /keep this tab open.*download backup/i);
+    }
+    assert.match(await page.locator('#saveStatus').innerText(), /storage unavailable/i);
+    await page.locator('#btnSendSave').click();
+    await showsBadge(page, 'Saved');
+    assert.equal(saves(calls).length, 2);
+    assert.equal(data.selection.unspoken, 'The latest choice');
+    assert.equal(await page.locator('#fileStatus').isVisible(), false);
+    assert.match(await page.locator('#saveStatus').innerText(), /storage unavailable/i);
+  });
+
+  {
+    const first = hold('the automatic save with blocked storage');
+    first.reply = {status: 503, json: {ok: false, error: 'store'}};
+    const retry = hold('the automatic retry with blocked storage');
+    await scenario('an automatic save and its retry keep the missing browser copy visible', {
+      blocked: true, hooks: {save: [first, retry]}, autosave: {enabled: true, idleMs: 550, stepMs: 550}
+    }, async (page, calls, data) => {
+      await page.locator('#btnEnterTeamCode').click();
+      await page.locator('#openLesson').selectOption(LESSON.id);
+      await page.locator('#openEditCode').fill(CODE);
+      await page.locator('#openConfirm').click();
+      await savedState(page);
+      await page.locator('#teamName').fill('Retry while open');
+      const warning = async () => {
+        assert.ok(await page.locator('#saveStatus').isVisible());
+        assert.match(await page.locator('#saveStatus').innerText(), /storage unavailable.*backup/i);
+      };
+      await first.arrived;
+      await warning();
+      first.release();
+      await showsBadge(page, 'Save failed');
+      await warning();
+      await retry.arrived;
+      await warning();
+      retry.release();
+      await showsBadge(page, 'Saved');
+      await warning();
+      assert.equal(data.selection.team.name, 'Retry while open');
+      assert.equal(saves(calls).length, 2);
+    });
+  }
 
   await scenario('an automatic retry clears the old save failure but keeps subsequent work', {
     seed: {[SESSION_KEY]: session()}, hooks: {save: [{lost: true}]},

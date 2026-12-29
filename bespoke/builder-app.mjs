@@ -25,7 +25,7 @@ import { askReplace, replaceEachNamed, REPLACE_STALE_NOTICE, OPEN_CONFLICT_NOTIC
 import { openOutcome } from './open-outcome.mjs';
 import { recoveredDraft } from './recovered-draft.mjs';
 import { expectedReceipt, matchingReceipt, pollStep } from './send-poll.mjs';
-import { teacherMessage, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
+import { teacherMessage, withoutBrowserCopy, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
 import { chipShown, formatSavedTime } from './saved-status.mjs';
 
 // Keep the established SPOKES identity. Preview selection edits the cumulative
@@ -152,6 +152,14 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     setSaveStatus(text);
     const live = byId("saveLive");
     if (live.textContent !== text) live.textContent = text;
+    // An earlier service outage may have correctly described the last draft.
+    // Once a new edit fails to write, that assurance no longer applies.
+    const notice = byId("fileStatus");
+    const prior = notice.textContent, next = withoutBrowserCopy(prior);
+    if (next !== prior) {
+      notice.textContent = next;
+      if (ui.sendFeedback === prior) sendFeedback(next);
+    }
   }
 
   function isLeadSession() {
@@ -1044,6 +1052,16 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
   }
 
+  function serviceNotice(message) {
+    const fallback = withoutBrowserCopy(message);
+    if (fallback === message || !isLeadSession() || !lastSavedRaw || draftWriteFailed || storageConflict) return fallback;
+    // A second tab can replace the draft before this tab sees the storage event.
+    try {
+      if (localStorage.getItem(STORAGE_KEY) === lastSavedRaw && serializeDraft() === lastSavedRaw) return message;
+    } catch { /* The only trustworthy copy may be on screen. */ }
+    return fallback;
+  }
+
   async function handoffRequest(action, fields = {}) {
     if (!handoffApiBase) {
       return { ok: false, error: "setup", message: "Shared saving is not connected. Your browser draft and backup file still work." };
@@ -1062,11 +1080,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         signal: controller.signal
       });
       const data = await res.json().catch(() => null);
-      if (!data || typeof data !== "object") {
-        return { ok: false, error: "unreadable", message: SERVICE_UNREADABLE, httpStatus: res.status };
+      if (!data || typeof data !== "object" || (data.ok === true && !res.ok)) {
+        return { ok: false, error: "unreadable", message: serviceNotice(SERVICE_UNREADABLE), httpStatus: res.status };
       }
       // An outage reads in plain words and says when to tell Britt; every other answer keeps the service's text.
-      if (data.ok === true && !res.ok) return { ok: false, error: "unreadable", message: SERVICE_UNREADABLE, httpStatus: res.status };
       if (data.ok === true && (action === "open" || action === "openRevision")) {
         const empty = action === "open" && data.revision === null && data.selection === null;
         const matches = validRevision(data.revision) && data.selection?.lesson?.id === fields.lessonId &&
@@ -1079,7 +1096,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           catch (error) { return {ok: false, error: "unreadable", message: "The shared design could not be opened. " + error.message}; }
         }
       }
-      return { ...data, ok: res.ok && data.ok === true, message: teacherMessage(data), httpStatus: res.status };
+      return { ...data, ok: res.ok && data.ok === true, message: serviceNotice(teacherMessage(data)), httpStatus: res.status };
     } catch (error) {
       if (controller.signal.aborted || error?.name === "AbortError") {
         return { ok: false, error: "timeout", message: "The shared store took too long to respond. Your work is still on screen. Download a backup or try again." };
@@ -1350,8 +1367,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.saveAttempt = attempt;
     if (!auto) dismissToast();
     updateCloudChrome();
-    if (auto) setSaveStatus("Saving to the shared design…");
-    else if (!checkingReceipt() && !sendFeedback(SAVING_NOTICE)) fileNotice(SAVING_NOTICE, "save");
+    if (auto) {
+      if (!draftWriteFailed && !storageConflict) setSaveStatus("Saving to the shared design…");
+    } else if (!checkingReceipt() && !sendFeedback(SAVING_NOTICE)) fileNotice(SAVING_NOTICE, "save");
     try {
       const result = await saveToTeam(session, payload, requestKey, expectedRevision, generation);
       if (!currentTeam(session)) return;
@@ -1371,8 +1389,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           return;
         }
         ui.saveFailed = true;
-        if (auto) setSaveStatus("Automatic save will retry");
-        else actionNotice(result.message || "Shared Save did not finish. Your work is still on screen. Try Save again.", "save");
+        if (auto) {
+          if (!draftWriteFailed && !storageConflict) setSaveStatus("Automatic save will retry");
+        } else actionNotice(serviceNotice(result.message) || "Shared Save did not finish. Your work is still on screen. Try Save again.", "save");
         return;
       }
       rememberSharedCopy(session, result);

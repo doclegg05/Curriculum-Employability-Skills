@@ -3,6 +3,12 @@
 
 export const SERVICE_DOWN = 'BeSpoke could not finish that just now. Your work is safe in this browser. Try again in a minute. If it keeps happening, tell Britt.';
 export const SERVICE_UNREADABLE = 'Saving is not working right now. Your work is safe in this browser. Wait a minute and try again. If it keeps happening, tell Britt.';
+const NO_DRAFT = 'BeSpoke could not finish that just now. If you have unsaved changes, keep this tab open and choose ⋯ → Download backup. Try again in a minute. If it keeps happening, tell Britt.';
+
+/** An outage may coincide with a failed local write, or precede one on the next edit. */
+export function withoutBrowserCopy(message) {
+  return message === SERVICE_DOWN || message === SERVICE_UNREADABLE ? NO_DRAFT : message;
+}
 
 /** The message to show for a service answer: outages get plain words, everything else passes through. */
 export function teacherMessage(result) {
