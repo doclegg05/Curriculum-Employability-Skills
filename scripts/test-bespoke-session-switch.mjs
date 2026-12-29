@@ -10,6 +10,7 @@ import {browserType} from './bespoke-test-browser.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {defaultDesign} from '../bespoke/builder-model.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
+import {submissionId} from '../netlify/functions/bespoke-handoff.mjs';
 
 const EDIT = 'K7QX-M3PD', VIEW = 'V3WQ-8RTN', OTHER = 'R4TW-9HNC';
 const SESSION_KEY = 'bespoke-team-session-v2';
@@ -169,6 +170,42 @@ try {
     assert.equal((await stored(page, DRAFT)).autosavePaused, true);
     assert.equal(calls.some(call => call.action === 'save'), false);
   });
+
+  await scenario('a full pending slot keeps the original receipt check across a view in the same tab',
+    {[PENDING_STORAGE]: pendingReceipt('goal-setting', OTHER)}, async (context, calls, open) => {
+      const page = await open(TEAM_LINK);
+      await saved(page);
+      const before = await stored(page, PENDING_STORAGE);
+      const receipt = submissionId(sharedSelection);
+      const requests = [];
+      let ready = false;
+      await page.route('**/api/bespoke', async route => {
+        const body = route.request().postDataJSON();
+        if (!['send', 'status'].includes(body.action)) return route.fallback();
+        requests.push(body);
+        await route.fulfill({json: {ok: true, submissionId: receipt, status: ready ? 'received' : 'processing'}});
+      });
+      await page.locator('#stage-review').click();
+      await page.locator('#coordinatorAgree').check();
+      await page.locator('#btnSendToBritt').click();
+      await page.locator('#fileStatus').filter({hasText: /processing.*keep this tab open/i}).waitFor();
+      await page.locator('#sendWaitOk').click();
+      await link(page, '#view=goal-setting.' + VIEW);
+      await page.locator('#btnViewRefresh').waitFor();
+      assert.ok(await page.locator('#btnCheckStatus').isHidden());
+      await link(page, TEAM_LINK);
+      await saved(page);
+      await page.locator('#stage-review').click();
+      await page.locator('#fileStatus').filter({hasText: /processing/}).waitFor();
+      assert.ok(await page.locator('#btnSendToBritt').isDisabled());
+      ready = true;
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#sentHeading').waitFor();
+      assert.equal(requests.filter(r => r.action === 'send').length, 1);
+      assert.ok(requests.some(r => r.action === 'status'));
+      assert.ok(requests.filter(r => r.action === 'status').every(r => r.submissionId === receipt && r.editCode === EDIT));
+      assert.deepEqual(await stored(page, PENDING_STORAGE), before);
+    });
 
   await scenario('switching the same tab to a view redacts the editor and leaves its draft intact', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);

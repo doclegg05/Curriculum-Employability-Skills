@@ -83,6 +83,9 @@ let suspendedDraft = null, remembered = false;
 const sharedSelections = new WeakMap();
 // An unavailable browser store must not lose the outstanding receipt in this tab.
 let pagePending = null, pendingInMemory = false;
+// If storage is full or another team owns the single pending slot, keep
+// enough in this tab to resume a check after switching away and back.
+const unsavedChecks = new Map();
 let autosaveTimer=null, autosaveReady=false, saveAnnounceTimer=null, saveAnnounceReady=false, submissionPollTimer=null;
 const AUTOSAVE=Object.freeze({enabled:true,idleMs:30000,stepMs:1500,...(window.__bespokeAutosave||{})});
 let retrySaveAfter = 0;
@@ -226,6 +229,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function forgetTeamSession() {
+    unsavedChecks.clear();
     ui.teamSession = null;
     remembered = false;
     suspendedDraft = null;
@@ -306,6 +310,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function checkBrowserAccess(event) {
+    if (event.key === null || (event.key === TEAM_SESSION_KEY && !event.newValue)) unsavedChecks.clear();
     if (!isLeadSession()) {
       byId("btnOpenBackup").disabled = !canOpenBackup();
       return;
@@ -1644,6 +1649,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   function pendingSubmission() {
     if (ui.localPreview || !ui.teamSession) return null;
     if (!pendingInMemory) {
+      const held = pendingForSession(unsavedChecks.get(ui.teamSession.lessonId), ui.teamSession);
+      if (held) {
+        pagePending = held;
+        pendingInMemory = true;
+      }
+    }
+    if (!pendingInMemory) {
       try { pagePending = pendingForSession(JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE)), ui.teamSession); }
       catch { /* keep the last known request if reads stop working */ }
     }
@@ -1677,6 +1689,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       else if (value) localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(value));
       else pendingInMemory = !forgetStored(localStorage, PENDING_SUBMISSION_STORAGE);
     } catch { pendingInMemory = true; }
+    if (pendingInMemory && value && value.stage !== "failed") {
+      // Keep no notes, contact details or design in this fallback. Resume
+      // verifies the lesson and code and reads the exact saved revision.
+      const {lessonId, editCode, expectedRevision, mutationId, submissionId, sentAt} = value;
+      unsavedChecks.set(lessonId, {lessonId, editCode, expectedRevision, mutationId, submissionId, sentAt, stage: "request"});
+    } else unsavedChecks.delete(ui.teamSession.lessonId);
     if (!value || value.stage === "failed") clearTimeout(submissionPollTimer);
     updateCloudChrome();
   }
