@@ -10,6 +10,7 @@ import {defaultDesign} from '../bespoke/builder-model.mjs';
 import {submissionId} from '../netlify/functions/bespoke-handoff.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
 import {hold} from './bespoke-test-waits.mjs';
+import {clickMenuItem} from './bespoke-test-navigation.mjs';
 
 const selection = {
   schema: 'bespoke-selection/v2',
@@ -25,6 +26,7 @@ const server = await createDevServer({port: 0});
 
 async function storeReply(body, replies) {
   if (body.action === 'open') return {json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-30T14:00:00Z', selection}};
+  if ((body.action === 'history' || body.action === 'openRevision') && replies[body.action]) return replies[body.action](body);
   if (body.action === 'save' && replies.save) {
     const reply = await replies.save(body);
     // Like the service, return the exact selection that was saved, including its date.
@@ -387,6 +389,52 @@ try {
       await send(page);
       await dialog(page).waitFor();
       assert.deepEqual(calls, ['save', 'send']);
+    });
+  }
+
+  for (const source of ['backup', 'history']) {
+    const reading = hold(source), calls = [];
+    const revision = 'c'.repeat(40), savedAt = '2026-10-30T13:30:00Z';
+    const previous = {...selection, unspoken: 'Requested earlier version'};
+    await scenario(`neither Save nor Send uses the old screen while a ${source} is opening`, {
+      history: () => ({json: {ok: true, history: [{revision, savedAt}]}}),
+      openRevision: async () => {
+        await reading.wait();
+        return {json: {ok: true, revision, savedAt, selection: previous}};
+      },
+      save: body => { calls.push(['save', body.selection.unspoken]); return savedOk(); },
+      send: body => { calls.push(['send', body.selection.unspoken]); return processing(body); },
+      status: processing
+    }, async page => {
+      page.on('dialog', dialog => dialog.accept());
+      try {
+        if (source === 'history') {
+          await clickMenuItem(page, '#btnHistory');
+          await page.locator('#historyPanel button').first().click();
+        } else {
+          await page.exposeFunction('holdRead', () => reading.wait());
+          await page.evaluate(() => {
+            const read = File.prototype.text;
+            File.prototype.text = async function () { await window.holdRead(); return read.call(this); };
+          });
+          await page.locator('#teamFileInput').setInputFiles({name: 'choices.json', mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify(previous))});
+        }
+        await reading.arrived;
+        await send(page);
+        await page.locator('#sendFeedback').filter({hasText: /still opening/}).waitFor();
+        await page.locator('#btnSendSave').click();
+        assert.deepEqual(calls, []);
+        reading.release();
+        await page.locator('#fileStatus').filter({hasText: /Opened choices.json|Previous choices loaded/}).waitFor();
+        await page.locator('#coordinatorAgree').check();
+        await send(page);
+        await page.locator('#sendFeedback').filter({hasText: /save for the team/i}).waitFor();
+        assert.deepEqual(calls, [], 'an explicit Save is still required');
+        await page.locator('#btnSendSave').click();
+        await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
+        assert.deepEqual(calls, [['save', previous.unspoken]]);
+      } finally { reading.release(); }
     });
   }
 

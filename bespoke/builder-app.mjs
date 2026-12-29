@@ -69,6 +69,10 @@ ui.changedKinds = new Set();
 let catalog, fingerprints, selectionSchema, handoffApiBase='', handoffBusy=false, lastSavedRaw=null, storageConflict=false;
 // Replacing a draft or team invalidates pending operations against its predecessor.
 let draftGeneration=0, draftWriteFailed=false;
+// Only the active restore may replace the screen. While it resolves, a Save
+// or Send would act on the design the spokesperson has just asked to replace.
+let openingCopy = null, historyVersion = 0;
+const OPENING_COPY = "Your choices are still opening. Check them when they appear, then choose Save for the team.";
 // A tab that lost its access may have changes newer than the browser's draft.
 // Keep a code-free copy in this tab until the same team signs back in.
 let suspendedDraft = null, remembered = false;
@@ -239,6 +243,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     closeSendWait();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     byId("choicesLists").replaceChildren();
+    openingCopy = null;
     byId("historyPanel").replaceChildren();
     closeHistory();
     byId("lastReviewReceipt")?.remove();
@@ -784,12 +789,24 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     } catch (err) { fileNotice(`Could not download the design file. ${err.message}`, "backup"); return false; }
   }
 
+  function endOpeningCopy() {
+    openingCopy = null;
+    if (byId("fileStatus").dataset.source === "opening") clearStrip();
+    if (ui.sendFeedback === OPENING_COPY) sendFeedback("");
+  }
+
   async function openTeamFile(file) {
     if (!file) return;
+    closeHistory();
+    const request = {source: "file"};
+    openingCopy = request;
+    // A replacement can have the same name as the file we just opened.
+    if (!checkingReceipt()) fileNotice("Opening the backup…", "opening");
     const generation = draftGeneration, openingKey = currentSelectionKey();
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error("This file is too large. Select the small Bespoke design file, not a source document.");
       const payload = JSON.parse(await file.text());
+      if (openingCopy !== request) return;
       if (generation !== draftGeneration || openingKey !== currentSelectionKey()) {
         fileNotice("Your design changed while opening this file. Your current choices were kept.");
         return;
@@ -812,7 +829,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       history.replaceState(null, "", location.pathname + location.search);
       render();
       fileNotice(`Opened ${file.name}. Check the lesson and choices. This is your browser draft; ${ui.localPreview ? 'choose Save test design to save it to the local test service.' : 'choose Save for the team when team access is open.'}`);
-    } catch (err) { fileNotice(`Could not open that team file. ${err.message} Your current draft has not changed.`); }
+    } catch (err) {
+      if (openingCopy === request) fileNotice(`Could not open that team file. ${err.message} Your current draft has not changed.`);
+    } finally {
+      if (openingCopy === request) endOpeningCopy();
+    }
   }
 
   function bytesToBase64Url(bytes) {
@@ -1334,6 +1355,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   async function cloudSave(options = {}) {
     const { auto = false, replaceRevision = null } = options;
     if (!isLeadSession() || handoffBusy) return;
+    if (openingCopy) {
+      if (auto) scheduleAutosave(AUTOSAVE.idleMs);
+      else actionNotice(OPENING_COPY, "opening");
+      return;
+    }
     const session = auto ? ui.teamSession : requireTeamSession();
     if (!currentTeam(session)) return;
     // Present, not non-null: a 409 for a deleted save names revision null, and that is still the version named.
@@ -1632,6 +1658,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const requestedKey = currentSelectionKey(), generation = draftGeneration, version = linkVersion;
     const stillAgreed = () => {
       if (!currentTeam(session) || generation !== draftGeneration || version !== linkVersion) return false;
+      if (openingCopy) { actionNotice(OPENING_COPY, "opening"); return false; }
       if (ui.autosavePaused) {
         actionNotice("Check the choices in this draft. Choose Save for the team before sending it to Britt.", "save");
         return false;
@@ -1932,6 +1959,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function closeHistory() {
+    historyVersion++;
+    if (openingCopy?.source === "history") endOpeningCopy();
     byId("historyPanel").hidden = true;
     const trigger = byId("btnHistory");
     trigger.setAttribute("aria-expanded", "false");
@@ -1940,28 +1969,38 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   async function loadHistory() {
     const session = requireTeamSession();
-    if (!session || handoffBusy) return;
+    if (!session) return;
     const generation = draftGeneration;
     const panel = byId("historyPanel");
     const trigger = byId("btnHistory");
     if (!panel.hidden) {
       closeHistory();
-      trigger?.focus();
       return;
     }
+    if (handoffBusy) return;
+    const version = ++historyVersion;
     panel.hidden = false;
     trigger?.setAttribute("aria-expanded", "true");
     if (trigger) trigger.textContent = "Hide previous versions";
     panel.textContent = "Loading previous versions…";
     const result = await handoffRequest("history", { lessonId: session.lessonId, editCode: session.editCode });
-    if (session !== ui.teamSession || generation !== draftGeneration) { closeHistory(); return; }
+    if (version !== historyVersion) return;
+    if (!currentTeam(session) || generation !== draftGeneration) { closeHistory(); return; }
     if (!result.ok) {
       panel.textContent = result.message || "Previous versions could not be loaded.";
       return;
     }
+    if (!Array.isArray(result.history) || result.history.some(item => !validRevision(item?.revision))) {
+      panel.textContent = "Previous versions could not be read. Your choices are unchanged. Close the list and try again.";
+      return;
+    }
+    if (!result.history.length) {
+      panel.textContent = "No previous versions yet. Your first save for the team will appear here.";
+      return;
+    }
     const list = document.createElement("ul");
     list.className = "history-list";
-    for (const item of result.history || []) {
+    for (const item of result.history) {
       const li = document.createElement("li");
       const text = document.createElement("span");
       const savedText = validTime(item.savedAt) ? formatSavedTime(item.savedAt) : "";
@@ -1973,35 +2012,48 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       button.className = "btn btn-secondary";
       button.textContent = "Use these choices";
       button.addEventListener("click", async () => {
-        if (session !== ui.teamSession || generation !== draftGeneration) { closeHistory(); return; }
+        if (version !== historyVersion || openingCopy || handoffBusy) return;
+        if (!currentTeam(session) || generation !== draftGeneration) { closeHistory(); return; }
+        if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); return; }
         // One click used to swap the whole design. Name the version and say where the screen's work goes first.
         if (!confirm(`Replace what is on screen with the version saved ${savedText || "earlier"}? What is on screen now is kept in ⋯ > Recover previous draft. Your team's saved design does not change until you choose Save for the team.`)) return;
-        const openingKey = currentSelectionKey();
+        const openingKey = currentSelectionKey(), request = {source: "history"};
+        openingCopy = request;
+        trigger.textContent = "Cancel opening version";
+        button.textContent = "Opening…";
+        for (const control of list.querySelectorAll("button")) control.setAttribute("aria-disabled", "true");
         // Read the latest save now, not when the list opened: an automatic save since then moved it on.
         const [latest, opened] = await Promise.all([
           handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode }),
           handoffRequest("openRevision", { lessonId: session.lessonId, editCode: session.editCode, revision: item.revision })
         ]);
-        if (session !== ui.teamSession || generation !== draftGeneration || openingKey !== currentSelectionKey()) {
+        if (openingCopy !== request || version !== historyVersion) return;
+        endOpeningCopy();
+        trigger.textContent = "Hide previous versions";
+        button.textContent = "Use these choices";
+        for (const control of list.querySelectorAll("button")) control.removeAttribute("aria-disabled");
+        if (!currentTeam(session)) { closeHistory(); return; }
+        if (generation !== draftGeneration || openingKey !== currentSelectionKey()) {
           closeHistory();
           fileNotice("The browser draft changed while opening a previous version. Your current choices were kept.");
           return;
         }
-        if (!latest.ok) {
+        if (!latest.ok || latest.access === "view" || !latest.selection) {
           fileNotice("The latest shared version could not be checked. Previous choices were not loaded.");
           return;
         }
-        const latestRevision = latest.revision ?? null;
-        const latestKey = latest.selection ? selectionKey(latest.selection) : session.baseSelectionKey;
-        if (!opened.ok || !opened.selection) {
+        if (!opened.ok || opened.access === "view" || !opened.selection) {
           fileNotice(opened.message || "That previous version could not be opened.");
           return;
         }
+        if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); return; }
         if (!keepRecoveryCopy()) return;
         applySelectionPayload(opened.selection);
         state.lessonId = session.lessonId;
-        session.revision = latestRevision;
-        session.baseSelectionKey = latestKey;
+        session.revision = latest.revision;
+        session.savedAt = latest.savedAt;
+        session.baseSelectionKey = selectionKey(latest.selection);
+        rememberSharedCopy(session, latest);
         session.pendingSave = null;
         ui.cloudConflict = null;
         ui.autosavePaused = true;

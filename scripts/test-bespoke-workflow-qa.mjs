@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { browserType, browserName } from './bespoke-test-browser.mjs';
 import { createDevServer, LOCAL_PREVIEW_CODE } from './bespoke-dev-server.mjs';
+import {hold} from './bespoke-test-waits.mjs';
 
 const browser = await browserType.launch({ headless: true });
 const failures = [], errors = [], external = [];
@@ -14,7 +15,7 @@ async function scenario(name, run) {
   console.log(`START ${name}`);
   const server = await createDevServer({ port: 0 });
   const contexts = [];
-  const makePage = async ({ context, autosave = { enabled: false } } = {}) => {
+  const makePage = async ({ context, autosave = { enabled: false }, clock = false } = {}) => {
     if (!context) {
       context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
       contexts.push(context); context.setDefaultTimeout(10000);
@@ -25,6 +26,7 @@ async function scenario(name, run) {
       });
     }
     const page = await context.newPage();
+    if (clock) await page.clock.install();
     page.on('pageerror', error => errors.push(`${name}: ${error.message}`));
     page.on('dialog', dialog => dialog.accept());
     await page.goto(server.baseUrl + '/bespoke/'); await ready(page);
@@ -260,6 +262,32 @@ try {
     assert.equal((await api(server)).selection.design.roles.sidebar, 'mauve');
   });
 
+  await scenario('opening the same file name twice never reuses the previous success', async ({makePage, server}) => {
+    const page = await makePage();
+    await team(page); await save(page);
+    const {selection, revision} = await api(server);
+    const upload = name => page.locator('#teamFileInput').setInputFiles({
+      name: 'backup.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({...selection, team: {...selection.team, name}}))
+    });
+    const opened = page.locator('#fileStatus').filter({hasText: 'Opened backup.json.'});
+    await upload('First draft'); await opened.waitFor();
+    const reading = hold('second backup file');
+    await page.exposeFunction('holdRead', () => reading.wait());
+    await page.evaluate(() => {
+      const read = File.prototype.text;
+      File.prototype.text = async function () { await window.holdRead(); return read.call(this); };
+    });
+    try {
+      await upload('Second draft'); await reading.arrived;
+      assert.equal(await opened.isVisible(), false, 'the old Opened message must disappear before the second read finishes');
+      assert.equal((await draft(page)).teamName, 'First draft');
+      reading.release(); await opened.waitFor();
+      assert.equal((await draft(page)).teamName, 'Second draft');
+      assert.equal((await api(server)).revision, revision);
+    } finally { reading.release(); }
+  });
+
   for (const mismatch of ['lesson', 'revision']) await scenario(`History refuses a response for another ${mismatch}`, async ({makePage}) => {
     const page = await makePage(); await team(page); await save(page);
     await paint(page, 'mauve'); await save(page); await paint(page, 'accent');
@@ -275,6 +303,43 @@ try {
     await page.locator('#historyPanel button').last().click();
     await page.locator('#fileStatus').filter({hasText: /did not match/i}).waitFor();
     assert.deepEqual(await draft(page), before, 'the selection, undo history and local ownership stay unchanged');
+  });
+
+  await scenario('a pending version pauses autosave and cancel keeps the draft and resumes autosave', async ({makePage, server}) => {
+    const page = await makePage({clock: true, autosave: {enabled: true, idleMs: 5000, stepMs: 5000}});
+    await team(page); await save(page);
+    await paint(page, 'mauve'); await save(page);
+    await paint(page, 'accent');
+    const current = await design(page), shared = await api(server);
+    const opening = hold('earlier version');
+    const calls = [];
+    await page.route('**/api/bespoke', async route => {
+      const {action} = route.request().postDataJSON();
+      if (action === 'openRevision' || action === 'save') calls.push(action);
+      if (action === 'openRevision') await opening.wait();
+      return route.fallback();
+    });
+    try {
+      await clickMenuItem(page, '#btnHistory');
+      const versions = page.locator('#historyPanel button');
+      await versions.last().click();
+      await opening.arrived;
+      await page.clock.fastForward(5100);
+      await versions.first().evaluate(button => button.click());
+      await clickMenuItem(page, '#btnHistory');
+      await page.locator('#historyPanel').waitFor({state: 'hidden'});
+      const reply = action => page.waitForResponse(r => r.url().endsWith('/api/bespoke') && r.request().postDataJSON().action === action);
+      const cancelled = reply('openRevision');
+      opening.release(); await cancelled;
+      assert.deepEqual(calls, ['openRevision']);
+      assert.equal((await api(server)).revision, shared.revision);
+      assert.deepEqual(await design(page), current);
+      const saving = reply('save');
+      await page.clock.fastForward(5100);
+      assert.equal((await saving).status(), 200);
+      assert.deepEqual((await api(server)).selection.design, current);
+      assert.deepEqual(calls, ['openRevision', 'save']);
+    } finally { opening.release(); }
   });
 
   await scenario('stale history requests collapse the panel and its accessible trigger together', async ({ makePage }) => {
