@@ -97,6 +97,43 @@ try {
       await context.close();
     }
   });
+  await check('the selected family, starting look and slide borders are readable while editing', async () => {
+    for (const [width, height] of [[1366, 768], [1280, 720], [1024, 768], [1009, 768], [390, 844]]) {
+      const {context, page} = await open(width, height);
+      try {
+        await page.locator('#stage-start').click();
+        await page.locator('#preset-plaque').click();
+        await page.locator('#btnMakeItOurs').click();
+        await page.locator('#modelStage .slide-title-text').first().click();
+        for (const drawer of width > 760 ? ['closed', 'open'] : ['closed']) {
+          if (drawer === 'open') await page.locator('#btnMoreOptions').click();
+          await settle(page);
+          const where = `${width}x${height}, drawer ${drawer}`;
+          const font = await page.locator('#context-font').evaluate(async el => {
+            await document.fonts.ready;
+            const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
+            ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+            const label = el.selectedOptions[0].label;
+            return {label, need: ctx.measureText(label).width,
+              room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)};
+          });
+          assert.match(font.label, /Heading font.*DM Serif Display/);
+          assert.ok(font.room >= font.need, `${where}: the whole family fits before the arrow, ${JSON.stringify(font)}`);
+          if (width > 760) assert.ok(await toolbarRows(page) <= 2, `${where}: at most two toolbar rows`);
+          if (width >= 1280 && drawer === 'closed') {
+            const look = await rect(page, '#startingFrom'), present = await rect(page, '#btnPresent');
+            assert.ok(look.top < present.bottom && look.bottom > present.top, `${where}: the starting look shares the action row`);
+          }
+        }
+        const insets = await page.locator('#previewTabs button .slide-thumbnail').evaluateAll(nodes => nodes.map(el => {
+          const thumb = el.getBoundingClientRect(), tab = el.parentElement.getBoundingClientRect();
+          return Math.min(thumb.left - tab.left, tab.right - thumb.right);
+        }));
+        assert.equal(insets.length, 5);
+        assert.ok(insets.every(px => px >= 2), `${width}: thumbnails leave the selection border visible: ${insets}`);
+      } finally { await context.close(); }
+    }
+  });
   await check('the compact band keeps two rows when a classic scrollbar takes 15px at 1024 (Ruling R21)', async () => {
     // macOS overlay scrollbars hide this; on Linux and Windows the band loses the scrollbar's width.
     const {context, page} = await open(1009, 768);

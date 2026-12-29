@@ -94,9 +94,13 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .workspace[data-editor=true]{grid-template-columns:136px minmax(0,1fr) 280px;grid-template-rows:auto}
  .workspace[data-editor=true][data-options=false]{grid-template-columns:136px minmax(0,1fr)}
  .workspace[data-editor=true] .slide-rail{position:sticky;top:0;grid-column:1;grid-row:1;align-self:start;max-height:100dvh;padding:12px 6px;overflow:auto;border-right:1px solid var(--line);background:#fff}
- .workspace[data-editor=true] #previewTabs{flex-direction:column;overflow:visible}
+ .workspace[data-editor=true] #previewTabs{flex-direction:column;overflow:visible;padding:0}
  .workspace[data-editor=true] #previewTabs button{width:100%}
+ /* Leave the full selection border visible inside a 136px rail. */
+ .workspace[data-editor=true] .slide-thumbnail{width:110px;height:62px;max-width:100%;--rail-scale:.171875}
  .workspace[data-editor=true] .preview-pane{grid-column:2;grid-row:1}
+ /* At 900px with Slide options open, leave 432px for the full canvas at its legible floor. */
+ .workspace[data-editor=true] .preview-frame{padding:6px;margin-top:12px}
  .workspace[data-editor=true] .chrome-rail{position:sticky;top:0;grid-column:3;grid-row:1;align-self:start;max-height:100dvh;overflow:auto}
  .workspace[data-editor=true][data-options=false] .chrome-rail{display:none}
 }
@@ -113,14 +117,32 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  /* Pinned so Hide options stays reachable however far the drawer is scrolled. */
  .workspace[data-editor=true] .drawer-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 16px 6px 20px;border-bottom:1px solid var(--line);background:#fff}
 
- .workspace[data-editor=true] .preview-heading{margin:0;min-height:44px}
- .workspace[data-editor=true] .preview-heading h2{display:inline;font-size:var(--fs-md)}
- .workspace[data-editor=true] .canvas-hint{display:inline;margin-left:12px;color:var(--muted);font-size:var(--fs-xs)}
+ .workspace[data-editor=true] .canvas-hint{display:block;margin-top:3px;color:var(--muted);font-size:var(--fs-xs)}
  /* The band above the slide holds the docked toolbar; canvas-fit.mjs scales the slide to the room left under it. */
  .workspace[data-editor=true] .preview-frame{margin:12px auto 0;padding:0;background:transparent}
 }
 
+/* With the drawer open on a small laptop, keep enough width for the compact toolbar. */
+@media(min-width:1101px) and (max-width:1179px){
+ .workspace[data-editor=true][data-options=true] .preview-pane{padding-inline:12px}
+}
+
 @media(min-width:761px){
+ /* Let the title, starting look and actions share a row when the preview column has room.
+    The open options drawer can be the difference between a wide column and a narrow one. */
+ .workspace[data-editor=true] .preview-pane{container:editor / inline-size;padding-top:10px}
+ .workspace[data-editor=true] .preview-heading{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;min-height:44px;margin:0 0 4px}
+ .workspace[data-editor=true] .preview-heading h2{font-size:var(--fs-md)}
+ .workspace[data-editor=true] .starting-from{margin:0;justify-content:flex-end}
+ .workspace[data-editor=true] .preview-actions{grid-column:1/-1;justify-content:flex-start}
+ @container editor (min-width:790px){
+  .workspace[data-editor=true] .preview-heading{grid-template-columns:auto minmax(0,1fr) auto;margin-bottom:8px}
+  .workspace[data-editor=true] .starting-from{display:grid;grid-template-columns:minmax(0,auto) auto;justify-content:center}
+  .workspace[data-editor=true] .preview-actions{grid-column:auto}
+ }
+ @container editor (max-width:980px){
+  .workspace[data-editor=true] .canvas-hint{display:none}
+ }
  /* The options drawer can hide at every docked width (761px and up), taking the stage's own Continue button with it,
     so the heading row carries one. */
  .workspace[data-editor=true] #btnToSend{display:inline-flex}
@@ -130,9 +152,11 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  /* Rows break on each item's base size, so dropdowns start from 130px and grow back to 170px. Fixed widths
     fitted the compact band's two rows with 5px to spare, and a classic scrollbar (Linux, Windows) made three. */
  .context-toolbar.is-docked label.toolbar-field:has(> select){flex:1 1 130px}
+ /* The Font menu shows both the slot and the family, including “Heading font · DM Serif Display”. */
+ .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:248px;max-width:272px}
  /* builder.css orders .toolbar-copy last for the phone form; docked, DOM order is the visual order. */
  .context-toolbar.is-docked .toolbar-copy{flex:1 1 180px;order:0;max-width:260px;color:var(--muted);font-size:var(--fs-2xs)}
- .context-toolbar.is-docked .toolbar-copy textarea{height:60px;min-height:60px;padding:8px 10px;font-size:var(--fs-sm);line-height:1.35;resize:none}
+ .context-toolbar.is-docked .toolbar-copy textarea{height:52px;min-height:calc(2.7em + 12px);padding:5px 10px;font-size:var(--fs-sm);line-height:1.35;resize:none}
  .context-toolbar.is-docked .btn,.context-toolbar.is-docked .text-link{margin:0}
  /* The selection help stays for screen readers; the band above the slide keeps its room for the toolbar. */
  .workspace[data-editor=true] .selection-help{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -176,6 +200,19 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .inspector-more{display:flex;flex-direction:column;gap:16px}
  .inspector-more:empty{display:none}
  .inspector-more .toolbar-field{flex:none;max-width:none;font-size:var(--fs-sm)}
+ /* A narrow drawer can leave 553px at a 1024px laptop width with a classic scrollbar.
+    Keep the complete font name and the two toolbar rows without shrinking the targets. */
+ @container editor (max-width:650px){
+  .context-toolbar.is-docked{gap:8px 6px;padding-inline:8px}
+  .context-toolbar.is-docked label.toolbar-field:has(> #selectedElement){flex-basis:124px}
+  .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:226px}
+  .context-toolbar.is-docked .toolbar-field select{font-size:var(--fs-xs);padding-inline:8px 26px;background-position:right 8px center}
+  .context-toolbar.is-docked .segment{padding-inline:4px;min-width:44px}
+ }
+ @container editor (max-width:552px){
+  .context-toolbar.is-docked{gap:8px 5px;padding-inline:6px}
+  .context-toolbar.is-docked .segment{padding-inline:2px}
+ }
 }
 
 @media(min-width:1101px){
@@ -192,6 +229,8 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
 }
 
 @media(max-width:760px){
+ .selection-inspector .toolbar-field:has(> #context-font,> #selectedElement){grid-column:1 / -1}
+ .selection-inspector .toolbar-copy{order:0}
  .app-bar{position:relative;padding:6px 12px}
  /* The stage number and check are hidden only at 760px and narrower; wider windows always show them. */
  .app-bar .step-num{display:none}

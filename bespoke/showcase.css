@@ -123,7 +123,8 @@
 @media(prefers-reduced-motion:no-preference){
  #previewTabs .just-changed{animation:rail-glow 1s ease-out 1}
 }
-@keyframes rail-glow{0%{box-shadow:0 0 0 4px #d3b25799,0 0 18px #d3b257}100%{box-shadow:0 0 0 0 transparent}}
+/* Keep the cue inside the rail's 6–8px gutter and clear of the adjacent slide. */
+@keyframes rail-glow{0%{box-shadow:0 1px 4px 3px #d3b257e6}100%{box-shadow:0 1px 0 0 transparent}}
 /* The similarity meter moves to Send; the drawer drops its repeated stage counter. */
 .workspace[data-stage=slides] .similarity,.workspace[data-stage=slides] .stage-count{display:none}
 
