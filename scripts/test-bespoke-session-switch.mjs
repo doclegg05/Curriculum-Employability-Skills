@@ -241,6 +241,89 @@ try {
       assert.equal(calls.some(call => call.action !== 'open'), false);
     } finally { pending.release(); }
   });
+
+  await scenario('a draft under a different remembered lesson cannot appear or autosave there', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#teamName').fill('Private to Money Management');
+    const money = await stored(page, DRAFT);
+    await link(page, OTHER_LINK);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'goal-setting', SESSION_KEY);
+    await saved(page);
+    // Simulate an interruption between remembering the session and updating the browser draft.
+    await page.evaluate(([key, raw]) => localStorage.setItem(key, JSON.stringify(raw)), [DRAFT, money]);
+    await page.reload();
+    await page.locator('#stage-team').waitFor();
+    assert.notEqual(await page.locator('#teamName').inputValue(), money.teamName);
+    await saved(page);
+    assert.equal(await page.locator('#teamName').inputValue(), 'Another team');
+    assert.equal((await stored(page, PREVIOUS)).teamName, money.teamName);
+    assert.equal((await stored(page, DRAFT)).lessonId, 'goal-setting');
+    assert.equal(calls.some(call => call.action !== 'open'), false);
+  });
+
+  await scenario('blocked session storage cannot pair a different draft with the old code', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    const original = await stored(page, DRAFT);
+    await page.evaluate(key => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) throw new DOMException('Write blocked', 'QuotaExceededError');
+        set.call(this, name, value);
+      };
+    }, SESSION_KEY);
+    const reply = page.waitForResponse(response => response.url().endsWith('/api/bespoke'));
+    await link(page, OTHER_LINK);
+    await (await reply).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal((await stored(page, SESSION_KEY)).lessonId, 'money-management');
+    assert.deepEqual(await stored(page, DRAFT), original);
+    assert.match(await page.locator('#openError').innerText(), /browser|storage/i);
+    assert.equal(calls.some(call => call.action !== 'open'), false);
+  });
+
+  await scenario('a late save response cannot take access back from a different team', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK), pending = hold('first team save');
+    await saved(page);
+    await page.route('**/api/bespoke', async route => {
+      const request = route.request().postDataJSON();
+      if (request.action !== 'save') return route.fallback();
+      assert.equal(request.lessonId, 'money-management');
+      await pending.wait();
+      await route.fulfill({json: {ok: true, revision: 'c'.repeat(40), savedAt: '2026-11-03T14:30:00Z', selection: request.selection}});
+    });
+    try {
+      await page.locator('#teamName').fill('Earlier tab');
+      await page.locator('#btnSave').click();
+      await pending.arrived;
+      const next = await open(OTHER_LINK);
+      await saved(next);
+      const session = await stored(next, SESSION_KEY), draft = await stored(next, DRAFT);
+      const reply = page.waitForResponse(response => response.url().endsWith('/api/bespoke'));
+      pending.release();
+      await (await reply).finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator('#btnSave').isDisabled(), true);
+      assert.deepEqual(await stored(next, SESSION_KEY), session);
+      assert.deepEqual(await stored(next, DRAFT), draft);
+      assert.equal((await stored(next, PREVIOUS)).teamName, 'Earlier tab');
+    } finally { pending.release(); }
+  });
+
+  await scenario('leaving on a second tab cannot be undone by the first tab', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    const second = await open();
+    await saved(second);
+    await page.locator('#teamName').fill('Not yet shared');
+    await clickMenuItem(second, '#btnLeaveSession');
+    await second.locator('#btnEnterTeamCode').waitFor();
+    await page.locator('#btnSave').evaluate(button => button.click());
+    assert.equal(await stored(page, SESSION_KEY), null);
+    assert.equal(await stored(page, DRAFT), null);
+    assert.equal(calls.some(call => call.action === 'save'), false);
+  });
 } finally {
   await server.close();
 }
