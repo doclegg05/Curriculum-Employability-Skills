@@ -167,7 +167,7 @@ export function createTeamView(host) {
       label.data = text + ' ';
       banner.dataset.viewText = text;
     }
-    button.hidden = !session.code;
+    button.hidden = !session.code || session.phase === 'checking';
     banner.hidden = false;
   }
 

@@ -3,6 +3,8 @@
 // Review findings C1 and C2 (2026-10-22): moving between teams and views in one browser
 // never costs a team its session or its pending Send, and never shows it another team's.
 import assert from 'node:assert/strict';
+import {hold} from './bespoke-test-waits.mjs';
+import {clickMenuItem} from './bespoke-test-navigation.mjs';
 import {createDevServer} from './bespoke-dev-server.mjs';
 import {browserType} from './bespoke-test-browser.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
@@ -12,6 +14,16 @@ import {proxyPageFile} from './bespoke-test-proxy.mjs';
 const EDIT = 'K7QX-M3PD', VIEW = 'V3WQ-8RTN', OTHER = 'R4TW-9HNC';
 const SESSION_KEY = 'bespoke-team-session-v2';
 const PENDING_STORAGE = 'bespoke-pending-submission-v2';
+const DRAFT = 'bespoke-draft-v2', PREVIOUS = 'bespoke-previous-draft-v2';
+const TEAM_LINK = '#team=money-management.' + EDIT, OTHER_LINK = '#team=goal-setting.' + OTHER;
+const saved = page => page.waitForFunction(() => document.querySelector('#saveBadge')?.textContent === 'Saved');
+async function link(page, hash) {
+  await page.evaluate(value => new Promise(resolve => {
+    window.addEventListener('hashchange', () => requestAnimationFrame(() => resolve()), {once: true});
+    location.hash = value;
+  }), hash);
+  assert.equal(new URL(page.url()).hash, '', 'access must leave the address bar promptly');
+}
 const REVISION = 'b'.repeat(40);
 const sharedSelection = {
   schema: 'bespoke-selection/v2',
@@ -38,21 +50,30 @@ async function scenario(name, seed, run) {
     }, Object.entries(seed));
     await context.route('**/*', async route => {
       const u = new URL(route.request().url());
+      if (u.origin !== 'https://bespoke.test') { errors.push('Unexpected request outside test origin'); return route.abort(); }
       if (u.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: 'https://bespoke.test/api/bespoke'}});
       if (u.pathname === '/api/bespoke') {
         const body = route.request().postDataJSON();
         calls.push({action: body.action, lessonId: body.lessonId, editCode: body.editCode});
         if (body.action === 'open') {
-          if (body.editCode === VIEW) return route.fulfill({json: {ok: true, access: 'view', revision: REVISION, savedAt: '2026-11-03T14:00:00Z', selection: sharedSelection}});
-          return route.fulfill({json: {ok: true, access: 'edit', revision: REVISION, savedAt: '2026-11-03T14:00:00Z', selection: sharedSelection}});
+          if (body.editCode === 'WRNG-CODE') return route.fulfill({status: 403, json: {ok: false, error: 'code'}});
+          // Include private fields even on view answers to exercise client-side redaction.
+          const selection = body.lessonId === 'goal-setting' ? {
+            ...sharedSelection, lesson: {id: 'goal-setting', title: 'Goal Setting'},
+            team: {...sharedSelection.team, name: 'Another team'}, unspoken: 'Do not share'
+          } : sharedSelection;
+          return route.fulfill({json: {ok: true, access: body.editCode === VIEW ? 'view' : 'edit',
+            revision: REVISION, savedAt: '2026-11-03T14:00:00Z', selection}});
         }
         if (body.action === 'status') return route.fulfill({json: {ok: true, status: 'processing', runId: null}});
-        throw new Error('Unexpected synthetic action: ' + body.action);
+        errors.push('Unexpected synthetic action: ' + body.action);
+        return route.fulfill({status: 400, json: {ok: false}});
       }
       return proxyPageFile(route, server);
     });
     await run(context, calls, async (hash = '') => {
       const page = await context.newPage();
+      page.on('dialog', dialog => dialog.accept());
       page.on('pageerror', error => errors.push(error.message));
       page.setDefaultTimeout(10000);
       await page.goto('https://bespoke.test/bespoke/' + hash);
@@ -112,6 +133,114 @@ try {
       assert.equal(await page.locator('#btnCheckStatus').getAttribute('hidden') !== null, true);
       assert.equal(calls.some(call => call.action === 'status'), false);
     });
+
+  await scenario('a refused link never takes over the editing session or writes a browser draft', {}, async (context, calls, open) => {
+    const editor = await open(TEAM_LINK);
+    await saved(editor);
+    await editor.locator('#teamName').fill('Keep these choices');
+    const before = await stored(editor, DRAFT), session = await stored(editor, SESSION_KEY);
+    const bad = await open('#team=goal-setting.WRNG-CODE');
+    await bad.locator('#openDialog').waitFor();
+    assert.equal(new URL(bad.url()).hash, '');
+    assert.deepEqual(await stored(editor, DRAFT), before);
+    assert.deepEqual(await stored(editor, SESSION_KEY), session);
+    assert.equal(calls.some(call => call.action === 'save'), false);
+  });
+
+  await scenario('same-tab team links set aside unsaved work for the right lesson only', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#teamName').fill('Work for Money Management');
+    await page.locator('#stage-review').click();
+    await page.locator('#coordinatorAgree').check();
+    await link(page, OTHER_LINK);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'goal-setting', SESSION_KEY);
+    await saved(page);
+    assert.equal((await stored(page, DRAFT)).teamName, 'Another team');
+    assert.equal((await stored(page, PREVIOUS)).teamName, 'Work for Money Management');
+    assert.equal(await page.locator('#btnRecoverDraft').getAttribute('hidden') !== null, true);
+    await page.locator('#stage-review').click();
+    assert.equal(await page.locator('#coordinatorAgree').isChecked(), false);
+    await link(page, TEAM_LINK);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'money-management', SESSION_KEY);
+    await saved(page);
+    await clickMenuItem(page, '#btnRecoverDraft');
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.teamName === 'Work for Money Management', DRAFT);
+    assert.equal((await stored(page, DRAFT)).autosavePaused, true);
+    assert.equal(calls.some(call => call.action === 'save'), false);
+  });
+
+  await scenario('switching the same tab to a view redacts the editor and leaves its draft intact', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#teamName').fill('Work for Money Management');
+    const before = await stored(page, DRAFT);
+    await link(page, '#view=goal-setting.' + VIEW);
+    await page.locator('#btnViewRefresh').waitFor();
+    await page.locator('#stage-team').click();
+    assert.equal(await page.locator('#teamName').inputValue(), 'Another team');
+    assert.equal(await page.locator('#spokespersonEmail').inputValue(), '');
+    assert.equal(await page.locator('#spokespersonEmail').isDisabled(), true);
+    await page.locator('#stage-review').click();
+    assert.doesNotMatch(await page.locator('body').innerText(), /Work for Money Management|Do not share|saved@example.org/);
+    assert.deepEqual(await stored(page, DRAFT), before);
+    assert.equal((await stored(page, SESSION_KEY)).lessonId, 'money-management');
+    assert.equal(calls.some(call => call.action !== 'open'), false);
+    await clickMenuItem(page, '#btnLeaveSession');
+    await page.locator('#btnEnterTeamCode').waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('bespoke-view-session')), null);
+    assert.equal(await stored(page, SESSION_KEY), null);
+  });
+
+  await scenario('changing teams with a field focused cannot copy it to the new design', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#spokespersonEmail').fill('only-for-this-lesson@example.org');
+    await link(page, OTHER_LINK);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'goal-setting', SESSION_KEY);
+    await saved(page);
+    assert.equal(await page.locator('#spokespersonEmail').inputValue(), 'saved@example.org');
+    assert.equal((await stored(page, DRAFT)).spokespersonEmail, 'saved@example.org');
+    assert.equal((await stored(page, PREVIOUS)).spokespersonEmail, 'only-for-this-lesson@example.org');
+    assert.equal(calls.some(call => call.action !== 'open'), false);
+  });
+
+  await scenario('a delayed response cannot install access after the code dialog is cancelled', {}, async (context, calls, open) => {
+    const page = await open(), pending = hold('Open with code');
+    await page.route('**/api/bespoke', async route => { await pending.wait(); await route.fallback(); });
+    try {
+      await page.locator('#btnEnterTeamCode').click();
+      await page.locator('#openLesson').selectOption('money-management');
+      await page.locator('#openEditCode').fill(EDIT);
+      await page.locator('#openConfirm').click();
+      await pending.arrived;
+      await page.locator('#openCancel').click();
+      const reply = page.waitForResponse(response => response.url().endsWith('/api/bespoke'));
+      pending.release();
+      await (await reply).finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await stored(page, SESSION_KEY), null);
+      assert.equal(await page.locator('#btnEnterTeamCode').isVisible(), true);
+    } finally { pending.release(); }
+  });
+
+  await scenario('a later team link wins while an earlier open is waiting', {}, async (context, calls, open) => {
+    const pending = hold('first team link');
+    await context.route('**/api/bespoke', async route => {
+      if (route.request().postDataJSON().lessonId === 'money-management') await pending.wait();
+      await route.fallback();
+    });
+    try {
+      const page = await open(TEAM_LINK);
+      await pending.arrived;
+      await link(page, OTHER_LINK);
+      pending.release();
+      await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'goal-setting', SESSION_KEY);
+      await saved(page);
+      assert.equal((await stored(page, DRAFT)).teamName, 'Another team');
+      assert.equal(calls.some(call => call.action !== 'open'), false);
+    } finally { pending.release(); }
+  });
 } finally {
   await server.close();
 }

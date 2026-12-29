@@ -290,7 +290,7 @@ try {
     await view.locator('#btnViewRefresh').waitFor();
     assert.match(await view.locator('#accessBanner').innerText(), /View only/);
     assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-team-session-v2')), null, 'no editing session is stored');
-    // Loading any builder-style link normalizes the stored draft before the service says the code is view-only, so compare content, not bytes.
+    assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-draft-v2')), JSON.stringify(seeded), 'access is checked before touching the stored draft');
     const kept = await draft(view);
     assert.deepEqual([kept.teamName, kept.spokespersonName, kept.design], [seeded.teamName, seeded.spokespersonName, seeded.design], 'the browser draft keeps its own content');
   });

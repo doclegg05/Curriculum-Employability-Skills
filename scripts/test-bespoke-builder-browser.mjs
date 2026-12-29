@@ -142,10 +142,16 @@ try {
     const typed = sent('k7qx m3pd');
     await page.locator('#openConfirm').click();
     await typed;
-    await page.evaluate(() => { location.hash = '#team=money-management.K7QX-M3PD'; });
     const linked = sent('K7QX-M3PD');
-    await page.reload();
+    await page.evaluate(() => { location.hash = '#team=money-management.K7QX-M3PD'; });
     await linked;
+    assert.equal(new URL(page.url()).hash, '', 'a link in the current tab clears the code immediately');
+    const target = new URL('#team=money-management.K7QX-M3PD', page.url());
+    await page.goto('about:blank');
+    const direct = sent('K7QX-M3PD');
+    await page.goto(target.href);
+    await direct;
+    assert.equal(new URL(page.url()).hash, '', 'a new page also clears the code');
   });
 
   await scenario('design history shortcuts preserve typing, cancellation, repeated actions and saved state', async ({ makePage }) => {
