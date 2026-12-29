@@ -392,6 +392,7 @@ try {
       await showsBadge(page, 'Saving…');
       save.release();
       await savedState(page);
+      assert.equal(await page.locator('#fileStatus').isVisible(), false, 'the old unsaved warning is gone');
       assert.match(await cardText(page), /Saved Friday, November 6 at 10:00 AM/, 'the card shows the new save time');
     });
   }
@@ -617,6 +618,38 @@ try {
     const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SESSION_KEY);
     assert.equal(saved.revision, REVISION);
     assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).teamName, DRAFT_KEY), 'This change is still local');
+  });
+
+  await scenario('an automatic retry clears the old save failure but keeps subsequent work', {
+    seed: {[SESSION_KEY]: session()}, hooks: {save: [{lost: true}]},
+    autosave: {enabled: true, idleMs: 650, stepMs: 650}
+  }, async (page, calls, data) => {
+    await savedState(page);
+    await page.locator('#stage-review').click();
+    await page.locator('#reviewNotes').fill('Before the interruption');
+    await page.locator('#btnSendSave').click();
+    await showsBadge(page, 'Save failed');
+    assert.match(await page.locator('#sendFeedback').innerText(), /could not reach/i);
+    await page.locator('#reviewNotes').fill('Newer than the lost reply');
+    await showsBadge(page, 'Saved');
+    assert.equal(saves(calls).length, 2);
+    assert.equal(data.selection.unspoken, 'Newer than the lost reply');
+    assert.equal(await page.locator('#fileStatus').isVisible(), false);
+    assert.doesNotMatch(await page.locator('#sendFeedback').textContent(), /could not reach/i);
+  });
+
+  await scenario('the previous shared save message clears when the review note changes', {
+    seed: {[SESSION_KEY]: session()}
+  }, async page => {
+    await savedState(page);
+    await page.locator('#stage-review').click();
+    await page.locator('#reviewNotes').fill('First note');
+    await page.locator('#btnSendSave').click();
+    await showsBadge(page, 'Saved');
+    assert.match(await page.locator('#sendFeedback').textContent(), /shared design saved/i);
+    await page.locator('#reviewNotes').fill('Later note');
+    await showsBadge(page, 'Changes not saved');
+    assert.doesNotMatch(await page.locator('#sendFeedback').textContent(), /shared design saved/i);
   });
 
   await scenario("a save whose reply was lost is not reported as someone else's save", {

@@ -324,6 +324,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function updateCloudChrome() {
+    if (ui.savedFeedbackKey && ui.savedFeedbackKey !== currentSelectionKey()) sendFeedback("");
     updateSavedCard();
     const session = ui.teamSession;
     const panel = byId("teamSessionBar");
@@ -484,17 +485,18 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     bind("builderName", "builderName");
   }
 
-  function fileNotice(message) {
+  function fileNotice(message, source = "") {
     if (ui.sendFeedback) sendFeedback("");
     const notice = byId("fileStatus");
+    notice.dataset.source = source;
     notice.hidden = false;
     notice.textContent = message;
   }
 
   // Save and send messages: warnings and errors keep the strip, and on Send they also show beside the buttons.
-  function actionNotice(message) {
+  function actionNotice(message, source) {
     closeSendWait();
-    fileNotice(message);
+    fileNotice(message, source);
     sendFeedback(message);
   }
 
@@ -505,9 +507,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   // On Send, save and send progress also shows beside the buttons. Returns whether it did.
-  function sendFeedback(message) {
+  function sendFeedback(message, savedKey = "") {
     const el = onStage("review") ? byId("sendFeedback") : null;
     ui.sendFeedback = el ? message : "";
+    ui.savedFeedbackKey = el ? savedKey : "";
     if (el) el.textContent = message;
     return Boolean(el);
   }
@@ -537,6 +540,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   function clearStrip() {
     const notice = byId("fileStatus");
+    delete notice.dataset.source;
     notice.hidden = true;
     notice.textContent = "";
   }
@@ -937,7 +941,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           ui.cloudConflict = { revision: result.revision, savedAt: result.savedAt };
           fileNotice(OPEN_CONFLICT_NOTICE);
         } else {
-          fileNotice("This browser has unsaved changes, so the shared design was not loaded. Save them or download a backup first.");
+          fileNotice("This browser has unsaved changes, so the shared design was not loaded. Save them or download a backup first.", "save");
         }
         markOpened(recovered ? clone(result.selection.design) : null);
         updateCloudChrome();
@@ -1094,7 +1098,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         }
         ui.saveFailed = true;
         if (auto) setSaveStatus("Automatic save will retry");
-        else actionNotice(result.message || "Shared Save did not finish. Your work is still on screen. Try Save again.");
+        else actionNotice(result.message || "Shared Save did not finish. Your work is still on screen. Try Save again.", "save");
         return;
       }
       session.revision = result.revision;
@@ -1122,6 +1126,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (stored) setSaveStatus(ui.localPreview
         ? (changedDuringSave ? "Newer browser changes not saved to the local test service yet" : "Local test design up to date")
         : (changedDuringSave ? "Newer browser changes not shared yet" : (auto ? "Saved to the shared design automatically" : "Shared design up to date")));
+      // A background retry can resolve its own warning while a review or backup notice still matters.
+      const notice = byId("fileStatus");
+      if (auto && !changedDuringSave && notice.dataset.source === "save") {
+        if (ui.sendFeedback === notice.textContent) sendFeedback("");
+        clearStrip();
+      }
       if (!auto) {
         if (changedDuringSave) {
           actionNotice(ui.localPreview
@@ -1132,7 +1142,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
             ? (result.unchanged ? "The local test design was already up to date." : "Local test design saved.")
             : (result.unchanged ? "The shared design was already up to date." : "Shared design saved.");
           successNotice(saved);
-          sendFeedback(saved);
+          sendFeedback(saved, requestKey);
         }
       }
     } finally {
