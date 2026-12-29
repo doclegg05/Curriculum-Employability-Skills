@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createDevServer} from './bespoke-dev-server.mjs';
-import {browserType} from './bespoke-test-browser.mjs';
+import {browserType, tabKey} from './bespoke-test-browser.mjs';
 import {frameGaps,settle} from './bespoke-test-chrome.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type:'json'};
 import {defaultDesign,applyPreset,setFeatureStyle} from '../bespoke/builder-model.mjs';
@@ -79,7 +79,7 @@ try{
  for(const [name,el] of [['note box',noteBox],['note button',noteButton]]){assert.ok((await el.boundingBox()).height>=44,name+' is at least 44px tall');assert.match(await el.evaluate(n=>getComputedStyle(n).fontFamily),/Outfit/,name+' uses Outfit');}
  const note='Please keep the gold heading on the title slide.';
  await noteBox.fill(note);assert.equal(await noteButton.isDisabled(),false,'a changed note can be sent');
- await noteBox.focus();await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.id),'btnSendNote','Tab moves from the note to its button');assert.equal(await noteButton.evaluate(b=>getComputedStyle(b).outlineStyle),'solid','the note button shows keyboard focus');
+ await noteBox.focus();await page.keyboard.press(tabKey);assert.equal(await page.evaluate(()=>document.activeElement?.id),'btnSendNote','Tab moves from the note to its button');assert.equal(await noteButton.evaluate(b=>getComputedStyle(b).outlineStyle),'solid','the note button shows keyboard focus');
  assert(!calls.includes('save'),'the earlier flows never save');
  let release;holdSend=new Promise(resolve=>{release=resolve;});calls.length=0;
  await noteButton.click();await noteLine.filter({hasText:'Sending to Britt…'}).waitFor();

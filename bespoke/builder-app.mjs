@@ -1274,6 +1274,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     autosaveTimer = null;
     setHandoffBusy(true);
     ui.savingFor = session;
+    // A Send already waiting on this particular save must learn its outcome.
+    const attempt = {confirmed: false};
+    ui.saveAttempt = attempt;
     updateCloudChrome();
     if (auto) setSaveStatus("Saving to the shared design…");
     else if (!sendFeedback(SAVING_NOTICE)) fileNotice(SAVING_NOTICE);
@@ -1344,9 +1347,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           sendFeedback(saved, requestKey);
         }
       }
+      attempt.confirmed = true;
+      return true;
     } finally {
       setHandoffBusy(false);
       ui.savingFor = null;
+      ui.saveAttempt = null;
       // A save that ends without a message of its own must not leave "Saving…" beside the buttons.
       if (ui.sendFeedback === SAVING_NOTICE) sendFeedback("");
       updateCloudChrome();
@@ -1429,30 +1435,43 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function sendOnce({ followUp = false } = {}) {
-    if (handoffBusy) {
-      // A save in flight used to swallow the click. Wait for it, then carry on. An open or a send in flight
-      // shows its own progress.
-      if (!ui.savingFor) return;
-      await whenIdle();
-      if (handoffBusy) return;
-    }
+    if (handoffBusy && !ui.savingFor) return;
     if (ui.localPreview) { actionNotice("This local preview does not send review requests. Your test design and backups remain available."); return; }
     const session = requireTeamSession();
     if (!session) return;
+    const requestedKey = currentSelectionKey(), generation = draftGeneration;
+    const stillAgreed = () => {
+      if (!currentTeam(session) || generation !== draftGeneration) return false;
+      if (ui.autosavePaused) {
+        actionNotice("Check the choices in this draft. Choose Save for the team before sending it to Britt.", "save");
+        return false;
+      }
+      if (currentSelectionKey() !== requestedKey) {
+        actionNotice("Your choices changed while saving. Nothing was sent. Review the changes before sending.");
+        return false;
+      }
+      if (!followUp && !ui.coordinatorAgreed) {
+        goStage('review');byId('coordinatorAgree')?.focus();actionNotice(COORDINATOR_REQUIRED);
+        return false;
+      }
+      return true;
+    };
     if (!state.spokespersonName.trim()) {
       goStage('team');byId('spokespersonName')?.focus();actionNotice("Add the spokesperson's name on Lesson & team before sending.");
       return;
     }
-    if (!followUp && !ui.coordinatorAgreed) {
-      goStage('review');byId('coordinatorAgree')?.focus();actionNotice(COORDINATOR_REQUIRED);
-      return;
+    if (!stillAgreed()) return;
+    if (handoffBusy) {
+      const waitingFor = ui.saveAttempt;
+      await whenIdle();
+      if (!waitingFor?.confirmed || handoffBusy || !stillAgreed()) return;
     }
     // Send saves first (Britt, 2026-11-18): unsaved changes, a design never saved, or one updated on open are
     // saved by the same click. A save that cannot finish says why itself, and then nothing is sent.
     const needsSave = () => Boolean(ui.cloudConflict) || !session.revision || hasUnsavedTeamWork() || ui.convertedUnsaved;
-    if (needsSave()) {
-      await cloudSave();
-      if (ui.teamSession !== session || handoffBusy || needsSave()) return;
+    if (needsSave() || followUp) {
+      const confirmed = await cloudSave();
+      if (!confirmed || handoffBusy || !stillAgreed() || needsSave()) return;
     }
     const existing = pendingSubmission();
     let payload;
@@ -2378,10 +2397,10 @@ const sentNotes=()=>ui.teamSession?.lastReceipt?.notes??'';
 function noteReady(value){return !handoffBusy&&pendingSubmission()?.stage!=='receipt'&&value!==sentNotes();}
 // A follow-up note is the ordinary Save, then the ordinary Send. A save that did not land stops before Send.
 async function sendNote(){
+ if(!ui.teamSession?.lastReceipt || !noteReady(state.unspoken))return;
  ui.noteFrom=ui.teamSession?.lastReceipt?.submissionId;
- await cloudSave();
- if(ui.cloudConflict||hasUnsavedTeamWork()){ui.noteFrom=undefined;return;}
  await cloudSend({followUp:true});
+ if(ui.cloudConflict||hasUnsavedTeamWork())ui.noteFrom=undefined;
 }
 // Only the lead sees the confirmation. Receipts kept before sends carried a design key cannot be compared.
 function sendView(){const receipt=ui.teamSession?.lastReceipt;return isLeadSession()&&receipt?.designKey?sentState(receipt,designKey(state.design)):'none';}

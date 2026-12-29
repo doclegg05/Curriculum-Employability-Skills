@@ -8,6 +8,7 @@ import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {defaultDesign} from '../bespoke/builder-model.mjs';
 import {submissionId} from '../netlify/functions/bespoke-handoff.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
+import {hold} from './bespoke-test-waits.mjs';
 
 const selection = {
   schema: 'bespoke-selection/v2',
@@ -43,6 +44,7 @@ async function scenario(name, replies, run) {
     });
     await context.route('**/*', async route => {
       const u = new URL(route.request().url());
+      if (u.origin !== 'https://bespoke.test') { errors.push('Unexpected outbound request'); return route.abort(); }
       if (u.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: 'https://bespoke.test/api/bespoke'}});
       if (u.pathname === '/api/bespoke') {
         const reply = await storeReply(route.request().postDataJSON(), replies);
@@ -194,6 +196,57 @@ try {
     await page.locator('#sendFeedback').filter({hasText: 'BeSpoke could not finish that just now.'}).waitFor();
     assert.equal(await dialog(page).isVisible(), false);
   });
+
+  for (const change of ['failure', 'edit after click', 'withdraw acknowledgement']) {
+    const saving = hold('save before sending'), calls = [];
+    await scenario(`Send only proceeds with the version agreed at the click (${change})`, {
+      save: async body => {
+        calls.push('save');
+        await saving.wait();
+        return change === 'failure' ? {status: 503, json: {ok: false, error: 'store'}} : savedOk();
+      },
+      send: () => { calls.push('send'); return processing(); },
+      status: processing
+    }, async page => {
+      try {
+        await page.locator('#reviewNotes').fill('Agreed text');
+        if (change !== 'withdraw acknowledgement') await page.locator('#btnSendSave').click();
+        await send(page);
+        await saving.arrived;
+        if (change === 'edit after click') await page.locator('#reviewNotes').fill('Discuss this next');
+        if (change === 'withdraw acknowledgement') await page.locator('#coordinatorAgree').uncheck();
+        saving.release();
+        const notice = change === 'failure' ? /could not finish/ : change === 'edit after click' ? /changed.*nothing was sent/i : /SPOKES Coordinator/i;
+        await page.locator('#sendFeedback').filter({hasText: notice}).waitFor();
+        assert.deepEqual(calls, ['save'], 'no retry and no submission');
+        assert.equal(await dialog(page).isVisible(), false);
+        if (change === 'edit after click') assert.equal(await page.locator('#reviewNotes').inputValue(), 'Discuss this next');
+      } finally { saving.release(); }
+    });
+  }
+
+  {
+    const calls = [];
+    await scenario('reviewing a backup requires a deliberate Save before sending', {
+      save: () => { calls.push('save'); return savedOk(); },
+      send: () => { calls.push('send'); return processing(); },
+      status: processing
+    }, async page => {
+      page.on('dialog', dialog => dialog.accept());
+      await page.locator('#teamFileInput').setInputFiles({name: 'choices.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({...selection, unspoken: 'Restored note'}))});
+      await page.locator('#fileStatus').filter({hasText: /Opened choices.json/}).waitFor();
+      await page.locator('#coordinatorAgree').check();
+      await send(page);
+      await page.locator('#sendFeedback').filter({hasText: /save for the team/i}).waitFor();
+      assert.deepEqual(calls, []);
+      await page.locator('#btnSendSave').click();
+      await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
+      await send(page);
+      await dialog(page).waitFor();
+      assert.deepEqual(calls, ['save', 'send']);
+    });
+  }
 } finally {
   await server.close();
 }
