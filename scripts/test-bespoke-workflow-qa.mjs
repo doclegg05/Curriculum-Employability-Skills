@@ -99,9 +99,55 @@ try {
     await save(page);
     assert.equal(requests.length, 2); assert.equal(requests[0].mutationId, requests[1].mutationId);
     assert.equal(requests[0].expectedRevision, requests[1].expectedRevision);
+    assert.deepEqual(requests[0].selection, requests[1].selection, 'retry sends the original choices and timestamp');
     assert.equal((await api(server)).revision, saved.revision);
     assert.equal((await api(server, 'history')).history.length, before.length);
   });
+
+  for (const next of ['new edit', 'undo', 'reload', 'competing save', 'competing save before retry']) {
+    await scenario(`a lost reply followed by ${next} checks the shared revision`, async ({makePage, server}) => {
+      const page = await makePage(); await team(page); await save(page);
+      const original = await design(page), requests = [];
+      await page.route('**/api/bespoke', async route => {
+        const body = route.request().postDataJSON();
+        if (body.action !== 'save') return route.fallback();
+        requests.push(body);
+        if (requests.length === 1) { await route.fetch(); return route.abort('failed'); }
+        return route.fallback();
+      });
+      await paint(page, 'mauve');
+      await saveControl(page).click();
+      await page.locator('#saveBadge').filter({hasText: 'Save failed'}).waitFor();
+      const accepted = await api(server);
+      assert.equal(accepted.selection.design.roles.sidebar, 'mauve');
+      if (next === 'undo') {
+        await page.locator('#btnUndo').click();
+        assert.deepEqual(await design(page), original);
+        assert.notEqual(await page.locator('#saveBadge').textContent(), 'Saved');
+      } else if (next !== 'competing save before retry') await paint(page, 'accent');
+      const local = await design(page);
+      if (next === 'reload') {
+        await page.reload(); await ready(page);
+        assert.deepEqual(await design(page), local);
+        assert.equal(await page.locator('#savedUseSaved').isVisible(), false, 'the earlier save was ours');
+        assert.equal((await api(server)).revision, accepted.revision);
+      }
+      if (next.startsWith('competing')) {
+        const other = await makePage(); await paint(other, 'royal'); await save(other);
+        const newer = await api(server);
+        await saveControl(page).click();
+        await page.locator('#savedUseSaved').waitFor();
+        assert.equal((await api(server)).revision, newer.revision, 'do not overwrite the other editor');
+        assert.deepEqual(await design(page), local);
+      } else {
+        await save(page);
+        assert.equal(requests.length, 2);
+        assert.notEqual(requests[0].mutationId, requests[1].mutationId);
+        assert.equal(requests[1].expectedRevision, accepted.revision);
+        assert.deepEqual((await api(server)).selection.design, local);
+      }
+    });
+  }
 
   await scenario('loading latest after another tab changes browser storage keeps this tab in recovery', async ({ makePage, server }) => {
     const first = await makePage(); await team(first); await save(first);

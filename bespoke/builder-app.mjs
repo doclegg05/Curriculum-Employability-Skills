@@ -223,7 +223,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   function hasUnsavedTeamWork() {
     if (!ui.teamSession) return false;
     const key = currentSelectionKey();
-    return Boolean(key && key !== (ui.teamSession.baseSelectionKey || ""));
+    // A lost reply could have changed the shared design, even if we undo our edit.
+    return Boolean(ui.teamSession.pendingSave || (key && key !== (ui.teamSession.baseSelectionKey || "")));
   }
 
   function noteConversion(stored) {
@@ -826,7 +827,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return { ok: false, error: "unreadable", message: SERVICE_UNREADABLE, httpStatus: res.status };
       }
       // An outage reads in plain words and says when to tell Britt; every other answer keeps the service's text.
-      return { ...data, message: teacherMessage(data), httpStatus: res.status };
+      if (data.ok === true && !res.ok) return { ok: false, error: "unreadable", message: SERVICE_UNREADABLE, httpStatus: res.status };
+      return { ...data, ok: res.ok && data.ok === true, message: teacherMessage(data), httpStatus: res.status };
     } catch (error) {
       if (controller.signal.aborted || error?.name === "AbortError") {
         return { ok: false, error: "timeout", message: "The shared store took too long to respond. Your work is still on screen. Download a backup or try again." };
@@ -921,6 +923,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           return false;
         }
       }
+      // A reload can find our earlier save on the service and newer edits in the browser.
+      const recovered = matchesPendingSave(session.pendingSave, result);
+      if (recovered) acknowledgePending(session, result);
       const outcome = openOutcome({
         dirty: hasUnsavedTeamWork(), replace, editedWhileOpening: openingKey !== currentSelectionKey(),
         remoteChanged: (result.revision ?? null) !== (session.revision ?? null),
@@ -934,7 +939,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         } else {
           fileNotice("This browser has unsaved changes, so the shared design was not loaded. Save them or download a backup first.");
         }
-        markOpened(null);
+        markOpened(recovered ? clone(result.selection.design) : null);
         updateCloudChrome();
         return false;
       }
@@ -977,6 +982,64 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     });
   }
 
+  const validRevision = revision => typeof revision === "string" && /^[0-9a-f]{40}$/.test(revision);
+
+  // An exact match includes the original time. Similar-looking work saved by another editor
+  // is still a different revision and must go through the ordinary choice between versions.
+  function matchesPendingSave(pending, result) {
+    return Boolean(pending?.submittedAt && validRevision(result.revision) &&
+      result.selection?.submittedAt === pending.submittedAt && result.selection.date === pending.date &&
+      selectionKey(result.selection) === pending.selectionKey);
+  }
+
+  function acknowledgePending(session, result) {
+    session.revision = result.revision;
+    session.savedAt = result.savedAt;
+    session.baseSelectionKey = session.pendingSave.selectionKey;
+    ui.savedSnapshot = clone(result.selection.design);
+    session.pendingSave = null;
+    persistTeamSession();
+  }
+
+  async function saveToTeam(session, payload, requestKey, expectedRevision, generation) {
+    const access = {lessonId: session.lessonId, editCode: session.editCode};
+    const invalid = {ok: false, error: "unreadable", message: SERVICE_UNREADABLE};
+    const conflict = latest => ({ok: false, error: "conflict", revision: latest.revision, savedAt: latest.savedAt});
+    let pending = session.pendingSave;
+    if (pending && pending.selectionKey !== requestKey && pending.expectedRevision === expectedRevision) {
+      // Never repeat a stale write to find out whether it made it through.
+      const latest = await handoffRequest("open", access);
+      if (session !== ui.teamSession || generation !== draftGeneration) return invalid;
+      if (!latest.ok) return latest;
+      if (latest.access === "view" || (latest.revision !== null && !validRevision(latest.revision))) return invalid;
+      if (latest.revision !== expectedRevision) {
+        if (!matchesPendingSave(pending, latest)) return conflict(latest);
+        acknowledgePending(session, latest);
+        expectedRevision = latest.revision;
+      }
+    }
+    if (!pending || pending.selectionKey !== requestKey || pending.expectedRevision !== expectedRevision) {
+      pending = {mutationId: newMutationId(), expectedRevision, selectionKey: requestKey,
+        submittedAt: payload.submittedAt, date: payload.date};
+      session.pendingSave = pending;
+      persistTeamSession();
+    } else if (pending.submittedAt && pending.date) {
+      // The first attempt might never have arrived. Its retry must still be recognizable on Open.
+      payload = {...payload, submittedAt: pending.submittedAt, date: pending.date};
+    }
+    const result = await handoffRequest("save", {...access, selection: payload,
+      expectedRevision: pending.expectedRevision, mutationId: pending.mutationId});
+    if (!result.ok || session !== ui.teamSession) return result;
+    if (!validRevision(result.revision) || (result.selection && selectionKey(result.selection) !== requestKey)) return invalid;
+    if (!result.replayed) return result;
+    // The service remembers old mutation IDs even after another team member saved a newer design.
+    const latest = await handoffRequest("open", access);
+    if (!latest.ok) return latest;
+    if (latest.access === "view") return invalid;
+    if (latest.revision !== result.revision) return conflict(latest);
+    return latest.selection && selectionKey(latest.selection) === requestKey ? latest : invalid;
+  }
+
   async function cloudSave(options = {}) {
     const { auto = false, replaceRevision = null } = options;
     if (!isLeadSession() || handoffBusy) return;
@@ -1004,16 +1067,6 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const requestKey = selectionKey(payload), savedDesign = clone(state.design);
     const generation = draftGeneration;
     const expectedRevision = replacing ? replaceRevision : (session.revision ?? null);
-    let pending = session.pendingSave;
-    if (!pending || pending.selectionKey !== requestKey || pending.expectedRevision !== expectedRevision) {
-      pending = {
-        mutationId: newMutationId(),
-        expectedRevision,
-        selectionKey: requestKey
-      };
-      session.pendingSave = pending;
-      persistTeamSession();
-    }
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
     setHandoffBusy(true);
@@ -1022,13 +1075,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (auto) setSaveStatus("Saving to the shared design…");
     else if (!sendFeedback(SAVING_NOTICE)) fileNotice(SAVING_NOTICE);
     try {
-      const result = await handoffRequest("save", {
-        lessonId: session.lessonId,
-        editCode: session.editCode,
-        selection: payload,
-        expectedRevision: pending.expectedRevision,
-        mutationId: pending.mutationId
-      });
+      const result = await saveToTeam(session, payload, requestKey, expectedRevision, generation);
       if (session !== ui.teamSession) return;
       const replacedDuringSave = generation !== draftGeneration;
       if (!result.ok) {
@@ -2283,7 +2330,7 @@ async function init(){
  document.addEventListener('keydown',event=>{if(event.defaultPrevented||event.repeat||!event.altKey||!(event.ctrlKey||event.metaKey)||event.code!=='KeyO')return;event.preventDefault();toggleOptions();});
  await loadHandoffConfig();const startup=await openShareLink();
  if(ui.localPreview&&!ui.teamSession&&!startup?.snapshot){installTeamSession(state.lessonId,'bespoke-local-preview-synthetic');ui.mode='edit';}
- const mayReplace=Boolean(ui.teamSession)&&(!lastSavedRaw||Boolean(ui.teamSession.baseSelectionKey&&currentSelectionKey()===ui.teamSession.baseSelectionKey));
+ const mayReplace=Boolean(ui.teamSession)&&(!lastSavedRaw||Boolean(!ui.teamSession.pendingSave&&ui.teamSession.baseSelectionKey&&currentSelectionKey()===ui.teamSession.baseSelectionKey));
  byId('btnSave').onclick=()=>cloudSave();byId('btnOpen').onclick=()=>ui.teamSession?fetchSharedDesign():openOpenDialog();byId('btnSend').onclick=()=>cloudSend();
  byId('btnHelp').onclick=()=>showBuilderHelp(!byId('builderHelp').hidden);
  byId('btnCloseHelp').onclick=()=>showBuilderHelp(true);

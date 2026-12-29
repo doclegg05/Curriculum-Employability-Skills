@@ -602,6 +602,23 @@ try {
     assert.deepEqual((await recoveryCopy(page)).design.fonts, builtDesign.fonts, 'the set-aside browser work is still in the recovery copy');
   });
 
+  for (const [label, reply] of [
+    ['missing revision', {json: {ok: true}}],
+    ['invalid revision', {json: {ok: true, revision: 'not-a-revision'}}],
+    ['another selection', {json: {ok: true, revision: NEXT_REVISION, selection: savedSelection}}],
+    ['failed HTTP response', {status: 503, json: {ok: true, revision: NEXT_REVISION}}]
+  ]) await scenario(`Save refuses a misleading acknowledgement (${label})`, {
+    seed: {[SESSION_KEY]: session()}, hooks: {save: [{reply}]}
+  }, async page => {
+    await savedState(page);
+    await page.locator('#teamName').fill('This change is still local');
+    await saveControl(page).click();
+    await showsBadge(page, 'Save failed');
+    const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SESSION_KEY);
+    assert.equal(saved.revision, REVISION);
+    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).teamName, DRAFT_KEY), 'This change is still local');
+  });
+
   await scenario("a save whose reply was lost is not reported as someone else's save", {
     seed: {[SESSION_KEY]: session()}, hooks: {save: [{lost: true}]}
   }, async page => {
