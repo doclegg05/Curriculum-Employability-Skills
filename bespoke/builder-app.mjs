@@ -552,14 +552,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (lesson.id === state.lessonId) opt.selected = true;
       select.appendChild(opt);
     });
-    if (ui.teamSession && !ui.localPreview) {
-      state.lessonId = ui.teamSession.lessonId;
-      select.value = ui.teamSession.lessonId;
+    const restoredFile = !ui.teamSession && ui.autosavePaused && hasUnclaimedWork();
+    if ((ui.teamSession && !ui.localPreview) || restoredFile) {
+      if (ui.teamSession) state.lessonId = ui.teamSession.lessonId;
+      select.value = state.lessonId;
       select.disabled = true;
-      select.title = "This private team session is locked to its assigned lesson.";
+      select.title = restoredFile ? "This backup belongs to the lesson shown." : "This private team session is locked to its assigned lesson.";
     }
     select.addEventListener("change", () => {
-      if (ui.teamSession && !ui.localPreview) return;
+      if (select.disabled) return;
       if(ui.localPreview){
         if(!installTeamSession(select.value,'bespoke-local-preview-synthetic')){
           select.value=state.lessonId;
@@ -656,7 +657,42 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     notice.textContent = "";
   }
 
+  function canReplaceBrowserDraft(action) {
+    if (!isLeadSession()) return true;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === lastSavedRaw || raw === ui.unreadableDraft) return true;
+    } catch { return true; } // The replacement itself will have to handle disabled storage.
+    storageConflict = true;
+    fileNotice("Another tab has a newer browser draft. Download a backup here and reopen the latest draft before you " + action + ".");
+    return false;
+  }
+
+  function recoverPreviousDraft() {
+    try {
+      const previous = recoveryDraft();
+      if (!previous || !canReplaceBrowserDraft("recover previous work")) return;
+      if (!confirm("Restore the previous browser draft? Download a backup first if you need this version.")) return;
+      const old = localStorage.getItem(BACKUP_KEY);
+      // Preserve the on-screen draft first. If the next write is refused, put
+      // the original recovery copy back without changing the active draft.
+      if (!keepRecoveryCopy()) throw new Error("Could not store the current draft");
+      try {
+        localStorage.setItem(STORAGE_KEY, recoveredDraft(previous));
+      } catch (error) {
+        if (old === null) localStorage.removeItem(BACKUP_KEY);
+        else localStorage.setItem(BACKUP_KEY, old);
+        throw error;
+      }
+      ui.allowUnload = true;
+      location.reload();
+    } catch {
+      fileNotice("Recovery is unavailable. Download a backup of your work before trying again.");
+    }
+  }
+
   function prepareDraftReplacement() {
+    if (!canReplaceBrowserDraft("open a backup")) return false;
     let raw;
     try { raw = localStorage.getItem(STORAGE_KEY); }
     catch {
@@ -690,16 +726,21 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   async function openTeamFile(file) {
     if (!file) return;
+    const generation = draftGeneration, openingKey = currentSelectionKey();
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error("This file is too large. Select the small Bespoke design file, not a source document.");
       const payload = JSON.parse(await file.text());
+      if (generation !== draftGeneration || openingKey !== currentSelectionKey()) {
+        fileNotice("Your design changed while opening this file. Your current choices were kept.");
+        return;
+      }
       validateSelectionPayload(payload, {draft:true});
       // A view tab has no session of its own, but a reload would restore the one stored in this browser.
       const heldLesson = ui.teamSession ? ui.teamSession.lessonId : storedSessionLesson();
       if (heldLesson && payload.lesson.id !== heldLesson) throw new Error("This backup belongs to a different lesson than the team session in this browser.");
       if (!prepareDraftReplacement()) return;
       applySelectionPayload(payload);
-      ui.autosavePaused = Boolean(ui.teamSession);
+      ui.autosavePaused = true;
       if (!ui.teamSession) {
         teamView.end();
         ui.mode = "edit";
@@ -1588,6 +1629,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       // An empty team can keep work built before entering the code. A clean
       // outgoing team needs no copy, so leave an earlier unsaved draft intact.
       const priorWork = !ui.teamSession && hasUnclaimedWork();
+      if (priorWork && ui.autosavePaused && state.lessonId !== lessonId) {
+        return blocked("This backup belongs to a different lesson. Choose the lesson on the backup and enter its team code.");
+      }
       const keepWork = priorWork && !result.selection;
       if (!keepWork && (priorWork || hasUnsavedTeamWork() || storageConflict) && !keepRecoveryCopy()) {
         return blocked("The browser cannot keep another recovery copy. Choose Cancel, then save your changes or download a backup before opening another team.");
@@ -1603,7 +1647,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       // Kept work has never been saved, so it has no baseline and Save still sends it.
       ui.teamSession.baseSelectionKey = keepWork ? null : result.selection?.schema === "bespoke-selection/v1" ? selectionKey(result.selection) : currentSelectionKey();
       noteConversion(result.selection);
-      ui.autosavePaused = Boolean(state.legacySelection);
+      ui.autosavePaused = Boolean(state.legacySelection) || (keepWork && ui.autosavePaused);
       acceptDraftReplacement();
       persistTeamSession();
       markOpened(result.selection ? clone(state.design) : null);
@@ -1831,6 +1875,7 @@ function restoreStep(saved){
 }
 function acceptDraftReplacement(){
  storageConflict=false;
+ ui.unreadableDraft=undefined;
  try{lastSavedRaw=localStorage.getItem(STORAGE_KEY);}
  catch{lastSavedRaw=null;}
 }
@@ -1857,7 +1902,7 @@ function loadDraft(){
    const from=buildSelectionPayload(),standard=convertDraft(catalog,state);Object.assign(state,{design:standard.design,alternatives:standard.alternatives,changes:standard.changes,redo:standard.redo});ui.draftRebase={from,to:buildSelectionPayload()};ui.restoreNote=conversionNote(standard.notes)||ui.restoreNote;
    draftGeneration++;restoreStep(saved);ui.autosavePaused=saved.autosavePaused===true;lastSavedRaw=raw;
   }catch(e){Object.assign(state,before);throw e;}
- }catch{storageConflict=true;ui.restoreNote='This browser draft needs recovery. It has not been replaced. Download a backup from the other tab, or open a known backup here.';}
+ }catch{storageConflict=true;ui.unreadableDraft=raw;ui.restoreNote='This browser draft needs recovery. It has not been replaced. Download a backup from the other tab, or open a known backup here.';}
 }
 function serializeDraft(){
  const {meta,library,editCode,...saved}=state;
@@ -2542,9 +2587,13 @@ async function init(){
  });
  byId('openDialog').addEventListener('close',()=>{if(!byId('openDialog').open)byId('openEditCode').value='';});
  byId('openCancel').onclick=()=>byId('openDialog').close();byId('openForm').onsubmit=e=>{e.preventDefault();cloudOpen();};
- byId('btnRecoverDraft').onclick=()=>{try{const previous=recoveryDraft();if(!previous||!confirm('Restore the previous browser draft? Download a backup first if you need this version.'))return;const raw=localStorage.getItem(STORAGE_KEY),current=lastSavedRaw===null&&raw?raw:serializeDraft();localStorage.setItem(STORAGE_KEY,recoveredDraft(previous));localStorage.setItem(BACKUP_KEY,current);ui.allowUnload=true;location.reload();}catch{fileNotice('Recovery is unavailable. Open a downloaded backup.');}};
+ byId('btnRecoverDraft').onclick=recoverPreviousDraft;
  byId('btnLeaveSession').onclick=leaveSession;
- byId('btnClear').onclick=()=>{if(!isLeadSession()||!confirm('Start a new browser draft? A recovery copy will be kept. Shared designs remain unchanged.'))return;if(!keepRecoveryCopy())return;ui.guide=null;acceptDraftReplacement();resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();};
+ byId('btnClear').onclick=()=>{
+  if(!isLeadSession()||!canReplaceBrowserDraft("start a new draft"))return;
+  if(!confirm('Start a new browser draft? A recovery copy will be kept. Shared designs remain unchanged.')||!keepRecoveryCopy())return;
+  ui.guide=null;acceptDraftReplacement();resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();
+ };
  document.querySelectorAll('#previewTabs [role=tab]').forEach(tab=>tab.onclick=()=>showView(tab.dataset.view));bindTablistKeys(byId('previewTabs'));
  const workspace=byId('workspace'),surfacePositions={design:0,preview:0};
  const sizeSurfaceNavigation=()=>{const height=document.querySelector('.surface-navigation').getBoundingClientRect().height;document.documentElement.style.setProperty('--surface-navigation-height',Math.ceil(height)+'px');};

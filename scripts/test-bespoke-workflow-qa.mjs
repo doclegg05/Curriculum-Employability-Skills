@@ -170,6 +170,48 @@ try {
     assert.deepEqual(await design(first), firstDesign, 'The saved recovery remains usable through the actual Restore action and reload.');
   });
 
+  for (const blocked of ['bespoke-draft-v2', 'bespoke-previous-draft-v2']) {
+    await scenario(`a failed recovery write to ${blocked} keeps both drafts`, async ({makePage}) => {
+      const page = await makePage(); await team(page); await save(page);
+      await clickMenuItem(page, '#btnClear');
+      await page.locator('#teamName').fill('Still on screen');
+      const copies = () => page.evaluate(() => ['bespoke-draft-v2', 'bespoke-previous-draft-v2'].map(key => localStorage.getItem(key)));
+      const before = await copies();
+      assert.notEqual(before[0], before[1]);
+      await page.evaluate(key => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (name, value) {
+          if (name === key) throw new DOMException('Full', 'QuotaExceededError');
+          return set.call(this, name, value);
+        };
+      }, blocked);
+      await clickMenuItem(page, '#btnRecoverDraft');
+      await page.locator('#fileStatus').filter({hasText: /recovery is unavailable/i}).waitFor();
+      assert.deepEqual(await copies(), before);
+      assert.equal(await page.locator('#teamName').inputValue(), 'Still on screen');
+    });
+  }
+
+  await scenario('a stale tab cannot replace newer browser work with a recovery, reset or file', async ({makePage}) => {
+    const first = await makePage(); await team(first); await save(first);
+    const copy = await backup(first);
+    await clickMenuItem(first, '#btnClear');
+    const second = await makePage({context: first.context()});
+    await second.locator('#teamName').fill('Newer browser work');
+    await first.locator('#fileStatus').filter({hasText: /this tab’s draft is kept/i}).waitFor();
+    assert.match(await first.locator('#saveStatus').textContent(), /another tab/i);
+    const before = await draft(second);
+    assert.equal(before.teamName, 'Newer browser work');
+    for (const [item, reason] of [['#btnRecoverDraft', 'recover previous work'], ['#btnClear', 'start a new draft'], ['#btnOpenBackup', 'open a backup']]) {
+      if (item === '#btnOpenBackup') {
+        await first.locator('#teamFileInput').setInputFiles({name: 'backup.json', mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(copy))});
+      } else await clickMenuItem(first, item);
+      await first.locator('#fileStatus').filter({hasText: /another tab.*newer/i}).filter({hasText: reason}).waitFor();
+      assert.deepEqual(await draft(second), before);
+    }
+  });
+
   for (const replacement of ['new draft', 'imported backup']) await scenario(`replacement (${replacement}) during a save keeps its explicit autosave pause`, async ({ makePage, server }) => {
     const page = await makePage({ autosave: { enabled: true, idleMs: 250, stepMs: 250 } }); await team(page); await save(page);
     const pending = deferred(), release = deferred(); let intercepted = false;

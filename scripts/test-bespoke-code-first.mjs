@@ -22,15 +22,15 @@ const sharedSelection = {
 const draftBuiltBeforeTheCode = stepId => JSON.stringify({design: builtDesign, lessonId: 'money-management', teamName: 'Built first', spokespersonName: 'Lead', changes: [], redo: [], ...(stepId ? {stepId} : {})});
 const server = await createDevServer({port: 0});
 
-async function scenario(name, {draft = null, shared = null, hash = ''}, run) {
+async function scenario(name, {draft = null, shared = null, hash = '', autosave = {enabled: false}}, run) {
   const browser = await browserType.launch({headless: true});
   const context = await browser.newContext();
   const errors = [], saves = [];
   try {
-    await context.addInitScript(([key, value]) => {
-      window.__bespokeAutosave = {enabled: false};
+    await context.addInitScript(([key, value, autosave]) => {
+      window.__bespokeAutosave = autosave;
       if (value && !localStorage.getItem(key)) localStorage.setItem(key, value);
-    }, [DRAFT_KEY, draft]);
+    }, [DRAFT_KEY, draft, autosave]);
     await context.route('**/*', async route => {
       const u = new URL(route.request().url());
       if (u.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: 'https://bespoke.test/api/bespoke'}});
@@ -109,6 +109,32 @@ try {
   await scenario('a team with a saved design still opens that design', {draft: draftBuiltBeforeTheCode(), shared: sharedSelection}, async page => {
     await enterCode(page);
     assert.equal(await page.locator('#teamName').inputValue(), 'Saved team');
+  });
+
+  await scenario('a backup opened before code entry stays with its lesson and waits for Save', {
+    autosave: {enabled: true, idleMs: 120, stepMs: 80}
+  }, async (page, saves) => {
+    await page.locator('#teamFileInput').setInputFiles({name: 'backup.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({...sharedSelection, design: builtDesign}))});
+    await openDialog(page).waitFor();
+    await page.locator('#openLesson').selectOption('goal-setting');
+    await page.locator('#openEditCode').fill(CODE);
+    await page.locator('#openConfirm').click();
+    await page.locator('#openError').filter({hasText: /different lesson/i}).waitFor();
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), SESSION_KEY), null);
+    await enterCode(page);
+    const restored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), DRAFT_KEY);
+    assert.equal((await restored()).autosavePaused, true);
+    await page.locator('#stage-review').click();
+    await page.reload();
+    await page.locator('#stage-team').waitFor();
+    await page.locator('#stage-team').click();
+    assert.equal((await restored()).autosavePaused, true);
+    assert.equal(saves.length, 0);
+    await page.locator('#btnSave').click();
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.revision, SESSION_KEY);
+    assert.deepEqual(saves.map(save => save.design), [builtDesign]);
+    assert.equal((await restored()).autosavePaused, false);
   });
 
   await scenario('a private link for another lesson does not wipe work built before it', {draft: draftBuiltBeforeTheCode('team'), hash: `#team=goal-setting.${CODE}`}, async page => {
