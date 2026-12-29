@@ -2316,7 +2316,12 @@ function pickHost(){
   buildOwn:()=>{if(!lead())return;replaceDesign('Started from Build my own',withSampleWords(catalog,Model,Model.defaultDesign(catalog),state.design));ui.editorRole='title';ui.moreOptions=false;goStage('slides');},
   guideMe:()=>guide.start(),
   canResumeGuide:()=>Boolean(ui.guide&&!ui.guide.done),resumeGuide:()=>guide.resume(),
-  makeItOurs:()=>{ui.editorRole='title';ui.moreOptions=false;goStage('slides');byId('startingFrom').focus({preventScroll:true});window.scrollTo(0,0);byId('workspace').scrollTop=0;},
+  makeItOurs:()=>{
+   ui.editorRole='title';ui.moreOptions=false;goStage('slides');
+   const start=byId('startingFrom');start.focus({preventScroll:true});
+   window.scrollTo(0,0);byId('workspace').scrollTop=0;
+   if(start.getBoundingClientRect().bottom>innerHeight)start.scrollIntoView({block:'nearest'});
+  },
   // The redrawn Undo link is hidden, so focus moves to the stage heading instead of the page.
   undoApply:()=>{if(ui.lookUndoAt!==state.changes.length)return;undoChange();byId('lookStageHeading')?.focus({preventScroll:true});},
   canUndoApply:()=>lead()&&ui.lookUndoAt!==null&&ui.lookUndoAt===state.changes.length
@@ -2478,7 +2483,11 @@ function renderFonts(panel){
  if(!local)appendSharedScope(panel,'pattern');
 }
 // Below 1101px Sample text waits at the top of the Slide options drawer, so More options lands there.
-function focusSampleText(){const text=byId('context-text');if(!text||!byId('inspectorMore')?.contains(text))return;text.focus();text.scrollIntoView({block:'nearest'});}
+function focusSampleText(){
+ const text=byId('context-text');
+ if(!text||!byId('inspectorMore')?.contains(text))return;
+ text.focus({preventScroll:true});text.scrollIntoView({block:'center',inline:'nearest'});
+}
 function showRoleEditor(kind,section='background',field='primary'){
  ui.moreOptions=true;
  if(ui.guide)ui.guide={...ui.guide,on:false};
@@ -2788,13 +2797,16 @@ function changeVersion(label,action){
  else if(prior&&prior!==state.alternatives?.active)[ui.appliedLook,ui.otherLook]=[ui.otherLook,ui.appliedLook];
  ui.meaningfulDesign=true;saveDraft();render(false);
 }
+function stageTarget(){
+ if(onStage('start'))return byId('lookStageHeading');
+ if(onStage('review'))return byId('sentHeading')||(byId('sendDeckHeading')?.offsetHeight?byId('sendDeckHeading'):byId('sendHeading'));
+ if(byId('workspace').dataset.options==='false')return matchMedia('(max-width:760px)').matches?byId('startingFrom'):byId('selectedElement');
+ return byId('stepPanel');
+}
 function focusStage(){
- let target=byId('stepPanel');
- if(onStage('start'))target=byId('lookStageHeading');
- else if(onStage('review'))target=byId('sentHeading')||(byId('sendDeckHeading')?.offsetHeight?byId('sendDeckHeading'):byId('sendHeading'));
- else if(byId('workspace').dataset.options==='false')target=matchMedia('(max-width:760px)').matches?byId('startingFrom'):byId('selectedElement');
+ const target=stageTarget();
  target?.focus({preventScroll:true});
- if(target&&target.id!=='stepPanel')target.scrollIntoView({block:'nearest',inline:'nearest'});
+ if(target&&target.id!=='stepPanel')target.scrollIntoView({block:target.id==='lookStageHeading'?'center':'nearest',inline:'nearest'});
 }
 function render(focus=true){
  // Every route between stages ends here, so this one check holds them all at the code.
@@ -2921,6 +2933,14 @@ async function init(){
  };
  document.querySelectorAll('#previewTabs [role=tab]').forEach(tab=>tab.onclick=()=>showView(tab.dataset.view));bindTablistKeys(byId('previewTabs'));
  const workspace=byId('workspace');
+ // The step panel is hidden on Pick, Send and the closed editor. Resolve the
+ // current destination at activation, including after a drawer or view change.
+ document.querySelector('.skip-link').addEventListener('click',event=>{
+  const target=workspace.dataset.editor==='true'
+   ?(byId('selectedElement')?.disabled?byId('startingFrom'):byId('selectedElement'))
+   :stageTarget();
+  event.currentTarget.hash=target?.offsetHeight&&!target.disabled?target.id:workspace.id;
+ });
  let questionScroll=0;
  const sizeSurfaceNavigation=()=>{const height=document.querySelector('.surface-navigation').getBoundingClientRect().height;document.documentElement.style.setProperty('--surface-navigation-height',Math.ceil(height)+'px');};
  new ResizeObserver(sizeSurfaceNavigation).observe(document.querySelector('.surface-navigation'));sizeSurfaceNavigation();

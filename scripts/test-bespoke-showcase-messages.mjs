@@ -28,6 +28,55 @@ const stripText = page => page.locator('#fileStatus').evaluate(el => el.hidden ?
 const activeId = page => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
 
 try {
+  await check('the skip link reaches the visible controls on each stage', async () => {
+    for (const width of [1366, 390]) {
+      const {context, page} = await open(width, 768);
+      try {
+        const skip = async ids => {
+          await page.locator('.skip-link').focus();
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(expected => expected.includes(document.activeElement.id), ids);
+          assert.ok(await page.evaluate(() => {
+            const e = document.activeElement, box = e.getBoundingClientRect();
+            return e.contains(document.elementFromPoint(box.x + box.width / 2, box.y + Math.min(16, box.height / 2)));
+          }), `${width}: the destination is in view and uncovered`);
+        };
+        await page.locator('#stage-start').click();
+        await skip(['lookStageHeading']);
+        await page.locator('#preset-plaque').click();
+        await page.locator('#btnMakeItOurs').click();
+        await skip(['selectedElement']);
+        if (width === 390) assert.match(await page.locator('#selectionHelp').innerText(), /controls below/);
+        await page.locator('#btnMoreOptions').click();
+        await skip(['selectedElement']);
+        await page.locator('#btnHideDrawer').click();
+        await page.locator('#stage-review').click();
+        await skip(['sendHeading', 'sendDeckHeading']);
+      } finally { await context.close(); }
+    }
+  });
+  await check('enlarged sample words on a phone keep the active field in view when the preview grows', async () => {
+    const {context, page} = await open(320, 680);
+    try {
+      await page.addStyleTag({content: 'html{font-size:200%!important}'});
+      await page.locator('#stage-start').click();
+      await page.locator('#preset-plaque').click();
+      await page.locator('#btnMakeItOurs').click();
+      await page.locator('#modelStage .slide-title-text').press('Enter');
+      assert.equal(await activeId(page), 'selectedElement');
+      const words = page.locator('#context-text');
+      await words.fill('A sensible next step for the group');
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+      assert.equal(await activeId(page), 'context-text');
+      assert.ok(await words.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= -1 && r.bottom <= innerHeight + 1;
+      }), 'the first and last visible lines stay in the viewport');
+    } finally { await context.close(); }
+  });
   await check('Undo on Pick a look toasts and keeps keyboard focus', async () => {
     const {context, page} = await open(1440, 900);
     await page.locator('#stage-start').click();
@@ -100,14 +149,17 @@ try {
     const {context, page} = await open(1024, 768);
     await page.locator('#stage-slides').click();
     await page.locator('#modelStage .slide-title-text').click();
+    assert.match(await page.locator('#btnMoreOptions').innerText(), /Sample text/, 'the compact toolbar says where to edit the words');
     await page.locator('#btnMoreOptions').click();
     assert.equal(await activeId(page), 'context-text', 'Sample text takes focus');
     const placed = await page.locator('#context-text').evaluate(el => {
       const r = el.getBoundingClientRect();
-      return {inMore: Boolean(el.closest('#inspectorMore')), inView: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth};
+      return {inMore: Boolean(el.closest('#inspectorMore')), inView: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth,
+        uncovered: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + 8))};
     });
     assert.ok(placed.inMore, 'Sample text sits in the Slide options drawer');
     assert.ok(placed.inView, 'Sample text is scrolled into the window');
+    assert.ok(placed.uncovered, 'the pinned drawer bar clears the first line');
     await context.close();
   });
   await check('the scope line bolds the slide name', async () => {

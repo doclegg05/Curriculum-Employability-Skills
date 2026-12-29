@@ -102,6 +102,8 @@ export function createPreviewEditor(host) {
   document.getElementById('inspectorTitle').textContent=label(selected);
 
   for(const id of ['editScope','selectionHelp'])document.getElementById(id).hidden=mode!=='edit';
+  document.getElementById('selectionDirections').textContent=phone?'Tap a part of the slide to see its controls below.':
+   compact?'Choose More options for Sample text and Position.':'Choose a part of the slide to see its controls above. Edit the words in Sample text.';
   if(mode!=='edit')renderScopeLine(kind,null);
   if(mode==='guide')return;
   if(mode==='browse'){
@@ -205,6 +207,10 @@ export function createPreviewEditor(host) {
   if(design.featureStyles?.[featureId]){const reset=document.createElement('button');reset.type='button';reset.className='btn btn-secondary';reset.id='btnResetFeature';reset.textContent='Use shared defaults';reset.disabled=!editable;reset.onclick=()=>host.change(label(selected)+': shared defaults',d=>{delete d.featureStyles[featureId];if(!Object.keys(d.featureStyles).length)delete d.featureStyles;});toolbar.append(reset);}
   // More options sits at the right end of the toolbar; the drawer's pinned Hide options closes it.
   const more=document.createElement('button');more.id='btnMoreOptions';more.type='button';more.className='btn btn-secondary';more.textContent='More options';more.setAttribute('aria-expanded',String(optionsOpen));more.setAttribute('aria-controls','detailControls');more.onclick=()=>host.more(selected);
+  if(compact&&moreBox.querySelector('#context-text')&&!optionsOpen){
+   const hint=document.createElement('span');hint.className='more-hint';hint.textContent='Sample text';
+   more.append(hint);
+  }
   toolbar.append(more);
   if(!editable){const note=document.createElement('span');note.className='toolbar-readonly';note.textContent='View only · open your team design to edit.';toolbar.append(note);}
   if(activeId)document.getElementById(activeId)?.focus({preventScroll:true});
@@ -223,7 +229,12 @@ export function createPreviewEditor(host) {
   const titleHeading=kind==='title'&&copyKey==='headingText'&&boxIndex<0;
   input.value=boxIndex>=0?(type==='heading'?(saved.boxHeadings?.[boxIndex]??`Step ${boxIndex+1}`):design.samples.boxes[boxIndex]):titleHeading?host.displayTitle():effective[copyKey]??'';
   input.disabled=!editable;let checkpoint=true;
-  input.onfocus=()=>{editingText=true;checkpoint=true;};input.onblur=()=>{editingText=false;};
+  input.onfocus=()=>{
+   editingText=true;checkpoint=true;
+   // On a narrow screen, the previous field can be the last thing in view.
+   if(!wide.matches)input.scrollIntoView({block:'nearest'});
+  };
+  input.onblur=()=>{editingText=false;};
   // Nothing is written until the team types.
   input.oninput=()=>{if(!editable)return;host.textChange('Edit sample text',d=>{
    if(boxIndex>=0&&type==='body')d.samples.boxes[boxIndex]=input.value;
@@ -284,5 +295,11 @@ export function createPreviewEditor(host) {
  matchMedia('(max-width:760px)').addEventListener('change',()=>refresh());
  wide.addEventListener('change',()=>refresh());
  layoutObserver(()=>{if(toolbar.classList.contains('is-docked')&&compactBand()!==compact)refreshSelection();}).observe(mount);
+ // A phone preview can grow by several lines after the input event, when
+ // the slide's font finishes loading. Keep the text being edited in view.
+ layoutObserver(()=>{
+  const active=document.activeElement;
+  if(!wide.matches&&active?.id==='context-text')active.scrollIntoView({block:'nearest'});
+ }).observe(stage);
  return {refresh,select};
 }

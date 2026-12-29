@@ -167,6 +167,8 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  /* The selection help stays for screen readers; the band above the slide keeps its room for the toolbar. */
  .workspace[data-editor=true] .selection-help{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  .context-toolbar.is-docked #btnMoreOptions{margin-left:auto}
+ .context-toolbar.is-docked #btnMoreOptions:has(.more-hint){flex-direction:column;gap:2px;padding-block:4px}
+ .more-hint{font-size:var(--fs-2xs);font-weight:400;color:var(--muted)}
 
  /* Make it yours draws the slide on the 960px showcase canvas, at least --show-h tall, as Pick a look and Send do
     (Ruling R26), or at its column's width when the column cannot show 960 at the floor (Ruling R31). canvas-fit.mjs
@@ -262,10 +264,20 @@ html[data-large-text]{--bar-h:0px}
 .toolbar-field select{min-width:0;max-width:100%}
 [data-large-text] .selection-inspector .context-toolbar{grid-template-columns:minmax(0,1fr)}
 @media(min-width:761px){
+ .workspace[data-editor=true] .chrome-rail{scroll-padding-top:68px}
  [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> select){flex:1 1 9rem;max-width:min(100%,12rem)}
  [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> #selectedElement){flex-basis:10rem}
  [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:15rem;max-width:min(100%,17rem)}
  [data-large-text] .workspace[data-editor=true] .chrome-rail{scroll-padding-top:4rem}
+}
+
+/* A skip link or keyboard selection must clear the pinned bar. */
+#stepPanel,#startingFrom,#selectedElement,#lookStageHeading,#sendHeading,#sendDeckHeading,#sentHeading{scroll-margin-block-start:12px}
+@media(max-width:760px){
+ .workspace[data-editor=true][data-options=true] #chromeRail :is(select,input,textarea,button,summary){scroll-margin-block-start:max(68px,4rem)}
+}
+@media(min-width:1101px){
+ #stepPanel,#startingFrom,#selectedElement,#lookStageHeading,#sendHeading,#sendDeckHeading,#sentHeading{scroll-margin-block-start:calc(var(--bar-h) + 12px)}
 }
 
 /* Native select values are single-line even when the whole width of a
