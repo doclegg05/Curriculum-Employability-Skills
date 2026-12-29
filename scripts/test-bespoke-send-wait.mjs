@@ -239,6 +239,25 @@ try {
     });
   }
 
+  for (const field of ['reviewNotes', 'teamName']) {
+    await scenario(`a delayed receipt does not confirm later edits to ${field}`, {
+      send: processing, status: received
+    }, async page => {
+      await send(page);
+      await page.locator('#fileStatus').filter({hasText: /processing/}).waitFor();
+      await page.locator('#sendWaitOk').click();
+      if (field === 'teamName') await page.locator('#stage-team').click();
+      await page.locator('#' + field).fill('Later change');
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#lastReviewReceipt').filter({hasText: /changed/i}).waitFor();
+      assert.match(await page.locator('#toast').textContent(), /earlier version/);
+      assert.equal(await page.locator('#' + field).inputValue(), 'Later change');
+      await page.locator('#stage-review').click();
+      await page.locator('#sentChangedNote').waitFor();
+      assert.equal(await page.locator('#sentHeading').isVisible(), false);
+    });
+  }
+
   // Send saves first (Britt, 2026-11-18): a team never has to press Save and then Send.
   const SAVED_REVISION = 'c'.repeat(40);
   const savedOk = () => ({json: {ok: true, revision: SAVED_REVISION, savedAt: '2026-10-30T15:00:00Z'}});

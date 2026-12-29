@@ -12,7 +12,7 @@ import { createGuide } from './guide/guide.mjs';
 import { showToast } from './toast.mjs';
 import { openSendWait, closeSendWait } from './send-wait.mjs';
 import { renderPickALook, closePickALook } from './pick-a-look.mjs';
-import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentState, receiptStatus, withSampleWords } from './showcase-model.mjs';
+import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentState, receiptStatus, reviewDetailsKey, withSampleWords } from './showcase-model.mjs';
 import { renderSendStage, renderSentView, closeSendStage } from './send-stage.mjs';
 import { scopeLineParts, startingFrom, renderStartingFrom, markRail, pulseRail } from './make-it-yours.mjs';
 import { createTeamView, isShareHash, isSnapshotHash, viewSelection } from './team-view.mjs';
@@ -442,7 +442,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     let delivered=byId('lastReviewReceipt');
     if(!delivered){delivered=document.createElement('p');delivered.id='lastReviewReceipt';delivered.className='review-receipt';panel.append(delivered);}
     // The Sent view says the same thing, so the band steps aside there (the strip hides when it holds nothing else).
-    delivered.textContent=receiptStatus(session.lastReceipt,designKey(state.design));delivered.hidden=!session.lastReceipt||(onStage("review")&&sendView()==="sent");
+    delivered.textContent = receiptStatus(session.lastReceipt, designKey(state.design), receiptDetails());
+    delivered.hidden = !session.lastReceipt || (onStage("review") && Boolean(byId("sentView")));
     const pending = activeSubmission(), disabled = !canSend(pending);
     byId("btnCheckStatus").hidden = !pending;
     byId("btnSend").disabled = disabled;
@@ -1482,7 +1483,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   function rememberReceipt(result, receipt) {
     if (!matchingReceipt(result, receipt.submissionId) || result.status !== "received") return;
     if (!currentTeam() || !pendingForSession(receipt, ui.teamSession)) return;
-    const lastReceipt = {submissionId:result.submissionId, url:result.url, artifactUrl:result.artifactUrl, revision:result.revision, receivedAt:new Date().toISOString(), designKey:receipt.designKey || designKey(state.design), notes:receipt.notes ?? ""};
+    const lastReceipt = {
+      submissionId: result.submissionId, url: result.url, artifactUrl: result.artifactUrl,
+      revision: result.revision, receivedAt: new Date().toISOString(),
+      designKey: receipt.designKey, detailsKey: receipt.detailsKey, notes: receipt.notes ?? ""
+    };
     ui.teamSession.lastReceipt = lastReceipt;
     // A receipt may arrive in a tab whose draft is out of date. Record only
     // the receipt, leaving the latest save, pending edits and baseline intact.
@@ -1499,11 +1504,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.sendFeedback = "";
     updateCloudChrome();
     // On Send the confirmation view is the news; elsewhere one toast says it and the view waits on Send.
-    const shown = onStage("review") && sendView() === "sent";
-    if (shown) clearStrip(); else successNotice("Sent to Britt.");
+    const current = sendView() === "sent", shown = onStage("review") && current;
+    if (shown) clearStrip();
+    else successNotice(current ? "Sent to Britt." : "Britt received the earlier version. Your newer changes have not been sent.");
     if (!onStage("review")) return;
     ui.skipNextLocalSave = true;
     render(false);
+    updateCloudChrome();
     if (focus && shown) byId(ui.noteFrom !== undefined ? "sentNote" : "sentHeading")?.focus();
   }
 
@@ -1620,7 +1627,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (!stillAgreed() || session.revision !== expectedRevision) return;
       const request = {lessonId: session.lessonId, editCode: session.editCode, expectedRevision, selection, mutationId: newMutationId()};
       const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision, mutationId: request.mutationId,
-        submissionId, runId: null, designKey: designKey(state.design), notes: selection.unspoken ?? "", sentAt: Date.now()};
+        submissionId, runId: null, designKey: designKey(state.design), detailsKey: reviewDetailsKey(selection),
+        notes: selection.unspoken ?? "", sentAt: Date.now()};
       if (!await claimSubmission(receipt, () => stillAgreed() && session.revision === expectedRevision)) {
         if (currentTeam(session) && activeSubmission()) await resumePendingSubmission();
         return;
@@ -1665,9 +1673,26 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function resumePendingSubmission() {
-    const pending = pendingSubmission();
     const session = ui.teamSession;
-    if (!pending || !currentTeam(session)) return;
+    if (ui.localPreview || !currentTeam(session)) return;
+    // Older confirmations identified only the visible design. Upgrade one
+    // only if the actual shared save still has the confirmed receipt ID.
+    const prior = session.lastReceipt, selection = sharedSelections.get(session)?.selection;
+    if (prior?.submissionId && !prior.detailsKey && selection) {
+      let id;
+      try { id = await expectedSubmissionId(selection); } catch { /* leave it marked as earlier */ }
+      if (!currentTeam(session)) return;
+      if (id === prior.submissionId && session.lastReceipt === prior) {
+        prior.designKey = designKey(selection.design);
+        prior.detailsKey = reviewDetailsKey(selection);
+        prior.notes = selection.unspoken ?? "";
+        persistTeamSession();
+        if (onStage("review") && sendView() === "sent") { ui.skipNextLocalSave = true; render(false); }
+        updateCloudChrome();
+      }
+    }
+    const pending = pendingSubmission();
+    if (!pending) return;
     if (pending.stage === "failed") {
       actionNotice("The previous review request failed. Your shared design is safe; choose Send to Britt to try again.");
       return;
@@ -1687,8 +1712,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     try { submissionId = await expectedSubmissionId(saved.selection); }
     catch { return actionNotice(UNCONFIRMED_RECEIPT); }
     if (!stillChecking(pending, session)) return;
-    if (submissionId !== pending.submissionId || pending.stage === "request") {
-      Object.assign(pending, {stage: "receipt", submissionId, runId: null, notes: saved.selection.unspoken ?? ""});
+    if (submissionId !== pending.submissionId || pending.stage === "request" || !pending.detailsKey) {
+      Object.assign(pending, {stage: "receipt", submissionId, runId: null, notes: saved.selection.unspoken ?? "",
+        designKey: designKey(saved.selection.design), detailsKey: reviewDetailsKey(saved.selection)});
       storePendingSubmission(pending);
     }
     await pollSubmission(pending);
@@ -2549,7 +2575,12 @@ function sendHost(){
 }
 // The notes on the latest confirmed receipt. A note can be sent when it differs and nothing is saving or sending.
 const sentNotes=()=>ui.teamSession?.lastReceipt?.notes??'';
-function noteReady(value){return !handoffBusy&&!activeSubmission()&&value!==sentNotes();}
+function noteReady(value){
+ const receipt=ui.teamSession?.lastReceipt;
+ if(!receipt || handoffBusy || activeSubmission() || value===sentNotes())return false;
+ // Only a note can follow the original coordinator acknowledgement.
+ return sentState(receipt,designKey(state.design),reviewDetailsKey({...buildSelectionPayload(),unspoken:sentNotes()}))==='sent';
+}
 // A follow-up note is the ordinary Save, then the ordinary Send. A save that did not land stops before Send.
 async function sendNote(){
  if(!ui.teamSession?.lastReceipt || !noteReady(state.unspoken))return;
@@ -2558,7 +2589,12 @@ async function sendNote(){
  if(ui.cloudConflict||hasUnsavedTeamWork())ui.noteFrom=undefined;
 }
 // Only the lead sees the confirmation. Receipts kept before sends carried a design key cannot be compared.
-function sendView(){const receipt=ui.teamSession?.lastReceipt;return isLeadSession()&&receipt?.designKey?sentState(receipt,designKey(state.design)):'none';}
+function receiptDetails(){
+ const receipt=ui.teamSession?.lastReceipt;
+ if(!receipt || (ui.localPreview && !receipt.detailsKey))return undefined;
+ return reviewDetailsKey(buildSelectionPayload());
+}
+function sendView(){const receipt=ui.teamSession?.lastReceipt;return isLeadSession()&&receipt?.designKey?sentState(receipt,designKey(state.design),receiptDetails()):'none';}
 // The team pill asks for attention until the team is identified, then names the team.
 // Update it in place: rebuilding the pills while the pointer is down would swallow the click.
 function updateTeamPill(){

@@ -128,12 +128,31 @@ const sorted = (_, value) => value && typeof value === 'object' && !Array.isArra
   : value;
 export const designKey = design => JSON.stringify(design, sorted);
 
-export const sentState = (lastReceipt, currentKey) => !lastReceipt ? 'none' : lastReceipt.designKey === currentKey ? 'sent' : 'changed';
+// A receipt covers the team, notes and second option as well as the active
+// design. Older selections can omit blank fields that the editor supplies.
+export function reviewDetailsKey({lesson, team, unspoken, alternatives, legacySelection}) {
+  return designKey({
+    lesson: lesson.id,
+    name: team?.name?.trim() || '',
+    spokesperson: team?.spokesperson?.name?.trim() || '',
+    email: team?.spokesperson?.email?.trim() || '',
+    builder: team?.builder?.name?.trim() || '',
+    notes: unspoken || '',
+    alternatives, legacySelection
+  });
+}
+
+export function sentState(lastReceipt, currentKey, detailsKey) {
+  if (!lastReceipt) return 'none';
+  if (!lastReceipt.detailsKey && detailsKey) return 'earlier';
+  return lastReceipt.designKey === currentKey && lastReceipt.detailsKey === detailsKey ? 'sent' : 'changed';
+}
 
 // What a team reads in the status band. Plain words only: no receipt ids, and no links into the repository.
-export function receiptStatus(lastReceipt, currentKey) {
-  const state = sentState(lastReceipt, currentKey);
+export function receiptStatus(lastReceipt, currentKey, detailsKey) {
+  const state = sentState(lastReceipt, currentKey, detailsKey);
   if (state === 'none') return '';
+  if (state === 'earlier') return 'Britt received an earlier submission. Check the current choices before sending.';
   const day = new Date(lastReceipt.receivedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
   const next = state === 'sent' ? 'It is waiting for review.' : 'You have changed your design since then. Send it again when you are ready.';
   return `Sent to Britt on ${day}. ${next}`;
