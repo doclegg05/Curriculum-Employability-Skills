@@ -431,6 +431,40 @@ try {
     } finally { pending.release(); }
   });
 
+  await scenario('a tab waiting for its first code cannot displace or leave another tab’s new session', {}, async (context, calls, open) => {
+    const early = await open();
+    await early.locator('#teamName').fill('Early details');
+    await early.locator('#btnEnterTeamCode').click();
+    await early.locator('#openLesson').selectOption('money-management');
+    await early.locator('#openEditCode').fill(EDIT);
+    const pending = hold('first code while a second tab opens a team');
+    await early.route('**/api/bespoke', async route => {
+      await pending.wait();
+      await route.fallback();
+    });
+    try {
+      await early.locator('#openConfirm').click();
+      await pending.arrived;
+      const active = await open(OTHER_LINK);
+      await saved(active);
+      await active.locator('#teamName').fill('Later private work');
+      const copies = () => Promise.all([SESSION_KEY, DRAFT, PREVIOUS].map(key => stored(active, key)));
+      const before = await copies();
+      assert.equal(before[1].teamName, 'Later private work');
+      assert.equal(before[2].teamName, 'Early details');
+      pending.release();
+      await early.locator('#openError').filter({hasNotText: /Checking/}).waitFor();
+      assert.match(await early.locator('#openError').textContent(), /another tab/i);
+      assert.deepEqual(await copies(), before);
+      await early.locator('#openCancel').click();
+      await clickMenuItem(early, '#btnLeaveSession');
+      await early.locator('#fileStatus').filter({hasText: /another tab/i}).waitFor();
+      assert.deepEqual(await copies(), before);
+      assert.equal(await early.locator('#teamName').inputValue(), 'Early details');
+      assert.equal(calls.some(call => call.action !== 'open'), false);
+    } finally { pending.release(); }
+  });
+
   await scenario('leaving on a second tab cannot be undone by the first tab', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);
     await saved(page);

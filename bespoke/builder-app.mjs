@@ -225,6 +225,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   function leaveSession() {
     if (ui.ended) return;
     if (ui.teamSession && !currentTeam()) { checkBrowserAccess({}); return; }
+    if (displacedBeforeEntry()) {
+      fileNotice("Another tab opened a team or changed the draft. Leave the session from that tab. Your work here is still available to download.");
+      return;
+    }
     if (!confirm("Leave this browser? This clears remembered access, browser drafts and pending review checks. Shared designs stay saved. Download a backup first if you need one.")) return;
     ++linkVersion;
     const noView = teamView.end();
@@ -311,12 +315,20 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
   }
 
-  function restoreTeamSession() {
+  function storedTeamSession() {
     try {
       const saved = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
       if (!saved || typeof saved !== "object") return null;
       if (!findMeta(state.meta.lessons, saved.lessonId)) return null;
       if (typeof saved.editCode !== "string" || saved.editCode.length < EDIT_CODE_MIN) return null;
+      return saved;
+    } catch { return null; }
+  }
+
+  function restoreTeamSession() {
+    const saved = storedTeamSession();
+    if (!saved) return null;
+    try {
       ui.teamSession = saved;
       remembered = true;
       if (ui.draftRebase && saved.baseSelectionKey === selectionKey(ui.draftRebase.from)) { saved.baseSelectionKey = selectionKey(ui.draftRebase.to); ui.convertedUnsaved = saved.baseSelectionKey !== selectionKey(ui.draftRebase.from); persistTeamSession(); }
@@ -754,12 +766,21 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     notice.textContent = "";
   }
 
-  function canReplaceBrowserDraft(action) {
-    if (!isLeadSession()) return true;
+  function newerBrowserDraft() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw === lastSavedRaw || raw === ui.unreadableDraft) return true;
-    } catch { return true; } // The replacement itself will have to handle disabled storage.
+      return raw !== lastSavedRaw && raw !== ui.unreadableDraft;
+    } catch { return false; } // The replacement itself will have to handle disabled storage.
+  }
+
+  // No session in this tab does not imply the browser is still unclaimed.
+  // Check again after Open has awaited a reply, before moving any draft.
+  function displacedBeforeEntry() {
+    return isLeadSession() && !ui.teamSession && (newerBrowserDraft() || Boolean(storedTeamSession()));
+  }
+
+  function canReplaceBrowserDraft(action) {
+    if (!isLeadSession() || !newerBrowserDraft()) return true;
     storageConflict = true;
     fileNotice("Another tab has a newer browser draft. Download a backup here and reopen the latest draft before you " + action + ".");
     return false;
@@ -1978,6 +1999,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         await teamView.open(lessonId + "." + encodeURIComponent(editCode), result);
         render();
         return;
+      }
+      if (displacedBeforeEntry()) {
+        return problem("Another tab opened a team or changed the draft. Choose Cancel. Download your work here if needed, then use the other tab or reload after it finishes.");
       }
       const fromView = !isLeadSession();
       loadEditor();
