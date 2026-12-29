@@ -106,6 +106,24 @@ try {
     assert.equal(saves[0].team.name, 'Built first');
   });
 
+  await scenario('details alone count as unshared work until the first confirmed save', {}, async (page, saves) => {
+    await enterCode(page);
+    assert.equal(await page.locator('#saveBadge').isVisible(), false);
+    assert.equal(await page.locator('#saveStatus').textContent(), 'No shared save yet');
+    await page.locator('#spokespersonName').fill('Sample lead');
+    const badge = page.locator('#saveBadge');
+    assert.equal(await badge.isVisible(), true);
+    assert.equal(await badge.textContent(), 'Changes not saved');
+    assert.equal(saves.length, 0);
+    // Let the delayed browser-draft announcement run if one was queued.
+    await page.waitForTimeout(750);
+    assert.equal(await page.locator('#saveLive').textContent(), '');
+    await page.locator('#btnSave').click();
+    await badge.filter({hasText: /^Saved$/}).waitFor();
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0].team.spokesperson.name, 'Sample lead');
+  });
+
   await scenario('a team with a saved design still opens that design', {draft: draftBuiltBeforeTheCode(), shared: sharedSelection}, async page => {
     await enterCode(page);
     assert.equal(await page.locator('#teamName').inputValue(), 'Saved team');

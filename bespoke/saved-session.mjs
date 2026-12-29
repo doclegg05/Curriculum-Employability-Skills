@@ -21,15 +21,15 @@ export function newestRevision(history) {
 /** The competing save's time for the Replace it question. */
 export const conflictSavedText = conflict => (validTime(conflict?.savedAt) ? formatSavedTime(conflict.savedAt) : 'most recently');
 
-/** SavedFacts for an edit session. `unsaved` is the page's hasUnsavedTeamWork(). */
-export function editFacts(session, ui, unsaved) {
+/** Work can include team fields and notes before any visual choice has changed. */
+export function editFacts(session, ui, unsaved, hasWork = ui.meaningfulDesign) {
   const hasSave = Boolean(session?.revision);
   return {
     access: 'edit', phase: ui.openPhase, hasSave, savedAt: validTime(session?.savedAt), matchesSave: hasSave && !unsaved,
     saving: Boolean(session) && ui.savingFor === session, saveFailed: ui.saveFailed,
     conflict: ui.cloudConflict ? { revision: ui.cloudConflict.revision, savedAt: validTime(ui.cloudConflict.savedAt) } : null,
     keptChanges: Boolean(ui.keptChanges), converted: Boolean(ui.convertedUnsaved),
-    untouchedPresets: !hasSave && !ui.meaningfulDesign, aheadSaving: ui.aheadSaving, priorWork: ui.priorWork,
+    untouchedPresets: !hasSave && !hasWork, aheadSaving: ui.aheadSaving, priorWork: ui.priorWork,
     dismissed: ui.cardDismissed, draftChangedAt: null,
   };
 }

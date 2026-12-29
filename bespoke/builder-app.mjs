@@ -114,7 +114,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (!el) return;
     el.textContent = text;
     el.title = text;
-    el.dataset.state = /another tab|failed|could not|not saved|not shared|waiting|newer|unsaved|stale|conflict|recovery|unavailable/i.test(text) ? "warn" : "ok";
+    el.dataset.state = /another tab|failed|could not|not saved|not shared|waiting|newer|unsaved|stale|conflict|recovery|unavailable|browser only|no shared save/i.test(text) ? "warn" : "ok";
     syncSaveChip();
   }
 
@@ -130,12 +130,18 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   function queueSaveAnnouncement() {
     if (!saveAnnounceReady) return;
     clearTimeout(saveAnnounceTimer);
+    // A connected team has a live badge. A delayed local announcement would
+    // talk over “Changes not saved”, a failure, or the shared confirmation.
+    if (ui.teamSession) {
+      byId("saveLive").textContent = "";
+      return;
+    }
     saveAnnounceTimer = setTimeout(() => {
       const live = byId("saveLive");
       if (!live) return;
       live.textContent = "";
       saveAnnounceTimer = window.setTimeout(() => {
-        live.textContent = "Browser draft saved";
+        if (!ui.teamSession && isLeadSession()) live.textContent = "Draft saved in this browser only.";
       }, 30);
     }, 600);
   }
@@ -354,7 +360,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function draftStatusText() {
-    if (!ui.teamSession || !ui.teamSession.revision) return "Browser draft saved";
+    if (!ui.teamSession) return "Saved in this browser only";
+    if (!ui.teamSession.revision) return ui.localPreview ? "Local test draft" : "No shared save yet";
     // Until the service has answered for this session, the text claims only the browser copy.
     if (ui.openFor !== ui.teamSession || ui.openPhase !== "ready") return "Browser draft saved";
     if (ui.localPreview) return hasUnsavedTeamWork() ? "Browser draft saved · local test save pending" : "Local test design up to date";
@@ -363,7 +370,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     return canAutosave() ? "Sharing changes automatically" : "Browser draft saved";
   }
 
-  const savedFacts = () => editFacts(ui.teamSession, ui, hasUnsavedTeamWork());
+  const savedFacts = () => editFacts(ui.teamSession, ui, hasUnsavedTeamWork(), hasUnclaimedWork());
 
   // One handlers object for the card's life: renderSavedCard keeps the first draw's closures.
   const savedCardHandlers = {
@@ -430,7 +437,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (panel) panel.hidden = !session;
     if (!status) return;
     if (!session) {
-      status.textContent = "Browser draft only. Open your private team access to use shared saving.";
+      status.textContent = "Enter your team code to open the shared design and save for your team.";
       return;
     }
     const lesson = findMeta(state.meta?.lessons, session.lessonId);
