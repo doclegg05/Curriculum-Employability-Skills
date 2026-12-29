@@ -262,6 +262,27 @@ try {
     assert.equal((await api(server)).selection.design.roles.sidebar, 'mauve');
   });
 
+  await scenario('a file read completing while the opening notice resizes can safely redraw the screen', async ({makePage}) => {
+    const page = await makePage();
+    await team(page);
+    const previous = await backup(page);
+    await paint(page, 'mauve');
+    // A real fast read intermittently completes in WebKit's resize delivery.
+    // Force that precise timing. The harness also fails on any page error.
+    const contents = JSON.stringify(previous);
+    await page.evaluate(raw => {
+      File.prototype.text = () => new Promise(resolve => {
+        const observer = new ResizeObserver(() => { observer.disconnect(); resolve(raw); });
+        observer.observe(document.getElementById('fileStatus'));
+      });
+    }, contents);
+    await page.locator('#teamFileInput').setInputFiles({name: 'fast.json', mimeType: 'application/json', buffer: Buffer.from(contents)});
+    await page.locator('#fileStatus').filter({hasText: 'Opened fast.json.'}).waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.deepEqual(await design(page), previous.design);
+    assert.equal((await draft(page)).autosavePaused, true);
+  });
+
   await scenario('opening the same file name twice never reuses the previous success', async ({makePage, server}) => {
     const page = await makePage();
     await team(page); await save(page);

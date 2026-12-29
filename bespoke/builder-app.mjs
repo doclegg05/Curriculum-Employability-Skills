@@ -811,8 +811,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const generation = draftGeneration, openingKey = currentSelectionKey();
     try {
       if (file.size > MAX_FILE_BYTES) throw new Error("This file is too large. Select the small Bespoke design file, not a source document.");
-      const payload = JSON.parse(await file.text());
+      const contents = await file.text();
+      // A fast read can finish during WebKit's resize delivery for the opening
+      // notice. Replace the layout in the next frame, after that delivery.
+      await new Promise(resolve => requestAnimationFrame(resolve));
       if (openingCopy !== request) return;
+      const payload = JSON.parse(contents);
       if (generation !== draftGeneration || openingKey !== currentSelectionKey()) {
         fileNotice("Your design changed while opening this file. Your current choices were kept.");
         return;
