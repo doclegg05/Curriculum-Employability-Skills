@@ -393,6 +393,12 @@ try {
       assert.ok((await fullyShown()).includes(id), 'focused selection remains on screen');
       const box = await rect(page, '#preset-' + id);
       assert.ok(box.top >= -1 && box.bottom <= height + 1, `${width}: the applied look stays visible vertically after the strip redraws`);
+      const ring = await page.evaluate(() => {
+        const style = getComputedStyle(document.activeElement);
+        return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      });
+      assert.ok(ring >= 3, 'the replacement card has a visible focus outline after Enter');
+      assert.ok(box.top >= ring && box.bottom <= height - ring, `${width}: the whole focus outline fits`);
     }
     if (width === 1280) {
       await page.setViewportSize({width: 768, height: 1024});

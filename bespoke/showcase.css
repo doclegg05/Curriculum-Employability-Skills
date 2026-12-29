@@ -78,10 +78,11 @@
 .look-range{min-width:6em;font-size:var(--fs-sm);font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .look-paths{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:auto}
 .look-strip-cards{display:flex;gap:12px;overflow-x:auto;padding:6px 6px 8px;scroll-padding-inline:6px}
-.look-card{position:relative;flex:0 0 156px;display:flex;flex-direction:column;gap:6px;padding:4px;border-radius:var(--radius-control);cursor:pointer;min-width:0}
+.look-card{position:relative;flex:0 0 156px;display:flex;flex-direction:column;gap:6px;padding:4px;border-radius:var(--radius-control);cursor:pointer;min-width:0;scroll-margin-block:10px}
 .look-card[aria-disabled=true]{cursor:default}
-.look-card:focus{outline:0}
-.look-card:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+/* A redraw replaces the keyboard target. WebKit can lose :focus-visible
+   on that replacement. Keep focus distinct from blue preview and gold selection. */
+.look-card:focus{outline:3px solid var(--focus);outline-offset:2px}
 .look-thumb{border-radius:var(--radius-field);box-shadow:0 2px 8px #00133f26;outline:3px solid transparent;outline-offset:3px}
 .look-card[aria-selected=true] .look-thumb{outline-color:#d3b257}
 .look-card[aria-selected=true]::after{content:"✓";position:absolute;top:8px;left:8px;width:22px;line-height:22px;text-align:center;border-radius:50%;background:var(--navy);color:#fff;border:2px solid #fff;font-size:var(--fs-sm)}
