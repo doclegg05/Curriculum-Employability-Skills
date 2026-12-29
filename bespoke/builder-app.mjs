@@ -546,34 +546,39 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     panel.innerHTML = `
       ${heading ? `<h2>Lesson &amp; team</h2>
       <p class="panel-lead">One spokesperson saves the team’s decisions. Confirm the lesson and team for this design.</p>` : ""}
-      ${needsTeamCode() ? `<div class="team-code-first" id="teamCodeFirst"><h3>Start with your team code</h3>
-      <p>Enter your code first so your work saves as you go. It is in your team’s OneDrive folder.</p>
+      ${needsTeamCode() ? `<div class="team-code-first" id="teamCodeFirst"><h2>Open your team’s design</h2>
+      <p>Find the 8-character code in your team’s OneDrive folder. Enter it before you share your screen.</p>
       <button type="button" class="btn btn-primary" id="btnEnterTeamCode">Enter team code</button></div>` : ""}
       <div class="field-grid two">
         <label class="field">Lesson
           <select id="lessonSelect"></select>
         </label>
-        <label class="field">Team name
+        <label class="field"><span>Team name <span class="field-hint">(optional)</span></span>
           <input id="teamName" type="text" autocomplete="organization" placeholder="e.g. Money Management Team">
         </label>
-        <label class="field">Spokesperson name
+        <label class="field"><span>Spokesperson name <span class="field-hint">(required to send)</span></span>
           <input id="spokespersonName" type="text" autocomplete="name" required placeholder="Your name">
         </label>
-        <label class="field">Spokesperson email
+        <label class="field"><span>Spokesperson email <span class="field-hint">(optional)</span></span>
           <input id="spokespersonEmail" type="email" autocomplete="email" placeholder="you@example.org">
         </label>
-        <label class="field">Who is building the design?
+        <label class="field"><span>Who is building the design? <span class="field-hint">(optional)</span></span>
           <input id="builderName" type="text" autocomplete="off" maxlength="200" placeholder="Leave blank if it is you">
         </label>
       </div>
     `;
     byId("btnEnterTeamCode")?.addEventListener("click", () => openOpenDialog());
     const select = byId("lessonSelect");
+    const choosingLesson = needsTeamCode() && !chosenLesson();
+    if (choosingLesson) {
+      select.append(new Option("Choose your lesson", "", true, true));
+      select.options[0].disabled = true;
+    }
     state.meta.lessons.forEach((lesson) => {
       const opt = document.createElement("option");
       opt.value = lesson.id;
       opt.textContent = lesson.note ? `${lesson.title} (${lesson.note})` : lesson.title;
-      if (lesson.id === state.lessonId) opt.selected = true;
+      if (!choosingLesson && lesson.id === state.lessonId) opt.selected = true;
       select.appendChild(opt);
     });
     const restoredFile = !ui.teamSession && ui.autosavePaused && hasUnclaimedWork();
@@ -1728,13 +1733,20 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     await pollSubmission(pending);
   }
 
+  // The editor initially previews a sample lesson. Both lists must distinguish
+  // that default from an actual choice, a team session or an imported backup.
+  function chosenLesson() {
+    const chosen = ui.lessonChosen || state.lessonId !== FIRST_LESSON || (ui.autosavePaused && hasUnclaimedWork());
+    return ui.teamSession?.lessonId || (chosen ? state.lessonId : "");
+  }
+
   function fillOpenLessons() {
     const select = byId("openLesson");
     if (!select || !state.meta) return;
     select.replaceChildren();
     // The service refuses a right code under the wrong lesson, so a lesson nobody picked is never offered as
     // the answer: the list starts on a prompt unless a session or the team's own choice names the lesson.
-    const known = ui.teamSession?.lessonId || (ui.lessonChosen || state.lessonId !== FIRST_LESSON ? state.lessonId : "");
+    const known = chosenLesson();
     if (!known) {
       const prompt = document.createElement("option");
       Object.assign(prompt, { value: "", textContent: "Choose your lesson", disabled: true, selected: true });
@@ -1758,7 +1770,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (input) input.value = "";
     const dialog = byId("openDialog");
     if (typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
-    input?.focus();
+    (byId("openLesson").value ? input : byId("openLesson")).focus();
   }
 
   // Typed codes and links have the same authority only after the service accepts them.
@@ -1769,6 +1781,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (opened.checked) {
       await fetchSharedDesign({checked: opened.checked, replace: cleanOpen()});
       await saveAheadWork();
+    }
+    // The button that opened the dialog disappears after a successful sign-in.
+    if (!team && version === linkVersion && currentTeam() && document.activeElement === document.body) {
+      (document.querySelector("#savedCard:not([hidden]) button") || byId("teamName") || byId("stage-team"))?.focus();
     }
     if (version === linkVersion) await resumePendingSubmission();
   }
@@ -2275,8 +2291,13 @@ function hasUnclaimedWork(){
 }
 function goStage(id){if(ui.guide?.on&&id!=='slides')ui.guide={...ui.guide,on:false};state.step=stepIndex(id);render();}
 function renderTeamStage(panel){
- heading(panel,'Tell us about your team','Choose the lesson, name your team and say who speaks for it. One spokesperson saves the team’s decisions.');
+ heading(panel,'Tell us about your team','Choose one spokesperson to edit and save while the team decides together.');
  const fields=document.createElement('div');fields.className='team-stage';panel.append(fields);renderTeam(fields,{heading:false});
+ if(isLeadSession()&&!ui.localPreview){
+  const help=document.createElement('p');help.className='helper';
+  help.textContent='Use work contact details. Names and email you send to Britt appear in the public review proposal.';
+  fields.append(help);
+ }
 }
 const SHARED_FIELDS = ['primary','secondary','headingColor','bodyColor','headingFont','bodyFont','pattern'];
 const FIELD_LABELS = {primary:'Main background',secondary:'Second background',headingColor:'Heading color',bodyColor:'Supporting / box text color',headingFont:'Heading font',bodyFont:'Supporting / box text font',pattern:'Background detail'};
@@ -2612,7 +2633,8 @@ function updateTeamPill(){
   const lesson=state.meta?.lessons.find(l=>l.id===state.lessonId)?.title;
   delete b.dataset.attention;b.title=[lesson,state.teamName.trim()].filter(Boolean).join(' · ');b.setAttribute('aria-label',base);
  }else{
-  b.dataset.attention='true';b.title='Add your team name and spokesperson';b.setAttribute('aria-label',base+'. Team details needed');
+  const hint=state.spokespersonName.trim()?'Team name is optional':'Add the spokesperson’s name before sending';
+  b.dataset.attention='true';b.title=hint;b.setAttribute('aria-label',base+'. '+hint);
  }
 }
 function buildStepper(){

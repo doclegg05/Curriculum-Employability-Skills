@@ -3,7 +3,7 @@
 // A team enters its code before it builds, and entering a code never wipes work already in the browser.
 import assert from 'node:assert/strict';
 import {createDevServer} from './bespoke-dev-server.mjs';
-import {browserType} from './bespoke-test-browser.mjs';
+import {browserType, tabKey} from './bespoke-test-browser.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {applyPreset, defaultDesign} from '../bespoke/builder-model.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
@@ -70,6 +70,35 @@ async function enterCode(page) {
 }
 
 try {
+  await scenario('keyboard entry follows lesson, code and Open, then shows the next action on a laptop', {}, async page => {
+    const active = () => page.evaluate(() => document.activeElement.id);
+    await page.setViewportSize({width: 1280, height: 720});
+    assert.equal(await page.locator('#lessonSelect').inputValue(), '', 'no team is assumed');
+    await page.locator('#btnEnterTeamCode').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await active(), 'openLesson');
+    await page.locator('#openLesson').selectOption('money-management');
+    await page.keyboard.press(tabKey);
+    assert.equal(await active(), 'openEditCode');
+    await page.keyboard.type(CODE);
+    await page.keyboard.press(tabKey);
+    assert.equal(await active(), 'openConfirm');
+    await page.keyboard.press('Enter');
+    await openDialog(page).waitFor({state: 'hidden'});
+    await page.locator('#savedOk').waitFor();
+    assert.equal(await active(), 'savedOk');
+    await page.evaluate(() => document.fonts.ready);
+    const next = await page.locator('#btnNext').boundingBox();
+    assert.ok(next.y >= 0 && next.y + next.height <= 720, 'Continue fits in the laptop window');
+    for (const id of ['teamName', 'spokespersonEmail', 'builderName']) {
+      const label = await page.locator('#' + id).evaluate(el => el.labels[0].innerText);
+      assert.match(label, /optional/i);
+    }
+    await page.setViewportSize({width: 390, height: 844});
+    const menu = await page.locator('#filesRecovery > summary').boundingBox();
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= 390, 'the phone can reach More actions');
+  });
+
   await scenario('a new team cannot leave Lesson & team until its code is in', {}, async page => {
     assert.equal(await stage(page), 'team');
     await page.locator('#teamCodeFirst').waitFor();
