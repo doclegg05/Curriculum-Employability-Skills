@@ -186,13 +186,13 @@ memory only. Closing the server does not delete an external persisted runtime.
 
 ## Receive a teacher file
 
-For an authorized design-proposal intake, run:
+For an authorized design-proposal intake, run this from the project root.
 
 ```sh
 python3 scripts/bespoke-write-submission.py "/absolute/path/to/team-selection.json"
 ```
 
-The writer validates first and produces an immutable folder:
+The writer validates the design and creates a proposal folder.
 
 ```text
 docs/phase-2/submissions/<lesson-id>/<date>-<selection-digest>/
@@ -201,16 +201,32 @@ docs/phase-2/submissions/<lesson-id>/<date>-<selection-digest>/
   design.css
   build-contract.json
   component-samples.html   # v2 only
+  review.html              # v2 only
+  review-package.json
 ```
 
-Different contents get different digest folders. An exact retry leaves completed
-intake edits and proposal history intact. `selection.json` keeps the full design
-and any original v1 recovery payload. Sample copy stays labeled as sample material;
-it is never assigned to a teaching stage. The canonical content-intake template
-remains for a later separately authorized build, not a teacher prerequisite.
-`component-samples.html` is a reusable visual demonstration, not a completed lesson.
-Its relative base resolves the existing repository font assets when served at the
-normal submission location.
+Before reviewing a hosted proposal, use the folder from the exact proposal
+commit. Run the package check and match its submission ID to the receipt.
+Stop if the check fails or the IDs differ.
+
+```sh
+python3 scripts/bespoke-review-package.py "/absolute/path/to/submission-folder"
+```
+
+For v2, open `review.html` offline to see the five slide types for the chosen
+design. The verifier reports the chosen letter when the team compared two
+options. In `selection.json`, `design` holds the choice and
+`alternatives.otherDesign` holds the other option. The file also retains any
+original v1 recovery payload. Check the team notes against `unspoken` in that
+file. The manifest in `review-package.json` covers the design files. The
+editable `content-intake.md` sits outside those checks.
+
+Different selections get different digest folders. An exact retry preserves
+intake edits and proposal history. Sample text stays separate from teaching
+content. The intake template is for a later, separately authorized build.
+Teachers can submit a design without completing it.
+`component-samples.html` demonstrates the design using repository fonts when
+served from the normal submission location.
 
 The writer itself does not open a PR, access OneDrive, apply registries, build or
 publish. After the compatible hosted service and workflow are deployed and
