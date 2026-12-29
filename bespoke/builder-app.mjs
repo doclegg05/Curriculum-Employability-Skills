@@ -337,6 +337,17 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
   }
 
+  // Back can restore a whole page without running startPage. A later visit
+  // in this tab may have left the team or replaced the view while it slept.
+  function checkRestoredAccess(event) {
+    if (!event.persisted) return;
+    if ((teamView.active() && !teamView.remembered()) || (isLeadSession() && teamView.stored())) {
+      if (hasUnsavedTeamWork()) suspendedDraft = {lessonId: state.lessonId, raw: serializeDraft()};
+      ++linkVersion;
+      teamView.lock();
+    } else if (ui.teamSession) checkBrowserAccess({});
+  }
+
   function storedTeamSession() {
     try {
       const saved = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
@@ -1135,11 +1146,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
     if (!canLeaveEditor()) return;
     if (hash.startsWith("view=")) {
+      if (link.expired) return teamView.lock();
       await teamView.open(hash.slice(5));
-      if (version === linkVersion) {
-        if (link.expired) ui.restoreNote = "Open your team view link again to see the latest saved design.";
-        render();
-      }
+      if (version === linkVersion) render();
       return;
     }
     let snapshot;
@@ -1171,12 +1180,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const guard = history.state?.bespokeView;
     const view = guard === "locked" ? "" : teamView.stored();
     if (view) return openShareLink({hash: "view=" + view, version: linkVersion});
-    if (guard) {
-      await teamView.open("");
-      ui.restoreNote = "Open your team view link again to see the latest saved design.";
-      render();
-      return;
-    }
+    if (guard) return teamView.lock();
     const stored = storedEditor();
     if (stored.owner) {
       ui.mode = "locked-draft";
@@ -3299,6 +3303,7 @@ async function init(){
   }
  });bindTablistKeys(byId('surfaceSwitcher'));
  window.addEventListener('storage',checkBrowserAccess);
+ window.addEventListener('pageshow',checkRestoredAccess);
  window.addEventListener('beforeunload',event=>{if(ui.allowUnload||!isLeadSession()||!hasUnsavedTeamWork())return;runAutosave();event.preventDefault();event.returnValue='';});
  await startPage();saveAnnounceReady=true;
  autosaveReady=true;scheduleAutosave(AUTOSAVE.idleMs);

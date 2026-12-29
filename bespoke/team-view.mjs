@@ -96,6 +96,15 @@ export function createTeamView(host) {
     catch { return !hadView; }
   }
 
+  // A newer document in this tab may own the stored link. Discard only
+  // this page's access and invalidate any refresh that is still in flight.
+  function lock() {
+    session = {lessonId: '', value: '', code: '', savedAt: null, phase: 'none', opened: false, hasSave: false};
+    host.enter('');
+    host.note('Open your team view link again to see the latest saved design.');
+    host.render();
+  }
+
   function refuse(current, message) {
     end();
     session = {lessonId: current.lessonId, value: '', code: '', savedAt: null, phase: 'none', opened: false, hasSave: false};
@@ -215,5 +224,5 @@ export function createTeamView(host) {
   }
 
   const remembered = () => Boolean(session?.code && session.value === stored());
-  return { status, drawCard, converted: () => Boolean(session?.converted), active: () => Boolean(session), stored, remembered, end, open, refresh, draw };
+  return { status, drawCard, converted: () => Boolean(session?.converted), active: () => Boolean(session), stored, remembered, end, lock, open, refresh, draw };
 }

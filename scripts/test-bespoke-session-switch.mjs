@@ -263,6 +263,44 @@ try {
     assert.equal(before.teamName, 'Private unsaved choices');
   });
 
+  // Headless browsers can disable the back-forward cache. Model its pageshow
+  // event after a later document in the same tab has changed view access.
+  for (const change of ['left view', 'replaced view', 'editor to viewer']) {
+    await scenario(`restoring a cached page after ${change} hides obsolete access`, {}, async (context, calls, open) => {
+      const editing = change === 'editor to viewer';
+      const page = await open(editing ? TEAM_LINK : '#view=goal-setting.' + VIEW);
+      if (editing) {
+        await saved(page);
+        await page.locator('#teamName').fill('Private edits before Back');
+        await page.locator('#teamName').blur();
+      } else {
+        await page.locator('#btnViewRefresh').waitFor();
+        await page.locator('#stage-team').click();
+      }
+      const before = await stored(page, DRAFT), count = calls.length;
+      const resume = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+      await resume();
+      assert.equal(await page.locator('#teamName').inputValue(), editing ? 'Private edits before Back' : 'Another team');
+      const next = change === 'left view' ? null : 'money-management.' + VIEW;
+      await page.evaluate(value => {
+        if (value) sessionStorage.setItem('bespoke-view-session', value);
+        else sessionStorage.removeItem('bespoke-view-session');
+      }, next);
+      await resume();
+      for (const reload of [false, true]) {
+        if (reload) await page.reload();
+        await page.locator('#restoreNotice').filter({hasText: /view link again/}).waitFor();
+        assert.equal(await page.locator('body').getAttribute('data-access'), 'view');
+        assert.equal(await page.locator('#teamName').inputValue(), '');
+        assert.ok(await page.locator('#btnSave').isDisabled());
+        assert.ok(!await page.locator('#btnViewRefresh').isVisible());
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('bespoke-view-session')), next);
+        assert.deepEqual(await stored(page, DRAFT), before);
+        assert.equal(calls.length, count, 'restoring a page never replays an access code');
+      }
+    });
+  }
+
   for (const kind of ['view', 'team']) {
     await scenario('Back cancels a delayed ' + kind + ' link for another lesson', {}, async (context, calls, open) => {
       const page = await open('#view=goal-setting.' + VIEW);
