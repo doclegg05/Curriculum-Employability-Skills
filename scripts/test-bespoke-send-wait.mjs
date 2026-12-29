@@ -53,6 +53,7 @@ async function scenario(name, replies, run) {
       if (u.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: 'https://bespoke.test/api/bespoke'}});
       if (u.pathname === '/api/bespoke') {
         const reply = await storeReply(route.request().postDataJSON(), replies);
+        if (reply === null) return route.abort();
         return route.fulfill(reply);
       }
       // At teardown the context can close under a request: the helper fails that one request instead of crashing Node.
@@ -98,6 +99,11 @@ try {
     await page.locator('#sendWaitOk').click();
     await dialog(page).waitFor({state: 'hidden'});
     assert.equal(await page.locator('#sendFeedback').textContent(), 'Sending to Britt…', 'closing it does not cancel the send');
+    assert.ok(await page.locator('#btnSendToBritt').isDisabled());
+    assert.ok(await page.locator('#btnSend').isDisabled(), 'the menu cannot submit the same work twice');
+    await page.locator('#coordinatorAgree').uncheck();
+    await page.locator('#coordinatorAgree').check();
+    assert.ok(await page.locator('#btnSendToBritt').isDisabled(), 'toggling agreement does not unlock a second send');
   });
 
   let ready = false;
@@ -132,7 +138,58 @@ try {
     await dialog(page).waitFor();
     await page.locator('#sendFeedback').filter({hasText: 'could not be created'}).waitFor(POLL_WAIT);
     assert.equal(await dialog(page).isVisible(), false);
+    assert.ok(await page.locator('#btnSendToBritt').isEnabled(), 'a confirmed failure permits a deliberate retry');
   });
+
+  for (const interrupted of ['lost reply', 'gateway error', 'storage full']) {
+    const calls = [];
+    let delivered = false;
+    await scenario(`Check review status never resubmits after ${interrupted}`, {
+      send: () => {
+        calls.push('send');
+        if (interrupted === 'lost reply') return null;
+        if (interrupted === 'gateway error') return {status: 502, json: {ok: false, error: 'store'}};
+        return processing();
+      },
+      status: body => {
+        calls.push(body.submissionId);
+        return delivered ? received() : processing();
+      }
+    }, async page => {
+      if (interrupted === 'storage full') {
+        await page.evaluate(() => {
+          const store = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key === 'bespoke-pending-submission-v2') throw new DOMException('Full', 'QuotaExceededError');
+            return store.call(this, key, value);
+          };
+        });
+      }
+      await send(page);
+      if (interrupted === 'storage full') {
+        await page.locator('#fileStatus').filter({hasText: /keep this tab open/i}).waitFor();
+        await page.locator('#sendWaitOk').click();
+      } else if (interrupted === 'lost reply') {
+        await page.locator('#fileStatus').filter({hasText: /could not confirm.*receipt/i}).waitFor();
+        await page.reload();
+        await page.locator('#fileStatus').filter({hasText: /processing/i}).waitFor();
+        await page.locator('#stage-review').click();
+        assert.deepEqual(calls, ['send', receipt], 'reload checks the original saved revision');
+      } else {
+        await page.locator('#sendFeedback').filter({hasText: /could not finish/i}).waitFor();
+        await send(page);
+        await page.locator('#fileStatus').filter({hasText: /processing/i}).waitFor();
+        assert.deepEqual(calls, ['send', receipt], 'even a retry checks for the missing reply first');
+      }
+      assert.ok(await page.locator('#btnSendToBritt').isDisabled());
+      delivered = true;
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#sentHeading').waitFor();
+      assert.equal(calls.filter(call => call === 'send').length, 1);
+      assert.ok(calls.slice(1).every(id => id === receipt));
+      assert.ok(await page.locator('#btnSend').isDisabled(), 'the confirmed design is already sent');
+    });
+  }
 
   // Send saves first (Britt, 2026-11-18): a team never has to press Save and then Send.
   const SAVED_REVISION = 'c'.repeat(40);

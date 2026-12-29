@@ -75,6 +75,8 @@ let suspendedDraft = null, remembered = false;
 // A fresh build of the form changes its timestamp. Review identity comes from
 // the service's acknowledged copy, kept only for this editing session.
 const sharedSelections = new WeakMap();
+// An unavailable browser store must not lose the outstanding receipt in this tab.
+let pagePending = null, pendingInMemory = false;
 let autosaveTimer=null, autosaveReady=false, saveAnnounceTimer=null, saveAnnounceReady=false, submissionPollTimer=null;
 const AUTOSAVE=Object.freeze({enabled:true,idleMs:30000,stepMs:1500,...(window.__bespokeAutosave||{})});
 // Capture private links before any network work, including links pasted into this tab.
@@ -210,6 +212,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     clearTimeout(autosaveTimer);
     clearTimeout(saveAnnounceTimer);
     clearTimeout(submissionPollTimer);
+    pagePending = null;
+    pendingInMemory = false;
     closeSendWait();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     byId("choicesLists").replaceChildren();
@@ -435,7 +439,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if(!delivered){delivered=document.createElement('p');delivered.id='lastReviewReceipt';delivered.className='review-receipt';panel.append(delivered);}
     // The Sent view says the same thing, so the band steps aside there (the strip hides when it holds nothing else).
     delivered.textContent=receiptStatus(session.lastReceipt,designKey(state.design));delivered.hidden=!session.lastReceipt||(onStage("review")&&sendView()==="sent");
-    byId("btnCheckStatus")?.toggleAttribute("hidden", !pendingSubmission());
+    const pending = activeSubmission(), disabled = !canSend(pending);
+    byId("btnCheckStatus").hidden = !pending;
+    byId("btnSend").disabled = disabled;
+    const send = byId("btnSendToBritt");
+    if (send) send.disabled = disabled || !ui.coordinatorAgreed;
     refreshNoteButton();
   }
 
@@ -497,7 +505,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
     if (byId("btnSave")) byId("btnSave").disabled = locked;
     if (byId("btnOpen")) byId("btnOpen").disabled = false;
-    if (byId("btnSend")) byId("btnSend").disabled = locked;
+    if (byId("btnSend")) byId("btnSend").disabled = !canSend();
     byId("btnLeaveSession").disabled = Boolean(ui.ended);
     if (byId("btnRecoverDraft")) {
       try { byId("btnRecoverDraft").hidden = !recoveryDraft(); }
@@ -618,7 +626,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   // A send in progress keeps its detail in the strip; beside the buttons on Send it reads "Sending to Britt…".
   function pendingNotice(message) {
-    fileNotice(message);
+    const warning = pendingInMemory || !remembered ? " Keep this tab open. This browser cannot remember the check." : "";
+    fileNotice(message + warning);
     sendFeedback(SENDING_NOTICE);
   }
 
@@ -1385,17 +1394,38 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function pendingSubmission() {
-    let stored;
-    try { stored = JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE) || "null"); }
-    catch { return null; }
-    return pendingForSession(stored, ui.teamSession);
+    if (ui.localPreview || !ui.teamSession) return null;
+    if (!pendingInMemory) {
+      try { pagePending = pendingForSession(JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE)), ui.teamSession); }
+      catch { /* keep the last known request if reads stop working */ }
+    }
+    return pendingForSession(pagePending, ui.teamSession);
+  }
+
+  function activeSubmission() {
+    const pending = pendingSubmission();
+    return pending?.stage === "request" || pending?.stage === "receipt" ? pending : null;
+  }
+
+  function canSend(pending = activeSubmission()) {
+    return isLeadSession() && (!pending || pending.recheck === true) && sendView() !== "sent";
+  }
+
+  function stillChecking(receipt, session) {
+    const active = activeSubmission();
+    // A deliberate retry of a failed run can have the same submission ID.
+    return currentTeam(session) && active && active.submissionId === receipt.submissionId &&
+      active.mutationId === receipt.mutationId && active.sentAt === receipt.sentAt;
   }
 
   function storePendingSubmission(value) {
+    pagePending = value;
+    pendingInMemory = false;
     try {
       if (value) localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(value));
-      else localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
-    } catch { /* status stays visible for this page */ }
+      else pendingInMemory = !forgetStored(localStorage, PENDING_SUBMISSION_STORAGE);
+    } catch { pendingInMemory = true; }
+    if (!value || value.stage === "failed") clearTimeout(submissionPollTimer);
     updateCloudChrome();
   }
 
@@ -1423,13 +1453,16 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function pollSubmission(receipt, failures = 0) {
+    const session = ui.teamSession;
+    if (!stillChecking(receipt, session) || !receipt.submissionId) return;
+    clearTimeout(submissionPollTimer);
     const result = await handoffRequest("status", {
       lessonId: receipt.lessonId,
       editCode: receipt.editCode,
       submissionId: receipt.submissionId,
       runId: receipt.runId
     });
-    if(ui.teamSession?.lessonId!==receipt.lessonId||ui.teamSession.editCode!==receipt.editCode||pendingSubmission()?.submissionId!==receipt.submissionId)return;
+    if (!stillChecking(receipt, session)) return;
     if (result.ok && !matchingReceipt(result, receipt.submissionId)) {
       actionNotice(UNCONFIRMED_RECEIPT);
       scheduleSubmissionPoll(receipt);
@@ -1441,9 +1474,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return;
     }
     if (step.kind === "wait") {
-      const next = result.ok ? { ...receipt, runId: result.runId || receipt.runId } : receipt;
-      if (result.ok) storePendingSubmission({ ...next, stage: "receipt" });
-      pendingNotice(step.notice || "Britt’s review request is processing. You can close this page; this browser will check again when you return.");
+      const next = result.ok ? { ...receipt, stage: "receipt", recheck: false, runId: result.runId || receipt.runId } : receipt;
+      if (result.ok) storePendingSubmission(next);
+      pendingNotice(step.notice || "Britt’s review request is processing. We will keep checking for the receipt.");
       scheduleSubmissionPoll(next, step.retryIn, step.failures);
       return;
     }
@@ -1469,6 +1502,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (ui.localPreview) { actionNotice("This local preview does not send review requests. Your test design and backups remain available."); return; }
     const session = requireTeamSession();
     if (!session) return;
+    // A lost reply is ambiguous, even after a gateway error. Check the original
+    // receipt first. The service may not be able to see the new run immediately.
+    if (activeSubmission()) return resumePendingSubmission();
+    if (sendView() === "sent" && !followUp) return;
     const requestedKey = currentSelectionKey(), generation = draftGeneration, version = linkVersion;
     const stillAgreed = () => {
       if (!currentTeam(session) || generation !== draftGeneration || version !== linkVersion) return false;
@@ -1522,15 +1559,24 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       }
       if (!stillAgreed() || session.revision !== expectedRevision) return;
       const request = {lessonId: session.lessonId, editCode: session.editCode, expectedRevision, selection, mutationId: newMutationId()};
-      const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision,
+      const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision, mutationId: request.mutationId,
         submissionId, runId: null, designKey: designKey(state.design), notes: selection.unspoken ?? "", sentAt: Date.now()};
-      storePendingSubmission({...request, ...receipt, stage: "request"});
+      if (activeSubmission()) return resumePendingSubmission();
+      storePendingSubmission({...receipt, stage: "request"});
       if (!followUp) openSendWait();
       pendingNotice("Requesting Britt’s review…");
       const result = await handoffRequest("send", request);
-      if (!currentTeam(session)) return;
+      if (!stillChecking(receipt, session)) return;
       if (!result.ok) {
-        actionNotice(result.message || "The review request did not finish. Your saved design is safe; choose Send to Britt to retry.");
+        if (result.error === "setup" || (result.httpStatus >= 400 && result.httpStatus < 500 && result.httpStatus !== 408)) {
+          storePendingSubmission(null);
+          actionNotice(result.message || "The review request was refused. Check your saved design before trying again.");
+          return;
+        }
+        const recheck = result.error === "store";
+        storePendingSubmission({...receipt, recheck});
+        actionNotice(recheck ? result.message + " A retry will check the receipt first." : UNCONFIRMED_RECEIPT);
+        scheduleSubmissionPoll(receipt);
         return;
       }
       if (!matchingReceipt(result, submissionId)) {
@@ -1558,15 +1604,32 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   async function resumePendingSubmission() {
     const pending = pendingSubmission();
-    if (!pending || !ui.teamSession || pending.lessonId !== ui.teamSession.lessonId) return;
-    if (pending.stage === "receipt" && pending.submissionId) {
-      pendingNotice("Checking Britt’s pending review receipt…");
-      await pollSubmission(pending);
-    } else if (pending.stage === "request") {
-      actionNotice("A previous review request may not have returned a receipt. Choose Send to Britt to retry the exact saved revision.");
-    } else if (pending.stage === "failed") {
+    const session = ui.teamSession;
+    if (!pending || !currentTeam(session)) return;
+    if (pending.stage === "failed") {
       actionNotice("The previous review request failed. Your shared design is safe; choose Send to Britt to try again.");
+      return;
     }
+    if (!activeSubmission()) return;
+    pendingNotice("Checking Britt’s pending review receipt…");
+    // Older browsers stored an interrupted request without a receipt ID. Resolve
+    // it from that exact save, even if a newer version has since been opened.
+    let saved = sharedSelections.get(session);
+    if (validRevision(pending.expectedRevision) && saved?.revision !== pending.expectedRevision) {
+      saved = await handoffRequest("openRevision", {lessonId: session.lessonId, editCode: session.editCode, revision: pending.expectedRevision});
+      if (!stillChecking(pending, session)) return;
+      if (!saved.ok || saved.access === "view") return actionNotice(UNCONFIRMED_RECEIPT);
+    }
+    if (!saved?.selection || saved.revision !== pending.expectedRevision) return actionNotice(UNCONFIRMED_RECEIPT);
+    let submissionId;
+    try { submissionId = await expectedSubmissionId(saved.selection); }
+    catch { return actionNotice(UNCONFIRMED_RECEIPT); }
+    if (!stillChecking(pending, session)) return;
+    if (submissionId !== pending.submissionId || pending.stage === "request") {
+      Object.assign(pending, {stage: "receipt", submissionId, runId: null, notes: saved.selection.unspoken ?? ""});
+      storePendingSubmission(pending);
+    }
+    await pollSubmission(pending);
   }
 
   function fillOpenLessons() {
@@ -2413,7 +2476,7 @@ function sendHost(){
   similarity:()=>{const n=near();return n?{shared:n.shared,total:n.total}:null;},
   fillSimilarityDetails:el=>{el.innerHTML=similarityDetails(compareDesign(fingerprints,state.design,catalog));},
   fillAllSettings:el=>{renderReview(el);renderSharedTheme(el);},
-  notesField:reviewNotesField,save:()=>cloudSave(),send:()=>cloudSend(),agreed:()=>ui.coordinatorAgreed,agree:value=>{ui.coordinatorAgreed=value;},feedback:()=>ui.sendFeedback||(pendingSubmission()?.stage==='receipt'?SENDING_NOTICE:''),
+  notesField:reviewNotesField,save:()=>cloudSave(),send:()=>cloudSend(),canSend,agreed:()=>ui.coordinatorAgreed,agree:value=>{ui.coordinatorAgreed=value;},feedback:()=>ui.sendFeedback||(activeSubmission()?SENDING_NOTICE:''),
   openKind:kind=>{ui.editorRole=kind;ui.moreOptions=false;goStage('slides');},
   lessonTitle:()=>findMeta(state.meta?.lessons,state.lessonId)?.title||'',
   sentNote:()=>sendView()==='changed'?ui.teamSession.lastReceipt.receivedAt:'',
@@ -2424,7 +2487,7 @@ function sendHost(){
 }
 // The notes on the latest confirmed receipt. A note can be sent when it differs and nothing is saving or sending.
 const sentNotes=()=>ui.teamSession?.lastReceipt?.notes??'';
-function noteReady(value){return !handoffBusy&&pendingSubmission()?.stage!=='receipt'&&value!==sentNotes();}
+function noteReady(value){return !handoffBusy&&!activeSubmission()&&value!==sentNotes();}
 // A follow-up note is the ordinary Save, then the ordinary Send. A save that did not land stops before Send.
 async function sendNote(){
  if(!ui.teamSession?.lastReceipt || !noteReady(state.unspoken))return;
@@ -2622,7 +2685,7 @@ async function init(){
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing&&!event.defaultPrevented&&ui.moreOptions&&byId('workspace').dataset.editor==='true'&&!document.querySelector('dialog[open]')){event.preventDefault();closeOptions();}});
  reviewTools=createReviewTools({catalog,options:design=>renderOptions(design),context:()=>({design:state.design,alternatives:state.alternatives,kind:state.previewView,editable:isLeadSession()}),change:(label,action)=>{if(!isLeadSession())return;recordChange(label,clone(state.design));action(state);ui.meaningfulDesign=true;saveDraft();render(false);}});
  byId('btnDownloadBackup').onclick=saveTeamFile;byId('btnOpenBackup').onclick=()=>byId('teamFileInput').click();byId('teamFileInput').onchange=async e=>{await openTeamFile(e.target.files?.[0]);e.target.value='';};
- byId('btnHistory').onclick=loadHistory;byId('btnCheckStatus').onclick=()=>{const pending=pendingSubmission();if(pending?.stage==='receipt')pollSubmission(pending);else if(pending?.stage==='request')cloudSend();};
+ byId('btnHistory').onclick=loadHistory;byId('btnCheckStatus').onclick=()=>resumePendingSubmission();
  byId('btnUndo').onclick=()=>undoChange();byId('btnRedo').onclick=()=>undoChange(true);
  document.addEventListener('keydown',event=>{
   // Preserve native editing and modal cancellation; a held key is one action.

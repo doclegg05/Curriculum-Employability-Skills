@@ -20,7 +20,7 @@ export const POLL_MS = 10000;
 export const POLL_MAX_MS = 60000;
 export const SLOW_AFTER_MS = 5 * 60000;
 
-export const CHECKING_NOTICE = 'Still checking that your design reached Britt. You can keep working or close this page.';
+export const CHECKING_NOTICE = 'Still checking that your design reached Britt. You can keep working.';
 export const SLOW_NOTICE = 'Sending is taking longer than usual. Your saved design is safe. If this page does not say Sent to Britt soon, tell Britt.';
 
 // A refusal that asking again will not change: a wrong code, a view code, a request the service rejects.

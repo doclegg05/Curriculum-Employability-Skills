@@ -110,7 +110,7 @@ function buildCoordinator(host, send) {
   box.setAttribute('aria-describedby', note.id);
   box.onchange = () => {
     host.agree(box.checked);
-    send.disabled = !host.editable() || !box.checked;
+    send.disabled = !host.canSend() || !box.checked;
   };
   label.append(box, ' ', COORDINATOR_AGREE);
   block.append(note, label);
@@ -129,7 +129,7 @@ function buildActions(host) {
   const send = button('btnSendToBritt', 'btn btn-primary', 'Send to Britt →', () => host.send());
   send.hidden = host.localPreview;
   save.disabled = !host.editable();
-  send.disabled = !host.editable() || !host.agreed();
+  send.disabled = !host.canSend() || !host.agreed();
   actions.append(save, send);
   const feedback = make('p', 'send-feedback', host.feedback());
   feedback.id = 'sendFeedback';
