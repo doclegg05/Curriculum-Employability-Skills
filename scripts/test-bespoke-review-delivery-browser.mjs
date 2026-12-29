@@ -88,6 +88,13 @@ try{
  for (const control of [noteBox, noteButton])
   assert.match(await control.getAttribute('aria-describedby'), /\bsendPrivacy\b/);
  assert.match(await noteBox.getAttribute('aria-describedby'), /\bsendFeedback\b/);
+ const viewport=page.viewportSize();
+ await page.setViewportSize({width:320,height:680});
+ const enlarged=await page.addStyleTag({content:'html{font-size:200%!important}'});
+ await settle(page);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'the follow-up field fits the phone at 200% text');
+ await enlarged.evaluate(tag=>tag.remove());
+ await page.setViewportSize(viewport);
  assert.equal(await noteBox.inputValue(),'','the box shows the notes already sent');
  assert.equal(await noteButton.textContent(),'Send note to Britt');assert.equal(await noteButton.isDisabled(),true,'nothing new to send until the note changes');
  assert.deepEqual(await page.evaluate(()=>['btnDownloadCopy','sentNote','btnSendNote'].map(id=>document.getElementById(id)).map((el,i,all)=>i===0||Boolean(all[i-1].compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))),[true,true,true],'the note sits under the buttons');

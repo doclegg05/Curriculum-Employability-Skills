@@ -30,6 +30,16 @@ async function checkLaptopPresentation(page){
  }
  await page.keyboard.press('Escape');
  assert.deepEqual(await current(page),before);
+ const enlarged=await page.addStyleTag({content:'html{font-size:200%!important}'});
+ await page.locator('#btnCompareVersions').click();
+ const buttons=page.locator('#designReviewDialog .review-version button');
+ assert.equal(await buttons.count(),2);
+ assert.ok(await buttons.evaluateAll(items=>items.every(b=>
+  b.getBoundingClientRect().bottom<=document.getElementById('reviewHint').getBoundingClientRect().top
+ )), 'the comparison instructions do not cover either choice at 200% text');
+ await page.locator('#chooseOption'+before.alternatives.active).click();
+ assert.deepEqual(await current(page),before);
+ await enlarged.evaluate(tag=>tag.remove());
 }
 const browser=await browserType.launch({headless:true}),errors=[];
 try{
