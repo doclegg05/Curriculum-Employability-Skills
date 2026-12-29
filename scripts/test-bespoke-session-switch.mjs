@@ -231,6 +231,43 @@ try {
     });
   }
 
+  for (const result of ['revoked', 'empty', 'updated']) {
+    await scenario(`a ${result} view response retires the old design and its open preview`,
+      {[SESSION_KEY]: editSession('goal-setting')}, async (context, calls, open) => {
+        const page = await open('#view=money-management.' + VIEW);
+        await page.locator('#btnViewRefresh').waitFor();
+        const pending = hold('refresh of the read-only design');
+        await page.route('**/api/bespoke', async route => {
+          await pending.wait();
+          if (result === 'revoked') return route.fulfill({status: 403, json: {ok: false, error: 'code'}});
+          const selection = result === 'updated' ? {...sharedSelection, team: {name: 'Changed team', spokesperson: {name: 'New lead'}}} : null;
+          await route.fulfill({json: {ok: true, access: 'view', revision: selection ? 'd'.repeat(40) : null, selection}});
+        });
+        try {
+          const present = result === 'updated';
+          if (present) await page.locator('#stage-slides').click();
+          await page.locator('#btnViewRefresh').click();
+          await pending.arrived;
+          await page.locator(present ? '#btnPresent' : '#savedChoices').click();
+          const dialog = page.locator(present ? '#designReviewDialog' : '#choicesDialog');
+          await dialog.waitFor();
+          pending.release();
+          await dialog.waitFor({state: 'hidden'});
+          await page.locator('#stage-team').click();
+          const name = await page.locator('#teamName').inputValue();
+          assert.equal(name, present ? 'Changed team' : '');
+          assert.equal(await page.locator('body').getAttribute('data-access'), 'view');
+          assert.equal(await page.locator('#choicesLists').textContent(), '');
+          assert.equal((await stored(page, SESSION_KEY)).lessonId, 'goal-setting');
+          assert.equal(await stored(page, DRAFT), null);
+          if (result === 'revoked') {
+            assert.equal(await page.evaluate(() => sessionStorage.getItem('bespoke-view-session')), null);
+            assert.ok(await page.locator('#btnViewRefresh').isHidden());
+          }
+        } finally { pending.release(); }
+      });
+  }
+
   await scenario('changing teams with a field focused cannot copy it to the new design', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);
     await saved(page);

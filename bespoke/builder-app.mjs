@@ -96,7 +96,7 @@ window.addEventListener('hashchange', () => {
   if (!linksReady) startupLink = link;
   else openShareLink(link).catch(error => fileNotice(error.message));
 });
-const teamView=createTeamView({request:(action,fields)=>handoffRequest(action,fields),apply:selection=>applySelectionPayload(selection),parseLink:value=>parseTeamLink(value),generation:()=>draftGeneration+":"+linkVersion,get storage(){return sessionStorage;},render:()=>render(),
+const teamView=createTeamView({request:(action,fields)=>handoffRequest(action,fields),apply:selection=>applySelectionPayload(selection),parseLink:value=>parseTeamLink(value),generation:()=>draftGeneration+":"+linkVersion,get storage(){return sessionStorage;},render:()=>render(),closePreviews,
  lessonTitle:id=>findMeta(state.meta.lessons,id)?.title||'',builder:()=>state.builderName.trim()||state.spokespersonName.trim()||'the spokesperson',land:()=>{state.step=stepIndex('review');},note:text=>{ui.restoreNote=text;},catalog:()=>catalog,design:()=>state.design,choices:()=>showChoices(),enter:enterView});
 const clone = value => structuredClone(value);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -239,6 +239,14 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     location.reload();
   }
 
+  // These dialogs own separate copies of the slides and settings. A refresh
+  // must not leave the last version open under the new saved-design banner.
+  function closePreviews() {
+    if (document.fullscreenElement?.id === "designReviewDialog") document.exitFullscreen?.().catch(() => {});
+    for (const dialog of document.querySelectorAll("#choicesDialog[open], #designReviewDialog[open]")) dialog.close();
+    byId("choicesLists").replaceChildren();
+  }
+
   function clearTeamDisplay() {
     clearTimeout(autosaveTimer);
     clearTimeout(saveAnnounceTimer);
@@ -246,8 +254,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     pagePending = null;
     pendingInMemory = false;
     closeSendWait();
+    closePreviews();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-    byId("choicesLists").replaceChildren();
     openingCopy = null;
     byId("historyPanel").replaceChildren();
     closeHistory();
