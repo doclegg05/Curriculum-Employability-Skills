@@ -198,6 +198,40 @@ try {
     assert.equal(await stored(page, SESSION_KEY), null);
   });
 
+  await scenario('a backup in a view cannot claim a remembered editing session on reload', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#teamName').fill('Keep my local work');
+    const before = await stored(page, DRAFT);
+    await link(page, '#view=goal-setting.' + VIEW);
+    await page.locator('#btnViewRefresh').waitFor();
+    // The backup matches the remembered editor, even though this tab is a viewer.
+    // A file picker can return after the access mode or browser draft changes.
+    await page.locator('#teamFileInput').setInputFiles({
+      name: 'old-copy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sharedSelection))
+    });
+    await page.locator('#fileStatus').filter({hasNotText: /Opening/}).waitFor();
+    assert.equal(await page.locator('body').getAttribute('data-access'), 'view');
+    assert.match(await page.locator('#fileStatus').innerText(), /team code/);
+    assert.deepEqual(await stored(page, DRAFT), before);
+    assert.equal(await stored(page, PREVIOUS), null);
+    await page.reload();
+    await page.locator('#btnViewRefresh').waitFor();
+    assert.deepEqual(await stored(page, DRAFT), before);
+    assert.deepEqual(calls.map(c => c.editCode), [EDIT, VIEW, VIEW]);
+    await page.locator('#filesRecovery > summary').click();
+    assert.equal(await page.locator('#btnHistory').isDisabled(), true);
+    assert.equal(await page.locator('#btnOpenBackup').isDisabled(), true);
+    assert.equal(await page.getByRole('link', {name: 'Original wizard'}).count(), 0);
+    assert.equal(await page.locator('.brand[href]').count(), 0, 'a new tab must not reopen an editor');
+    await link(page, TEAM_LINK);
+    await page.locator('body[data-access=edit]').waitFor();
+    if (!await page.locator('#filesRecovery').evaluate(menu => menu.open)) await page.locator('#filesRecovery > summary').click();
+    assert.equal(await page.locator('#btnOpenBackup').isEnabled(), true);
+    assert.equal(await page.getByRole('link', {name: 'Original wizard'}).isVisible(), true);
+    assert.equal(await page.locator('.brand').getAttribute('href'), './');
+  });
+
   for (const attempt of ['refused view', 'refused team', 'forgotten view']) {
     await scenario(`reloading a ${attempt} link cannot open the remembered editor`, {}, async (context, calls, open) => {
       const editor = await open(TEAM_LINK);

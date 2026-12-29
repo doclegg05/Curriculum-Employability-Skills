@@ -34,6 +34,7 @@ const STORAGE_KEY = 'bespoke-draft-v2';
 const BACKUP_KEY = 'bespoke-previous-draft-v2';
 const TEAM_SESSION_KEY = 'bespoke-team-session-v2';
 const PENDING_SUBMISSION_STORAGE = 'bespoke-pending-submission-v2';
+const EDITOR_KEYS = [STORAGE_KEY, BACKUP_KEY, PENDING_SUBMISSION_STORAGE, TEAM_SESSION_KEY];
 const MAX_FILE_BYTES = 256000;
 const SHARE_URL_MAX = 8000;
 const EDIT_CODE_MIN = 8;
@@ -217,8 +218,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.convertedUnsaved = false;
     state.editCode = "";
     try {
-      const keys = [STORAGE_KEY, BACKUP_KEY, PENDING_SUBMISSION_STORAGE, TEAM_SESSION_KEY];
-      return keys.map(key => forgetStored(localStorage, key)).every(Boolean);
+      return EDITOR_KEYS.map(key => forgetStored(localStorage, key)).every(Boolean);
     } catch { return false; }
   }
 
@@ -285,7 +285,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function checkBrowserAccess(event) {
-    if (!isLeadSession()) return;
+    if (!isLeadSession()) {
+      byId("btnOpenBackup").disabled = !canOpenBackup();
+      return;
+    }
     if (ui.teamSession && !currentTeam()) {
       if (hasUnsavedTeamWork()) suspendedDraft = {lessonId: state.lessonId, raw: serializeDraft()};
       ++linkVersion;
@@ -524,6 +527,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     // editor. Replace even already-open help when a tab becomes a viewer.
     if (document.body.dataset.access !== (locked ? "view" : "edit")) {
       byId("builderHelpContent").innerHTML = byId("builderHelp").hidden ? "" : builderGuidance();
+      const brand = document.querySelector(".app-bar .brand");
+      if (locked) brand.removeAttribute("href");
+      else brand.setAttribute("href", "./");
+      byId("legacyWizard").hidden = locked;
     }
     document.body.classList.toggle("is-view-only", locked);
     document.body.dataset.access = locked ? "view" : "edit";
@@ -565,6 +572,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (leadErr) leadErr.textContent = "";
     }
     if (byId("btnSave")) byId("btnSave").disabled = locked;
+    byId("btnHistory").disabled = locked;
+    byId("btnOpenBackup").disabled = !canOpenBackup();
     if (byId("btnOpen")) byId("btnOpen").disabled = false;
     if (byId("btnSend")) byId("btnSend").disabled = !canSend();
     byId("btnLeaveSession").disabled = Boolean(ui.ended);
@@ -824,6 +833,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     notice.scrollIntoView({block: "center"});
   }
 
+  function canOpenBackup() {
+    if (isLeadSession()) return true;
+    if (ui.ended) return false;
+    // A viewer may open a file as a new local draft in an empty browser.
+    // Check only for the keys. Never load an editor's details into a view.
+    try { return !EDITOR_KEYS.some(key => Object.hasOwn(localStorage, key)); }
+    catch { return false; }
+  }
+
   async function openTeamFile(file) {
     if (!file) return;
     closeHistory();
@@ -845,7 +863,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return;
       }
       validateSelectionPayload(payload, {draft:true});
-      // A view tab has no session of its own, but a reload would restore the one stored in this browser.
+      // Another tab can have opened a team while the file picker was up.
+      if (!canOpenBackup()) throw new Error("This browser may hold a different lesson. Enter your team code before opening a backup here.");
       const heldLesson = ui.teamSession ? ui.teamSession.lessonId : storedSessionLesson();
       if (heldLesson && payload.lesson.id !== heldLesson) throw new Error("This backup belongs to a different lesson than the team session in this browser.");
       if (!prepareDraftReplacement()) return;
@@ -2483,7 +2502,7 @@ function pickHost(){
 function builderGuidance(){
  if(!isLeadSession())return `<p><strong>View only.</strong> The spokesperson edits, saves and sends for the team. Keep your team link private.</p>
  <p>On a team view, choose <strong>Refresh</strong> after a shared save. If the copy is out of date, reopen the team view link. An older snapshot stays fixed.</p>
- <p>To edit, stop sharing your screen. Use More actions (⋯) → ${ui.localPreview?'Open test design':'Open team design'} with your team's private code.</p>`;
+ <p>To edit or restore a backup, stop sharing your screen. Use More actions (⋯) → ${ui.localPreview?'Open test design with your test code':'Open team design with your team’s private code'}. Then choose Open backup if needed.</p>`;
  const start=ui.localPreview
   ? 'Choose the lesson and use fictional team details in this private test space.'
   : 'One spokesperson uses one editor tab. Before sharing, choose Enter team code, select your lesson and enter the code from your private OneDrive folder.';
