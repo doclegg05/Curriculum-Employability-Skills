@@ -366,6 +366,8 @@ try {
       await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement.dataset.look), id);
       assert.ok((await fullyShown()).includes(id), 'focused selection remains on screen');
+      const box = await rect(page, '#preset-' + id);
+      assert.ok(box.top >= -1 && box.bottom <= height + 1, `${width}: the applied look stays visible vertically after the strip redraws`);
     }
     if (width === 1280) {
       await page.setViewportSize({width: 768, height: 1024});

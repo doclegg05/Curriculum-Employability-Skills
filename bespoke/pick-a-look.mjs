@@ -299,6 +299,10 @@ function stripKeys(event, strip) {
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     card.apply();
+    // Applying replaces the strip. A shorter page during the redraw can
+    // move the replacement card below the window on a phone.
+    const focused = document.activeElement;
+    if (focused?.id === card.id) focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
 

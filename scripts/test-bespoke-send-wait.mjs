@@ -3,7 +3,8 @@
 // Pressing Send to Britt takes a minute or two, so a pop-up says the click worked until the outcome is known.
 import assert from 'node:assert/strict';
 import {createDevServer} from './bespoke-dev-server.mjs';
-import {browserType} from './bespoke-test-browser.mjs';
+import {browserType, reverseTabKey} from './bespoke-test-browser.mjs';
+import {settle} from './bespoke-test-chrome.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {defaultDesign} from '../bespoke/builder-model.mjs';
 import {submissionId} from '../netlify/functions/bespoke-handoff.mjs';
@@ -104,6 +105,18 @@ try {
     await page.locator('#coordinatorAgree').uncheck();
     await page.locator('#coordinatorAgree').check();
     assert.ok(await page.locator('#btnSendToBritt').isDisabled(), 'toggling agreement does not unlock a second send');
+    // Let the dialog finish returning focus, then move back from the first
+    // saved-design control while the status button is above the viewport.
+    await settle(page);
+    await page.locator('#savedChoices').focus();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'savedChoices');
+    await page.keyboard.press(reverseTabKey);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'btnCheckStatus');
+    assert.ok(await page.locator('#btnCheckStatus').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= document.querySelector('.app-bar').getBoundingClientRect().bottom && r.bottom <= innerHeight;
+    }), 'Check review status clears the pinned bar after Shift Tab');
   });
 
   let ready = false;

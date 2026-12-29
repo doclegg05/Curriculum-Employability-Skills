@@ -64,7 +64,13 @@ export function createPreviewEditor(host) {
   for(const option of options){const el=document.createElement('option');el.value=String(option.id);el.textContent=option.label;select.append(el);}
   const editable=host.context().editable;
   select.value=String(value);select.disabled=!editable;
-  select.onchange=()=>{if(!host.context().editable)return;onChange(select.value);document.getElementById(select.id)?.focus({preventScroll:true});};
+  select.onchange=()=>{
+   if(!host.context().editable)return;
+   onChange(select.value);
+   const current=document.getElementById(select.id);
+   current?.focus({preventScroll:true});
+   if(!wide.matches&&current?.matches(':focus-visible'))current.scrollIntoView({block:'nearest'});
+  };
   const dest=place(id),rich=richControls&&dest===toolbar;
   if(rich&&color)return void dest.append(colorWell({id,title,select,swatches:host.catalog.palette,value,editable,onChoose:onChange}));
   if(rich&&SEGMENTED_FIELDS.includes(id)&&options.length>=2&&options.length<=MAX_SEGMENTS)return void dest.append(segmentedControl({id,title,select,options,value,editable,onChoose:onChange}));

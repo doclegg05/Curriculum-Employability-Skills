@@ -107,7 +107,7 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .workspace[data-editor=true][data-options=false] .chrome-rail{display:none}
 }
 @media(min-width:1101px){
- html{scrollbar-gutter:stable}
+ html{scrollbar-gutter:stable;scroll-padding-block-start:calc(var(--bar-h) + 10px)}
  .app-bar{position:sticky;top:0;z-index:20;flex-wrap:nowrap}
  .workspace[data-editor=true]{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:start;min-height:calc(100dvh - var(--bar-h));background:#eef1f4}
  .workspace[data-editor=true][data-options=true]{grid-template-columns:150px minmax(0,1fr) 380px}
@@ -275,9 +275,6 @@ html[data-large-text]{--bar-h:0px}
 #stepPanel,#startingFrom,#selectedElement,#lookStageHeading,#sendHeading,#sendDeckHeading,#sentHeading{scroll-margin-block-start:12px}
 @media(max-width:760px){
  .workspace[data-editor=true][data-options=true] #chromeRail :is(select,input,textarea,button,summary){scroll-margin-block-start:max(68px,4rem)}
-}
-@media(min-width:1101px){
- #stepPanel,#startingFrom,#selectedElement,#lookStageHeading,#sendHeading,#sendDeckHeading,#sentHeading{scroll-margin-block-start:calc(var(--bar-h) + 12px)}
 }
 
 /* Native select values are single-line even when the whole width of a
