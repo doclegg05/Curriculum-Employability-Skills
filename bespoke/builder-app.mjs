@@ -146,6 +146,14 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }, 600);
   }
 
+  // Browser storage can fail even when the shared badge is accurate. Announce that
+  // separate problem without repeating it on every keystroke or redraw.
+  function draftWarning(text) {
+    setSaveStatus(text);
+    const live = byId("saveLive");
+    if (live.textContent !== text) live.textContent = text;
+  }
+
   function isLeadSession() {
     return ui.mode === "edit";
   }
@@ -2142,7 +2150,7 @@ function saveDraft(){
    storageConflict=true;
    fileNotice('Another tab changed this draft. Download your backup before reopening the newest browser draft.');
   }
-  if(storageConflict){setSaveStatus('Draft needs recovery');return false;}
+  if(storageConflict){draftWarning('Draft needs recovery');return false;}
   state.stepId=STEPS[state.step].id;
   // An authenticated draft without its session would look like unclaimed work
   // and could be picked up by the next team. Keep it in memory in that case.
@@ -2157,7 +2165,7 @@ function saveDraft(){
   if(draftWriteFailed){draftWriteFailed=false;persistTeamSession();}
  }catch{
   draftWriteFailed=true;
-  setSaveStatus('Browser storage unavailable. Download a backup.');
+  draftWarning('Browser storage unavailable. Download a backup.');
   return false;
  }finally{
   // The shared badge describes the choices on screen, even if this browser cannot save them.
@@ -2198,9 +2206,9 @@ function changeDesign(label,edit,{redraw=true,checkpoint=true}={}){
  const moved=changedKinds(catalog,Model,before,next).filter(kind=>kind!==state.previewView);
  if(moved.length)ui.changedKinds=new Set([...ui.changedKinds,...moved]);
  if(checkpoint)recordChange(label,before);else state.redo=[];state.design=next;
- saveDraft();if(redraw)render(false);else{updatePreview();updateUndo();}
+ const stored=saveDraft();if(redraw)render(false);else{updatePreview();updateUndo();}
  pulseRail(byId('previewTabs'),moved);
- byId('saveLive').textContent=label+'. Browser draft updated.';
+ if(stored&&!draftWriteFailed&&!storageConflict)byId('saveLive').textContent=label+'.';
 }
 function undoChange(redo=false){
  if(!isLeadSession())return;

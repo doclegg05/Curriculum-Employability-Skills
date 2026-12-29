@@ -246,6 +246,7 @@ try {
     assert.equal(await page.evaluate(() => window.failedDraftWrite), true);
     await showsBadge(page, 'Changes not saved');
     assert.match(await page.locator('#saveStatus').innerText(), /storage unavailable/i);
+    assert.match(await page.locator('#saveLive').textContent(), /storage unavailable.*backup/i, 'the edit never announces a successful browser write on failure');
     await page.evaluate(() => window.resumeWrites());
     await paint(page, 'accent');
     await until(() => saves(calls).length === 1, 'autosave recovers after a failed local write');
@@ -253,6 +254,7 @@ try {
     const draft = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), DRAFT_KEY);
     assert.deepEqual(draft.design, data.selection.design);
     assert.equal(draft.design.roles.sidebar, 'accent');
+    assert.doesNotMatch(await page.locator('#saveLive').textContent(), /storage unavailable/i, 'the warning clears when storage resumes');
     await page.reload();
     await savedState(page);
     assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).design, DRAFT_KEY), draft.design);
@@ -272,6 +274,7 @@ try {
     }, DRAFT_KEY);
     await page.locator('#teamName').fill('Newer than the browser draft');
     await showsBadge(page, 'Changes not saved');
+    assert.match(await page.locator('#saveLive').textContent(), /storage unavailable/i, 'team fields also announce the storage failure');
     await saveControl(page).click();
     await showsBadge(page, 'Saved');
     assert.equal(data.selection.team.name, 'Newer than the browser draft');
