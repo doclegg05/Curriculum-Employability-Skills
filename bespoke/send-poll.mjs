@@ -1,5 +1,20 @@
 // Decides what one status check for a sent design leads to.
 // Pure: the check's result in, the next step out. builder-app.mjs schedules and announces it.
+import {designKey} from './showcase-model.mjs';
+
+// Mirror submissionId in the handoff service. It uses the original save time
+// and every field of the saved selection, in sorted JSON key order.
+export async function expectedSubmissionId(selection) {
+  const saved = new TextEncoder().encode(designKey(selection));
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', saved));
+  const prefix = Array.from(bytes.slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
+  return selection.date + '-' + prefix;
+}
+
+export function matchingReceipt(result, expected) {
+  return result.ok === true && Boolean(expected) && result.submissionId === expected &&
+    ['processing', 'received', 'failed'].includes(result.status);
+}
 
 export const POLL_MS = 10000;
 export const POLL_MAX_MS = 60000;

@@ -22,15 +22,20 @@ const url = 'https://github.com/doclegg05/Curriculum-Employability-Skills/pull/1
 const POLL_WAIT = {timeout: 9000};
 const server = await createDevServer({port: 0});
 
-function storeReply(body, replies) {
+async function storeReply(body, replies) {
   if (body.action === 'open') return {json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-30T14:00:00Z', selection}};
-  if (body.action === 'save' && replies.save) return replies.save(body);
+  if (body.action === 'save' && replies.save) {
+    const reply = await replies.save(body);
+    // Like the service, return the exact selection that was saved, including its date.
+    if (reply.json?.ok) return {...reply, json: {selection: body.selection, ...reply.json}};
+    return reply;
+  }
   if (body.action === 'send') return replies.send(body);
-  if (body.action === 'status') return replies.status();
+  if (body.action === 'status') return replies.status(body);
   throw new Error('Unexpected synthetic action: ' + body.action);
 }
 
-const processing = () => ({json: {ok: true, status: 'processing', submissionId: receipt, runId: 12}});
+const processing = (request = {}) => ({json: {ok: true, status: 'processing', submissionId: submissionId(request.selection || selection), runId: 12}});
 const received = () => ({json: {ok: true, status: 'received', submissionId: receipt, runId: 12, url, revision: 'a'.repeat(40)}});
 
 async function scenario(name, replies, run) {
@@ -136,7 +141,7 @@ try {
     const savedNotes = [], sentFrom = [];
     await scenario('a note typed just before Send is saved, then sent', {
       save: body => { savedNotes.push(body.selection.unspoken); return savedOk(); },
-      send: body => { sentFrom.push(body.expectedRevision); return processing(); },
+      send: body => { sentFrom.push(body.expectedRevision); return processing(body); },
       status: processing
     }, async page => {
       await page.locator('#reviewNotes').fill('Please check the title color.');
@@ -153,7 +158,7 @@ try {
     const sentFrom = [];
     await scenario('a click on Send while a save is running waits for it, then sends', {
       save: async () => { await heldSave; return savedOk(); },
-      send: body => { sentFrom.push(body.expectedRevision); return processing(); },
+      send: body => { sentFrom.push(body.expectedRevision); return processing(body); },
       status: processing
     }, async page => {
       await page.locator('#reviewNotes').fill('One more thing.');
@@ -173,7 +178,7 @@ try {
     const sent = [];
     await scenario('a second click while Send is saving first does not send twice', {
       save: async () => { await heldSave; return savedOk(); },
-      send: body => { sent.push(body.mutationId); return processing(); },
+      send: body => { sent.push(body.mutationId); return processing(body); },
       status: processing
     }, async page => {
       await page.locator('#reviewNotes').fill('Sent once.');
@@ -205,7 +210,7 @@ try {
         await saving.wait();
         return change === 'failure' ? {status: 503, json: {ok: false, error: 'store'}} : savedOk();
       },
-      send: () => { calls.push('send'); return processing(); },
+      send: body => { calls.push('send'); return processing(body); },
       status: processing
     }, async page => {
       try {
@@ -229,7 +234,7 @@ try {
     const calls = [];
     await scenario('reviewing a backup requires a deliberate Save before sending', {
       save: () => { calls.push('save'); return savedOk(); },
-      send: () => { calls.push('send'); return processing(); },
+      send: body => { calls.push('send'); return processing(body); },
       status: processing
     }, async page => {
       page.on('dialog', dialog => dialog.accept());
@@ -245,6 +250,41 @@ try {
       await send(page);
       await dialog(page).waitFor();
       assert.deepEqual(calls, ['save', 'send']);
+    });
+  }
+
+  for (const problem of ['wrong receipt', 'missing receipt', 'wrong processing ID', 'wrong status ID']) {
+    const wrong = '2026-10-31-0000000000000000', checks = [], sent = [];
+    await scenario(`an unexpected reply cannot confirm or redirect a review (${problem})`, {
+      send: body => {
+        sent.push(body.selection);
+        if (problem === 'wrong status ID') return processing(body);
+        const reply = problem === 'wrong processing ID' ? processing(body) : received();
+        reply.json.submissionId = problem === 'missing receipt' ? undefined : wrong;
+        return reply;
+      },
+      status: body => {
+        checks.push(body.submissionId);
+        const reply = received();
+        if (problem === 'wrong status ID' && checks.length === 1) reply.json.submissionId = wrong;
+        return reply;
+      }
+    }, async page => {
+      await send(page);
+      if (problem === 'wrong status ID') {
+        await page.locator('#fileStatus').filter({hasText: /processing/}).waitFor();
+        await page.locator('#sendWaitOk').click();
+        await page.locator('#btnCheckStatus').click();
+      }
+      await page.locator('#fileStatus').filter({hasText: /could not confirm.*receipt/i}).waitFor();
+      assert.equal(await page.locator('#sentHeading').isVisible(), false);
+      const pending = await page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-pending-submission-v2')));
+      assert.equal(pending.submissionId, receipt, 'check only the receipt for the saved selection');
+      if (problem !== 'wrong status ID') assert.equal(pending.runId, null, 'do not follow the unrelated run');
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#sentHeading').waitFor();
+      assert.ok(checks.length && checks.every(id => id === receipt));
+      assert.deepEqual(sent, [selection], 'the original save including its timestamp goes to review once');
     });
   }
 } finally {

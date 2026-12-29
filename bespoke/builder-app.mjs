@@ -24,7 +24,7 @@ import { openChoices } from './saved-card.mjs';
 import { askReplace, replaceEachNamed, REPLACE_STALE_NOTICE, OPEN_CONFLICT_NOTICE, CHOOSE_VERSION_NOTICE, SAVE_CONFLICT_NOTICE, REPLACE_CONFLICT_NOTICE, KEPT_CHANGES_NOTICE, RECOVERY_FULL_NOTICE } from './replace-confirm.mjs';
 import { openOutcome } from './open-outcome.mjs';
 import { recoveredDraft } from './recovered-draft.mjs';
-import { pollStep } from './send-poll.mjs';
+import { expectedSubmissionId, matchingReceipt, pollStep } from './send-poll.mjs';
 import { teacherMessage, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
 import { chipShown, formatSavedTime } from './saved-status.mjs';
 
@@ -42,6 +42,7 @@ const HANDOFF_TIMEOUT_MS = 20000;
 const HANDOFF_CONFIG_URL = './handoff-config.json';
 const SAVING_NOTICE = 'Saving the shared design…';
 const SENDING_NOTICE = 'Sending to Britt…';
+const UNCONFIRMED_RECEIPT = 'We could not confirm the receipt for this design. Choose Check review status. You do not need to send it again.';
 const COORDINATOR_REQUIRED = 'Read the note about the SPOKES Coordinator on Send and tick the box before sending.';
 const VIEW_NAMES = {title:'Title slide',divider:'Chapter divider',cards:'Text boxes',video:'Video slide',activity:'Activity'};
 const STEPS = [
@@ -71,6 +72,9 @@ let draftGeneration=0, draftWriteFailed=false;
 // A tab that lost its access may have changes newer than the browser's draft.
 // Keep a code-free copy in this tab until the same team signs back in.
 let suspendedDraft = null, remembered = false;
+// A fresh build of the form changes its timestamp. Review identity comes from
+// the service's acknowledged copy, kept only for this editing session.
+const sharedSelections = new WeakMap();
 let autosaveTimer=null, autosaveReady=false, saveAnnounceTimer=null, saveAnnounceReady=false, submissionPollTimer=null;
 const AUTOSAVE=Object.freeze({enabled:true,idleMs:30000,stepMs:1500,...(window.__bespokeAutosave||{})});
 // Capture private links before any network work, including links pasted into this tab.
@@ -1128,6 +1132,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return false;
       }
       // A reload can find our earlier save on the service and newer edits in the browser.
+      rememberSharedCopy(session, result);
       const recovered = matchesPendingSave(session.pendingSave, result);
       if (recovered) acknowledgePending(session, result);
       const outcome = openOutcome({
@@ -1187,6 +1192,23 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   const validRevision = revision => typeof revision === "string" && /^[0-9a-f]{40}$/.test(revision);
 
+  function rememberSharedCopy(session, result) {
+    if (result.selection) sharedSelections.set(session, {revision: result.revision, selection: result.selection});
+    else sharedSelections.delete(session);
+  }
+
+  async function copyForReview(session, requestedKey) {
+    const known = sharedSelections.get(session);
+    if (known?.revision === session.revision) return known.selection;
+    // An older acknowledgement may carry just the revision. Check the actual
+    // save once rather than guessing its date or sending the browser copy.
+    const result = await handoffRequest("open", {lessonId: session.lessonId, editCode: session.editCode});
+    if (!result.ok || result.access === "view" || !result.selection || result.revision !== session.revision ||
+        selectionKey(result.selection) !== requestedKey) return null;
+    rememberSharedCopy(session, result);
+    return result.selection;
+  }
+
   // An exact match includes the original time. Similar-looking work saved by another editor
   // is still a different revision and must go through the ordinary choice between versions.
   function matchesPendingSave(pending, result) {
@@ -1196,6 +1218,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function acknowledgePending(session, result) {
+    rememberSharedCopy(session, result);
     session.revision = result.revision;
     session.savedAt = result.savedAt;
     session.baseSelectionKey = session.pendingSave.selectionKey;
@@ -1303,6 +1326,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         else actionNotice(result.message || "Shared Save did not finish. Your work is still on screen. Try Save again.", "save");
         return;
       }
+      rememberSharedCopy(session, result);
       session.revision = result.revision;
       session.savedAt = result.savedAt;
       session.baseSelectionKey = requestKey;
@@ -1376,6 +1400,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function rememberReceipt(result, receipt) {
+    if (!matchingReceipt(result, receipt.submissionId) || result.status !== "received") return;
     if (ui.teamSession?.lessonId === receipt.lessonId && ui.teamSession.editCode === receipt.editCode) {
       // The key is the design that was sent, so the confirmation shows only while that design is unchanged.
       ui.teamSession.lastReceipt = {submissionId:result.submissionId, url:result.url, artifactUrl:result.artifactUrl, revision:result.revision, receivedAt:new Date().toISOString(), designKey:receipt.designKey || designKey(state.design), notes:receipt.notes ?? ""};
@@ -1405,6 +1430,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       runId: receipt.runId
     });
     if(ui.teamSession?.lessonId!==receipt.lessonId||ui.teamSession.editCode!==receipt.editCode||pendingSubmission()?.submissionId!==receipt.submissionId)return;
+    if (result.ok && !matchingReceipt(result, receipt.submissionId)) {
+      actionNotice(UNCONFIRMED_RECEIPT);
+      scheduleSubmissionPoll(receipt);
+      return;
+    }
     const step = pollStep({ result, failures, elapsedMs: receipt.sentAt ? Date.now() - receipt.sentAt : 0 });
     if (step.kind === "stopped") {
       actionNotice(result.message || "Britt’s receipt could not be checked. We will check again when this page opens.");
@@ -1439,9 +1469,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (ui.localPreview) { actionNotice("This local preview does not send review requests. Your test design and backups remain available."); return; }
     const session = requireTeamSession();
     if (!session) return;
-    const requestedKey = currentSelectionKey(), generation = draftGeneration;
+    const requestedKey = currentSelectionKey(), generation = draftGeneration, version = linkVersion;
     const stillAgreed = () => {
-      if (!currentTeam(session) || generation !== draftGeneration) return false;
+      if (!currentTeam(session) || generation !== draftGeneration || version !== linkVersion) return false;
       if (ui.autosavePaused) {
         actionNotice("Check the choices in this draft. Choose Save for the team before sending it to Britt.", "save");
         return false;
@@ -1473,50 +1503,49 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       const confirmed = await cloudSave();
       if (!confirmed || handoffBusy || !stillAgreed() || needsSave()) return;
     }
-    const existing = pendingSubmission();
-    let payload;
-    if (existing?.stage === "request" && existing.expectedRevision === session.revision && existing.selection) {
-      payload = existing.selection;
-    } else {
-      try { payload = currentSelection(); }
-      catch (err) { actionNotice("Could not send. " + err.message); return; }
-    }
-    const mutationId = existing?.stage === "request" && existing.expectedRevision === session.revision
-      ? existing.mutationId : newMutationId();
-    const pending = {
-      stage: "request",
-      lessonId: session.lessonId,
-      editCode: session.editCode,
-      expectedRevision: session.revision,
-      mutationId,
-      selection: payload,
-      designKey: designKey(state.design)
-    };
-    storePendingSubmission(pending);
+    try { currentSelection(); }
+    catch (err) { actionNotice("Could not send. " + err.message); return; }
+    const expectedRevision = session.revision;
     setHandoffBusy(true);
-    if (!followUp) openSendWait();
-    pendingNotice("Requesting Britt’s review…");
     try {
-      const result = await handoffRequest("send", pending);
-      if(ui.teamSession!==session)return;
+      const selection = await copyForReview(session, requestedKey);
+      if (!stillAgreed() || session.revision !== expectedRevision) return;
+      if (!selection) {
+        actionNotice("The shared version could not be confirmed. Open the latest team design and review the choices before sending.");
+        return;
+      }
+      let submissionId;
+      try { submissionId = await expectedSubmissionId(selection); }
+      catch {
+        actionNotice("This browser could not check the review receipt. Nothing was sent. Open your saved design in a current browser.");
+        return;
+      }
+      if (!stillAgreed() || session.revision !== expectedRevision) return;
+      const request = {lessonId: session.lessonId, editCode: session.editCode, expectedRevision, selection, mutationId: newMutationId()};
+      const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision,
+        submissionId, runId: null, designKey: designKey(state.design), notes: selection.unspoken ?? "", sentAt: Date.now()};
+      storePendingSubmission({...request, ...receipt, stage: "request"});
+      if (!followUp) openSendWait();
+      pendingNotice("Requesting Britt’s review…");
+      const result = await handoffRequest("send", request);
+      if (!currentTeam(session)) return;
       if (!result.ok) {
         actionNotice(result.message || "The review request did not finish. Your saved design is safe; choose Send to Britt to retry.");
         return;
       }
-      const receipt = {
-        stage: "receipt",
-        lessonId: session.lessonId,
-        editCode: session.editCode,
-        expectedRevision: pending.expectedRevision,
-        submissionId: result.submissionId,
-        runId: result.runId || null,
-        designKey: pending.designKey,
-        notes: pending.selection.unspoken ?? "",
-        sentAt: Date.now()
-      };
+      if (!matchingReceipt(result, submissionId)) {
+        storePendingSubmission(receipt);
+        actionNotice(UNCONFIRMED_RECEIPT);
+        scheduleSubmissionPoll(receipt);
+        return;
+      }
+      receipt.runId = result.runId || null;
       storePendingSubmission(receipt);
       if (result.status === "received") {
         rememberReceipt(result, receipt);
+      } else if (result.status === "failed") {
+        storePendingSubmission({...receipt, stage: "failed"});
+        actionNotice(result.message || "The review request failed. Your saved design is safe. Try sending again.");
       } else {
         pendingNotice("Britt’s review request is processing. This is not a receipt yet.");
         scheduleSubmissionPoll(receipt, 5000);
@@ -1661,6 +1690,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       else if (!keepWork) resetDesignForLesson(lessonId);
       state.lessonId = lessonId;
       ui.teamSession.revision = result.revision ?? null;
+      rememberSharedCopy(ui.teamSession, result);
       ui.teamSession.savedAt = result.savedAt ?? null;
       ui.teamSession.pendingSave = null;
       // Kept work has never been saved, so it has no baseline and Save still sends it.
