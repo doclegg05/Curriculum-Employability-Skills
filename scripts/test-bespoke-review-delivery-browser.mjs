@@ -10,7 +10,7 @@ import {createDevServer} from './bespoke-dev-server.mjs';
 import {browserType, tabKey} from './bespoke-test-browser.mjs';
 import {frameGaps,settle} from './bespoke-test-chrome.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type:'json'};
-import {defaultDesign,applyPreset,setFeatureStyle} from '../bespoke/builder-model.mjs';
+import {contrast,defaultDesign,applyPreset,setFeatureStyle} from '../bespoke/builder-model.mjs';
 import {submissionId} from '../netlify/functions/bespoke-handoff.mjs';
 import {designKey} from '../bespoke/showcase-model.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
@@ -70,6 +70,12 @@ try{
  // The fanned slides fill their cards: no page white wedge under the top card, nothing cut off.
  await settle(page);const fan=await frameGaps(page,'#sentView .send-frame');assert.equal(fan.length,3,'three fanned slides');for(const {name,gaps} of fan)assert.ok(gaps&&gaps.every(gap=>Math.abs(gap)<=1),`${name} fills its card: gaps ${gaps}`);
  assert.equal(await page.evaluate(()=>document.activeElement?.id),'sentHeading','entering the confirmation focuses its heading');
+ // The check is redundant with the heading. Axe leaves the symbol for manual contrast review.
+ const [ink,disc]=await page.locator('.sent-check').evaluate(el=>{
+  const css=getComputedStyle(el),paint=document.createElement('canvas').getContext('2d');
+  return [css.color,css.backgroundColor].map(value=>{paint.fillStyle=value;return paint.fillStyle;});
+ });
+ assert.ok(contrast(ink,disc)>=3,`receipt check is distinct from its background (${ink} on ${disc})`);
  assert.match(await page.locator('#sentView p').filter({hasText:'is on its way'}).textContent(),/^Your Money Management suggestion, .+, is on its way\. It is waiting for Britt's approval\.$/);
  assert.equal(await page.locator('#sentView a').count(),0,'Sent to Britt has no links');assert.equal(await page.locator('#sentDetails').count(),0,'Sent to Britt has no Details');
  // On the confirmation the receipt link lives only in Details: the page-wide receipt band steps aside.
