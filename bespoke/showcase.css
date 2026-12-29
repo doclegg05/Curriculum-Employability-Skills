@@ -41,6 +41,7 @@
 .workspace[data-stage=start] .chrome-rail,.workspace[data-stage=review] .chrome-rail{display:none!important}
 .showcase{min-width:0;font-family:"Outfit",system-ui,sans-serif;color:var(--navy)}
 .look-top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:28px;align-items:center;padding:24px clamp(16px,2vw,28px) 16px}
+.look-browse{display:none}
 /* Sized to the window height, but never so small that the side column outweighs it at short heights. */
 .look-stage{position:relative;min-width:0;width:min(100%,max(480px,calc((100dvh - 320px) * var(--show-w) / var(--show-h))));justify-self:center}
 .look-frame{position:relative;aspect-ratio:var(--show-w) / var(--show-h);overflow:hidden;border-radius:var(--radius-control);background:#fff}
@@ -70,28 +71,38 @@
 .look-chips{display:flex;flex-wrap:wrap;gap:6px}
 .look-chip{min-height:44px;padding:0 16px;border:1px solid transparent;border-radius:999px;background:var(--mist);color:var(--navy);font-size:var(--fs-sm)}
 .look-chip[aria-pressed=true]{background:var(--navy);color:#fff}
+.look-paging{display:flex;gap:8px;align-items:center;margin-left:auto}
+.look-page{width:44px;min-height:44px;border:1px solid var(--line);border-radius:var(--radius-control);background:#fff;color:var(--blue);font-size:var(--fs-lg)}
+.look-page[aria-disabled=false]:hover{background:var(--mist)}
+.look-page[aria-disabled=true]{color:var(--muted);background:var(--mist);cursor:default}
+.look-range{min-width:6em;font-size:var(--fs-sm);font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .look-paths{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:auto}
 .look-strip-cards{display:flex;gap:12px;overflow-x:auto;padding:6px 6px 8px;scroll-padding-inline:6px}
-.look-card{flex:0 0 156px;display:flex;flex-direction:column;gap:6px;padding:4px;border-radius:var(--radius-control);cursor:pointer;min-width:0}
+.look-card{position:relative;flex:0 0 156px;display:flex;flex-direction:column;gap:6px;padding:4px;border-radius:var(--radius-control);cursor:pointer;min-width:0}
 .look-card[aria-disabled=true]{cursor:default}
 .look-card:focus{outline:0}
 .look-card:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .look-thumb{border-radius:var(--radius-field);box-shadow:0 2px 8px #00133f26;outline:3px solid transparent;outline-offset:3px}
 .look-card[aria-selected=true] .look-thumb{outline-color:#d3b257}
+.look-card[aria-selected=true]::after{content:"✓";position:absolute;top:8px;left:8px;width:22px;line-height:22px;text-align:center;border-radius:50%;background:var(--navy);color:#fff;border:2px solid #fff;font-size:var(--fs-sm)}
 .look-card.is-previewing:not([aria-selected=true]) .look-thumb{outline:2px solid var(--action);outline-offset:3px}
 .look-yours .look-thumb{outline:2px dashed var(--blue);outline-offset:3px}
 .look-yours[aria-selected=true] .look-thumb{outline:3px dashed #d3b257}
-.look-card-name{font-size:var(--fs-xs);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.look-card-name{font-size:var(--fs-xs);line-height:1.3;overflow-wrap:anywhere}
 /* Laptops keep the side column beside a stage sized to the window height, so the strip shows under both. */
 @media(min-width:761px) and (max-width:1100px){
  .look-stage{width:min(100%,max(400px,calc((100dvh - 400px) * var(--show-w) / var(--show-h))))}
 }
+@media(max-width:990px){
+ .look-name{font-size:var(--fs-xl);white-space:normal}
+ .look-kicker{white-space:normal;letter-spacing:.04em}
+}
 @media(max-width:760px){
- .look-top{grid-template-columns:minmax(0,1fr);align-items:start;padding:16px}
+ .look-top{grid-template-columns:minmax(0,1fr);align-items:start;padding:8px 16px 16px;gap:16px}
+ .look-browse{display:block;justify-self:start;min-height:44px}
  .look-stage{width:100%}
- .look-name{font-size:var(--fs-xl)}
- .look-card{flex-basis:132px}
- .look-paths{margin-left:0}
+ .look-card{flex-basis:min(144px,calc(50% - 6px))}
+ .look-paths,.look-paging{margin-left:0}
 }
 
 /* ---- Make it yours: starting look, scope line, rail tags, quieter drawer ---- */

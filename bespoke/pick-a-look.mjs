@@ -76,7 +76,9 @@ function fillSide(parts, host, view) {
   parts.heading.textContent = view.heading;
   parts.name.textContent = view.name;
   parts.name.style.fontFamily = fontOf(host, view.detail);
-  parts.detail.textContent = view.detail ? `${view.detail.layout} · ${view.detail.fonts}` : 'Every choice stays editable.';
+  parts.detail.textContent = view.detail ? `${view.detail.layout} · ${view.detail.fonts}` : host.editable()
+    ? 'Choose a thumbnail below to apply a look. Every choice stays editable.'
+    : 'Point to a thumbnail below to preview a look.';
   parts.colors.replaceChildren(...(view.detail?.colors ?? []).map(color => {
     const item = make('li');
     const dot = make('span', 'look-dot');
@@ -197,26 +199,80 @@ function buildCards(host) {
 
 const visibleCards = strip => [...strip.children].filter(card => !card.hidden);
 
-function setRoving(strip) {
-  const cards = visibleCards(strip);
-  const current = cards.find(card => card.tabIndex === 0) ?? cards.find(card => card.getAttribute('aria-selected') === 'true') ?? cards[0];
-  for (const card of strip.children) card.tabIndex = card === current ? 0 : -1;
-}
-
 function filterStrip(strip, chips) {
   for (const card of strip.children) card.hidden = mood !== 'all' && Boolean(card.dataset.look) && !MOODS[mood]?.includes(card.dataset.look);
   for (const chip of chips.querySelectorAll('[data-mood]')) chip.setAttribute('aria-pressed', String(chip.dataset.mood === mood));
-  for (const card of strip.children) if (card.hidden) card.tabIndex = -1;
-  setRoving(strip);
+  const cards = visibleCards(strip);
+  const current = cards.find(card => card.getAttribute('aria-selected') === 'true') ?? cards[0];
+  for (const card of strip.children) card.tabIndex = card === current ? 0 : -1;
 }
 
-function buildMoods(host, strip) {
+// The strip also scrolls by touch and trackpad. Measure the actual cards rather than
+// assuming a particular number fit, and keep “Your design” separate from the 12 looks.
+function buildPager(strip, live) {
+  const group = make('div', 'look-paging');
+  const range = make('span', 'look-range');
+  range.id = 'lookRange';
+  const arrow = (direction, glyph) => {
+    const control = button('btn' + direction + 'Looks', 'look-page', glyph, () => move(direction), true);
+    control.title = direction + ' looks';
+    control.setAttribute('aria-label', control.title);
+    control.setAttribute('aria-controls', strip.id);
+    control.setAttribute('aria-describedby', range.id);
+    return control;
+  };
+  const back = arrow('Previous', '←'), next = arrow('Next', '→');
+  group.append(back, range, next);
+  function measure() {
+    const box = strip.getBoundingClientRect();
+    return visibleCards(strip).map(card => {
+      const r = card.getBoundingClientRect();
+      return { card, left: r.left - box.left, right: r.right - box.right };
+    });
+  }
+  function update() {
+    const cards = measure();
+    const looks = cards.filter(item => item.card.dataset.look);
+    const full = looks.filter(item => item.left >= -1 && item.right <= 1);
+    const first = looks.indexOf(full[0]) + 1, last = looks.indexOf(full.at(-1)) + 1;
+    const label = full.length ? (first === last ? first : first + '–' + last) + ' of ' + looks.length : looks.length + ' looks';
+    if (range.textContent !== label) range.textContent = label;
+    back.setAttribute('aria-disabled', String(cards[0].left >= -1));
+    next.setAttribute('aria-disabled', String(cards.at(-1).right <= 1));
+  }
+  function move(direction) {
+    const cards = measure();
+    const forward = direction === 'Next';
+    const target = forward ? cards.find(item => item.right > 1) : cards.findLast(item => item.left < -1);
+    if (!target) return;
+    // Leave space for the keyboard ring. Only move the strip, never the page or the design.
+    strip.scrollLeft += forward ? target.left - 6 : target.right + 6;
+    for (const {card} of cards) card.tabIndex = card === target.card ? 0 : -1;
+    update();
+    live.textContent = 'Showing ' + range.textContent + ' starting looks.';
+  }
+  function reveal(target = strip.querySelector('[aria-selected=true]')) {
+    const item = measure().find(item => item.card === target);
+    if (item?.left < 6) strip.scrollLeft += item.left - 6;
+    else if (item?.right > -6) strip.scrollLeft += item.right + 6;
+    update();
+  }
+  strip.addEventListener('scroll', update);
+  return { group, reveal, resize: () => reveal(document.activeElement) };
+}
+
+function buildMoods(host, strip, pager) {
   const row = make('div', 'look-moods');
   const chips = make('div', 'look-chips');
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', 'Moods');
   for (const [id, label] of [['all', `All ${host.catalog.presets.length}`], ...MOOD_ORDER.map(id => [id, MOOD_LABELS[id]])]) {
-    const chip = button('', 'look-chip', label, () => { mood = id; filterStrip(strip, chips); }, true);
+    const chip = button('', 'look-chip', label, () => {
+      mood = id;
+      filterStrip(strip, chips);
+      strip.scrollLeft = 0;
+      pager.reveal();
+    }, true);
     chip.removeAttribute('id');
     chip.dataset.mood = id;
     chips.append(chip);
@@ -225,7 +281,7 @@ function buildMoods(host, strip) {
   paths.append(button('btnBuildOwn', 'text-link', 'Build my own', () => host.buildOwn(), host.editable()),
     button('btnGuideMe', 'text-link', 'Guide me', () => host.guideMe(), host.editable()));
   if (host.canResumeGuide()) paths.append(button('btnGuideContinue', 'text-link', 'Continue guide', () => host.resumeGuide(), host.editable()));
-  row.append(chips, paths);
+  row.append(chips, pager.group, paths);
   return { row, chips };
 }
 
@@ -292,9 +348,12 @@ function previewController(parts, host, strip) {
 
 // One Escape handler for the page; it acts on whichever Pick a look is on screen.
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || event.defaultPrevented || !active?.root.isConnected || active.root.hidden) return;
+  if (event.key !== 'Escape' || event.defaultPrevented || !active?.strip.isConnected) return;
   active.restore();
 });
+// Only viewport width changes how many looks fit. Watching the strip's height here
+// would also react to every slide fitting itself inside its thumbnail.
+window.addEventListener('resize', () => { if (active?.strip.isConnected) active.resize(); });
 
 /** Draws Pick a look into root. Redrawing replaces everything inside root. */
 export function renderPickALook(root, host) {
@@ -309,18 +368,26 @@ export function renderPickALook(root, host) {
   strip.setAttribute('aria-label', 'Starting looks');
   strip.setAttribute('aria-orientation', 'horizontal');
   strip.append(...buildCards(host));
-  const moods = buildMoods(host, strip);
+  const pager = buildPager(strip, parts.live);
+  const moods = buildMoods(host, strip, pager);
   const bottom = make('div', 'look-strip');
   bottom.append(moods.row, strip);
+  top.prepend(button('btnBrowseLooks', 'text-link look-browse', 'Browse ' + host.catalog.presets.length + ' looks ↓', () => {
+    moods.chips.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    bottom.scrollIntoView({block:'center'});
+  }, true));
   parts.stage = stage;
   // An apply redraws the whole stage, so the look on the old stage is the one that fades out.
   fillStage(parts, host, appliedView(host), shownOn(root.querySelector('#lookStage')));
   const controller = previewController(parts, host, strip);
   wireStrip(strip, controller);
   filterStrip(strip, moods.chips);
+  const scroll = root.querySelector('#lookStrip')?.scrollLeft ?? 0;
   forget(root);
   root.replaceChildren(top, bottom);
-  active = { root, restore: () => controller.restore() };
+  strip.scrollLeft = scroll;
+  pager.reveal();
+  active = { strip, restore: () => controller.restore(), resize: pager.resize };
 }
 
 /** Empties root when the team leaves Pick a look. */

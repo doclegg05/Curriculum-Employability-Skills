@@ -6,7 +6,7 @@ import {createDevServer, LOCAL_PREVIEW_VIEW_CODE} from './bespoke-dev-server.mjs
 import {defaultDesign} from '../bespoke/builder-model.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {COORDINATOR_NOTE, COORDINATOR_AGREE} from '../bespoke/coordinator-note.mjs';
-import {browserType} from './bespoke-test-browser.mjs';
+import {browserType, tabKey} from './bespoke-test-browser.mjs';
 import {clickMenuItem} from './bespoke-test-navigation.mjs';
 import {chromeControls, chromeFontSizes, recordMotion, motionSeen, motionTour} from './bespoke-test-chrome.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
@@ -69,8 +69,12 @@ const openHosted = async (width, height, save = () => ({status: 409, json: {ok: 
     window.__bespokeAutosave = {enabled: false};
     if (!localStorage.getItem('bespoke-team-session-v2')) localStorage.setItem('bespoke-team-session-v2', JSON.stringify({lessonId: 'money-management', editCode: 'synthetic-send-test-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
   });
-  await context.route(HOST + '/**', async route => {
+  await context.route('**/*', async route => {
     const url = new URL(route.request().url());
+    if (url.origin !== HOST) {
+      errors.push('Unexpected request outside the intercepted showcase origin');
+      return route.abort();
+    }
     if (url.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: HOST + '/api/bespoke'}});
     if (url.pathname === '/api/bespoke') {
       const body = route.request().postDataJSON();
@@ -187,21 +191,10 @@ try {
   }
   {
     // A host that is not localhost renders the shared-save wording; the local preview renders "Save test design".
-    const context = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
-    await context.route('http://bespoke.example.test/**', async route => {
-      // The dev server only answers its own origin, so forward the request without the browser's Origin.
-      const {origin, referer, ...headers} = route.request().headers();
-      await proxyPageFile(route, server, {headers});
-    });
-    // A hosted page stays on Lesson & team until it has a team code, so this page already has one.
-    await context.addInitScript(() => {
-      window.__bespokeAutosave = {enabled: false};
-      localStorage.setItem('bespoke-team-session-v2', JSON.stringify({lessonId: 'money-management', editCode: 'synthetic-review-test-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
-    });
-    const page = await context.newPage();
-    page.on('pageerror', e => errors.push(e.message));
-    await page.goto('http://bespoke.example.test/bespoke/');
+    // Intercept the configuration too. The dev server's loopback API rejects a synthetic site's origin.
+    const {context, page} = await openHosted(1440, 900);
     await page.locator('#stage-team').waitFor();
+    await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
     assert.equal(await page.locator('#localPreviewNotice').isVisible(), false, 'this host is not the local preview');
     assert.equal((await page.locator('#btnSave').textContent()).trim(), 'Save for the team');
     await page.locator('#stage-review').click();
@@ -333,6 +326,66 @@ try {
     assert.deepEqual((await visibleLooks(page)).sort(), ['fun', 'outspoken']);
     await context.close();
     pass('moods filter the strip');
+  }
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    // No “Your design” snapshot ahead of the first look when Home is pressed.
+    const empty = await createDevServer({port: 0});
+    const {context, page} = await open(width, height, 'reduce', empty.baseUrl);
+    await page.locator('#stage-start').click();
+    const strip = page.locator('#lookStrip');
+    const fullyShown = () => strip.evaluate(row => {
+      const box = row.getBoundingClientRect();
+      return [...row.querySelectorAll('[data-look]:not([hidden])')].filter(card => {
+        const r = card.getBoundingClientRect();
+        return r.left >= box.left - 1 && r.right <= box.right + 1;
+      }).map(card => card.dataset.look);
+    });
+    if (width === 390) {
+      await page.locator('#btnBrowseLooks').click();
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.mood), 'all');
+      assert.ok((await rect(page, '#lookStrip')).bottom <= height + 1, 'Browse reaches the choices');
+    }
+    const before = (await savedDraft(page)).design;
+    const seen = new Set(await fullyShown()), ids = await visibleLooks(page);
+    const next = page.getByRole('button', {name: 'Next looks'});
+    for (let step = 0; step < ids.length && !seen.has(ids.at(-1)); step++) {
+      await next.click();
+      for (const id of await fullyShown()) seen.add(id);
+    }
+    assert.equal(seen.size, 12, 'the arrows bring every starting look fully into view');
+    assert.match(await textOf(page, '#lookRange'), /12 of 12$/);
+    assert.equal(await next.getAttribute('aria-disabled'), 'true');
+    assert.deepEqual((await savedDraft(page)).design, before, 'paging does not apply a look');
+    const last = page.locator('#preset-' + ids.at(-1));
+    await last.click();
+    assert.equal(await last.getAttribute('aria-selected'), 'true');
+    assert.ok((await fullyShown()).includes(ids.at(-1)), 'selection stays visible after rebuilding the strip');
+    await last.focus();
+    for (const [key, id] of [['Home', ids[0]], ['End', ids.at(-1)]]) {
+      await page.keyboard.press(key);
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.look), id);
+      assert.ok((await fullyShown()).includes(id), 'focused selection remains on screen');
+    }
+    if (width === 1280) {
+      await page.setViewportSize({width: 768, height: 1024});
+      await page.waitForFunction(() => {
+        const card = document.activeElement.getBoundingClientRect();
+        const row = document.getElementById('lookStrip').getBoundingClientRect();
+        return card.left >= row.left - 1 && card.right <= row.right + 1;
+      });
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.look), ids.at(-1));
+    }
+    assert.equal(await page.locator('.look-card-name').evaluateAll(labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)), true);
+    await page.getByRole('button', {name: 'Previous looks'}).click();
+    assert.ok(!(await fullyShown()).includes(ids.at(-1)));
+    await page.locator('[data-mood="bold"]').click();
+    assert.match(await textOf(page, '#lookRange'), /of 2$/);
+    await page.locator('[data-mood="all"]').click();
+    assert.equal(await strip.locator('[tabindex="0"]').getAttribute('aria-selected'), 'true', 'Tab returns to the applied look when the filter clears');
+    await context.close();
+    await empty.close();
+    pass('browse all 12 without changing the design, then keep the chosen look in view at ' + width);
   }
   {
     const {context, page} = await open(1440, 900);
@@ -468,9 +521,10 @@ try {
     const stops = [];
     while (await page.evaluate(() => document.getElementById('contextToolbar').contains(document.activeElement))) {
       stops.push(await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return {id: document.activeElement.id, left: r.left, right: r.right, top: r.top, bottom: r.bottom}; }));
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
     }
     assert.ok(stops.length >= 7, `Tab visits the toolbar fields, got ${stops.map(s => s.id).join(', ')}`);
+    assert.ok(stops.some(stop => stop.id === 'context-color-well'), 'Tab reaches the Text color button');
     for (let i = 1; i < stops.length; i++) {
       const [a, b] = [stops[i - 1], stops[i]];
       const sameRow = b.top < a.bottom && a.top < b.bottom;
