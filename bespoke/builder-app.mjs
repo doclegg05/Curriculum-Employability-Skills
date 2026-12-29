@@ -68,7 +68,7 @@ ui.moreOptions = false;
 ui.changedKinds = new Set();
 let catalog, fingerprints, selectionSchema, handoffApiBase='', handoffBusy=false, lastSavedRaw=null, storageConflict=false;
 // Replacing a draft or team invalidates pending operations against its predecessor.
-let draftGeneration=0;
+let draftGeneration=0, draftWriteFailed=false;
 let autosaveTimer=null, autosaveReady=false, saveAnnounceTimer=null, saveAnnounceReady=false, submissionPollTimer=null;
 const AUTOSAVE=Object.freeze({enabled:true,idleMs:30000,stepMs:1500,...(window.__bespokeAutosave||{})});
 let startupTeamLink=(()=>{const v=location.hash.startsWith('#team=')?location.hash.slice(6):'';if(v)history.replaceState(null,'',location.pathname+location.search);return v;})();
@@ -119,7 +119,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       const live = byId("saveLive");
       if (!live) return;
       live.textContent = "";
-      window.setTimeout(() => {
+      saveAnnounceTimer = window.setTimeout(() => {
         live.textContent = "Browser draft saved";
       }, 30);
     }, 600);
@@ -146,7 +146,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function persistTeamSession() {
-    if (!ui.teamSession) return;
+    // Never pair an older browser draft with a newer shared baseline. A reload
+    // would otherwise treat the stale draft as a new edit and autosave it.
+    if (!ui.teamSession || draftWriteFailed) return;
     try { localStorage.setItem(TEAM_SESSION_KEY, JSON.stringify(ui.teamSession)); }
     catch { /* backups remain available when storage is blocked */ }
   }
@@ -827,9 +829,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return { ...data, message: teacherMessage(data), httpStatus: res.status };
     } catch (error) {
       if (controller.signal.aborted || error?.name === "AbortError") {
-        return { ok: false, error: "timeout", message: "The shared store took too long to respond. Your browser draft is safe. Try again." };
+        return { ok: false, error: "timeout", message: "The shared store took too long to respond. Your work is still on screen. Download a backup or try again." };
       }
-      return { ok: false, error: "network", message: "Could not reach the shared store. Your browser draft is safe. Try again when you are online." };
+      return { ok: false, error: "network", message: "Could not reach the shared store. Your work is still on screen. Download a backup or try again when you are online." };
     } finally {
       window.clearTimeout(timeout);
     }
@@ -861,12 +863,19 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function keepRecoveryCopy() {
+    // An empty first visit has no work to set aside, even when storage is disabled.
+    if (isLeadSession() && lastSavedRaw === null && !storageConflict && !hasUnclaimedWork()) return true;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
+      // A view has no editable draft of its own. Preserve any editor's copy verbatim.
+      if (!isLeadSession()) {
+        if (raw) localStorage.setItem(BACKUP_KEY, raw);
+        return true;
+      }
       // A different tab may own localStorage while this tab has newer in-memory
       // choices. Preserve the actual design about to be replaced. If restoration
       // failed, retain the unreadable original instead of a default substitute.
-      if (raw || lastSavedRaw) localStorage.setItem(BACKUP_KEY, lastSavedRaw === null && raw ? raw : serializeDraft());
+      localStorage.setItem(BACKUP_KEY, storageConflict && lastSavedRaw === null && raw ? raw : serializeDraft());
       return true;
     } catch {
       fileNotice("Could not keep a browser recovery copy. Download backup before loading another design.");
@@ -943,14 +952,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       ui.autosavePaused = ui.autosavePaused || Boolean(state.legacySelection);
       noteConversion(result.selection);
       persistTeamSession();
-      storageConflict = false;
-      try {
-        lastSavedRaw = localStorage.getItem(STORAGE_KEY);
-      } catch {
-        lastSavedRaw = null;
-        storageConflict = true;
-        setSaveStatus("Browser storage unavailable");
-      }
+      acceptDraftReplacement();
       markOpened(result.selection ? clone(state.design) : null);
       render();
       if(result.selection)successNotice("Opened the latest shared design.");
@@ -1045,7 +1047,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         }
         ui.saveFailed = true;
         if (auto) setSaveStatus("Automatic save will retry");
-        else actionNotice(result.message || "Shared Save did not finish. Your browser draft is safe; try Save again.");
+        else actionNotice(result.message || "Shared Save did not finish. Your work is still on screen. Try Save again.");
         return;
       }
       session.revision = result.revision;
@@ -1068,9 +1070,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       ui.autosavePaused = false;
       if(!auto)ui.meaningfulDesign=true;
       persistTeamSession();
-      saveDraft();
+      const stored = saveDraft();
       const changedDuringSave = currentSelectionKey() !== requestKey;
-      setSaveStatus(ui.localPreview
+      if (stored) setSaveStatus(ui.localPreview
         ? (changedDuringSave ? "Newer browser changes not saved to the local test service yet" : "Local test design up to date")
         : (changedDuringSave ? "Newer browser changes not shared yet" : (auto ? "Saved to the shared design automatically" : "Shared design up to date")));
       if (!auto) {
@@ -1373,14 +1375,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       ui.autosavePaused = Boolean(state.legacySelection);
       ui.cloudConflict = null;
       persistTeamSession();
-      storageConflict = false;
-      try {
-        lastSavedRaw = localStorage.getItem(STORAGE_KEY);
-      } catch {
-        lastSavedRaw = null;
-        storageConflict = true;
-        setSaveStatus("Browser storage unavailable");
-      }
+      acceptDraftReplacement();
       if (err) err.textContent = "";
       byId("openDialog").close();
       markOpened(result.selection ? clone(state.design) : null);
@@ -1604,13 +1599,21 @@ function restoreStep(saved){
  ui.renderedStep=state.step;
  ui.guide=normalizeGuide(saved.guide,buildQuestions(catalog));
 }
+function acceptDraftReplacement(){
+ storageConflict=false;
+ try{lastSavedRaw=localStorage.getItem(STORAGE_KEY);}
+ catch{lastSavedRaw=null;}
+}
 function loadDraft(){
+ let raw;
  try{
-  const raw=localStorage.getItem(STORAGE_KEY);
+  raw=localStorage.getItem(STORAGE_KEY);
   if(!raw){
    if(localStorage.getItem('bespoke-draft-v1'))ui.restoreNote='An earlier wizard draft is still available in the original wizard. Open its backup here to migrate a copy; the original is kept.';
    return;
   }
+ }catch{return;} // A blocked read is not a corrupt draft. saveDraft reports unavailable storage.
+ try{
   const saved=JSON.parse(raw);
   if(!saved||typeof saved!=='object'||Array.isArray(saved)||!saved.design)throw new Error('Invalid draft');
   const before={...state};
@@ -1632,13 +1635,29 @@ function serializeDraft(){
 }
 function saveDraft(){
  if(!isLeadSession()||!state.design)return false;
- if(storageConflict){setSaveStatus('Draft needs recovery');return false;}
+ clearTimeout(saveAnnounceTimer);
  try{
-  if(localStorage.getItem(STORAGE_KEY)!==lastSavedRaw){storageConflict=true;fileNotice('Another tab changed this draft. Download your backup before reopening the newest browser draft.');return false;}
+  if(!storageConflict && localStorage.getItem(STORAGE_KEY)!==lastSavedRaw){
+   storageConflict=true;
+   fileNotice('Another tab changed this draft. Download your backup before reopening the newest browser draft.');
+  }
+  if(storageConflict){setSaveStatus('Draft needs recovery');return false;}
   state.stepId=STEPS[state.step].id;
-  lastSavedRaw=serializeDraft();localStorage.setItem(STORAGE_KEY,lastSavedRaw);
-  setSaveStatus(draftStatusText());queueSaveAnnouncement();scheduleAutosave(AUTOSAVE.idleMs);updateCloudChrome();return true;
- }catch{setSaveStatus('Browser storage unavailable. Download a backup.');return false;}
+  const raw=serializeDraft();
+  localStorage.setItem(STORAGE_KEY,raw);
+  // Compare the next edit with the last successful write, even after a quota error.
+  lastSavedRaw=raw;
+  if(draftWriteFailed){draftWriteFailed=false;persistTeamSession();}
+ }catch{
+  draftWriteFailed=true;
+  setSaveStatus('Browser storage unavailable. Download a backup.');
+  return false;
+ }finally{
+  // The shared badge describes the choices on screen, even if this browser cannot save them.
+  updateCloudChrome();
+  scheduleAutosave(AUTOSAVE.idleMs);
+ }
+ setSaveStatus(draftStatusText());queueSaveAnnouncement();return true;
 }
 function resetDesignForLesson(lessonId){
  draftGeneration++;ui.meaningfulDesign=false;ui.appliedLook=null;ui.lookSnapshot=null;ui.editorRole='title';const nextDesign=Model.defaultDesign(catalog);if(!keepsGuide({fromLesson:state.lessonId,toLesson:lessonId,fromDesign:state.design,toDesign:nextDesign}))ui.guide=null;ui.sharedThemeOpen=false;ui.paintScope='slide';ui.themeScope='slide';
@@ -1759,7 +1778,10 @@ function showBuilderHelp(close=false){
 }
 // A team enters its code before it builds, so its work is shared from the start. The local preview and view links have nothing to enter.
 function needsTeamCode(){return ui.mode==='edit'&&!ui.teamSession&&!ui.localPreview&&Boolean(handoffApiBase);}
-function hasUnclaimedWork(){return ui.meaningfulDesign||Boolean(state.teamName.trim()||state.spokespersonName.trim());}
+function hasUnclaimedWork(){
+ return ui.meaningfulDesign||Boolean(state.alternatives||state.legacySelection)||
+  [state.teamName,state.spokespersonName,state.spokespersonEmail,state.builderName,state.unspoken].some(value=>value.trim());
+}
 function goStage(id){if(ui.guide?.on&&id!=='slides')ui.guide={...ui.guide,on:false};state.step=stepIndex(id);render();}
 function renderTeamStage(panel){
  heading(panel,'Tell us about your team','Choose the lesson, name your team and say who speaks for it. One spokesperson saves the team’s decisions.');
@@ -2285,7 +2307,7 @@ async function init(){
  byId('openCancel').onclick=()=>byId('openDialog').close();byId('openForm').onsubmit=e=>{e.preventDefault();cloudOpen();};
  byId('btnRecoverDraft').onclick=()=>{try{const previous=localStorage.getItem(BACKUP_KEY);if(!previous||!confirm('Restore the previous browser draft? Download a backup first if you need this version.'))return;const raw=localStorage.getItem(STORAGE_KEY),current=lastSavedRaw===null&&raw?raw:serializeDraft();localStorage.setItem(STORAGE_KEY,recoveredDraft(previous));localStorage.setItem(BACKUP_KEY,current);ui.allowUnload=true;location.reload();}catch{fileNotice('Recovery is unavailable. Open a downloaded backup.');}};
  byId('btnLeaveSession').onclick=()=>{if(!confirm('Leave this session on this browser? Download a backup or save first.'))return;forgetTeamSession();try{localStorage.removeItem(STORAGE_KEY);localStorage.removeItem(BACKUP_KEY);}catch{}ui.allowUnload=true;location.reload();};
- byId('btnClear').onclick=()=>{if(!isLeadSession()||!confirm('Start a new browser draft? A recovery copy will be kept. Shared designs remain unchanged.'))return;if(!keepRecoveryCopy())return;ui.guide=null;lastSavedRaw=localStorage.getItem(STORAGE_KEY);storageConflict=false;resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();};
+ byId('btnClear').onclick=()=>{if(!isLeadSession()||!confirm('Start a new browser draft? A recovery copy will be kept. Shared designs remain unchanged.'))return;if(!keepRecoveryCopy())return;ui.guide=null;acceptDraftReplacement();resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();};
  document.querySelectorAll('#previewTabs [role=tab]').forEach(tab=>tab.onclick=()=>showView(tab.dataset.view));bindTablistKeys(byId('previewTabs'));
  const workspace=byId('workspace'),surfacePositions={design:0,preview:0};
  const sizeSurfaceNavigation=()=>{const height=document.querySelector('.surface-navigation').getBoundingClientRect().height;document.documentElement.style.setProperty('--surface-navigation-height',Math.ceil(height)+'px');};

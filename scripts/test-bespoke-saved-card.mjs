@@ -48,7 +48,7 @@ const session = (fields = {}) => JSON.stringify({lessonId: LESSON.id, editCode: 
 const server = await createDevServer({port: 0});
 
 // The fake service answers from `store`; `hooks[action]` may hold a request or replace its answer.
-async function scenario(name, {seed = {}, local = false, autosave = {enabled: false}, store = {}, hooks = {}}, run) {
+async function scenario(name, {seed = {}, local = false, blocked = false, autosave = {enabled: false}, store = {}, hooks = {}}, run) {
   const browser = await browserType.launch({headless: true});
   const context = await browser.newContext({timezoneId: 'America/New_York', locale: 'en-US', viewport: {width: 1440, height: 1000}});
   const errors = [], calls = [], unexpected = [], failedFetches = [];
@@ -57,12 +57,16 @@ async function scenario(name, {seed = {}, local = false, autosave = {enabled: fa
   const held = Object.values(hooks).flat();
   let finished = false;
   try {
-    await context.addInitScript(([entries, autosave]) => {
+    await context.addInitScript(([entries, autosave, blocked]) => {
       window.__bespokeAutosave = autosave;
+      if (blocked) {
+        Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('Disabled', 'SecurityError'); }});
+        return;
+      }
       if (sessionStorage.getItem('test-seeded')) return;
       sessionStorage.setItem('test-seeded', '1');
       for (const [key, value] of entries) localStorage.setItem(key, value);
-    }, [Object.entries(seed), autosave]);
+    }, [Object.entries(seed), autosave, blocked]);
     const answer = async (route, body) => {
       calls.push({action: body.action, lessonId: body.lessonId, expectedRevision: body.expectedRevision, at: Date.now()});
       const hook = hooks[body.action]?.shift?.();
@@ -94,7 +98,7 @@ async function scenario(name, {seed = {}, local = false, autosave = {enabled: fa
     page.setDefaultTimeout(10000);
     try {
       await page.goto(local ? server.baseUrl + '/bespoke/' : 'https://bespoke.test/bespoke/');
-      await run(page, calls);
+      await run(page, calls, data);
     } catch (error) {
       // A page file that failed to load is the likelier cause of a timeout, so say so.
       if (failedFetches.length) error.message += `\nPage files that failed to load: ${failedFetches.join('; ')}`;
@@ -221,6 +225,84 @@ try {
     await paint(page, 'accent');
     await until(() => saves(calls).length === 2, 'autosave sends the next change');
     await showsBadge(page, 'Saved');
+  });
+
+  await scenario("a temporary draft write failure allows the next edit to autosave", {
+    seed: {[SESSION_KEY]: session()}, autosave: {enabled: true, idleMs: 500, stepMs: 500}
+  }, async (page, calls, data) => {
+    await savedState(page);
+    await page.evaluate(key => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === key) {
+          window.failedDraftWrite = true;
+          throw new DOMException('Temporary write failure', 'QuotaExceededError');
+        }
+        return original.call(this, name, value);
+      };
+      window.resumeWrites = () => { Storage.prototype.setItem = original; };
+    }, DRAFT_KEY);
+    await paint(page, 'mauve');
+    assert.equal(await page.evaluate(() => window.failedDraftWrite), true);
+    await showsBadge(page, 'Changes not saved');
+    assert.match(await page.locator('#saveStatus').innerText(), /storage unavailable/i);
+    await page.evaluate(() => window.resumeWrites());
+    await paint(page, 'accent');
+    await until(() => saves(calls).length === 1, 'autosave recovers after a failed local write');
+    await showsBadge(page, 'Saved');
+    const draft = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), DRAFT_KEY);
+    assert.deepEqual(draft.design, data.selection.design);
+    assert.equal(draft.design.roles.sidebar, 'accent');
+    await page.reload();
+    await savedState(page);
+    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).design, DRAFT_KEY), draft.design);
+    assert.equal(saves(calls).length, 1, 'one autosave, no false other-tab conflict or repeat on reopen');
+  });
+
+  await scenario('a stale browser copy cannot autosave over a successful shared save after a quota error', {
+    seed: {[SESSION_KEY]: session()}, autosave: {enabled: true, idleMs: 2000, stepMs: 2000}
+  }, async (page, calls, data) => {
+    await savedState(page);
+    await page.evaluate(key => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === key) throw new DOMException('Draft cannot be saved', 'QuotaExceededError');
+        return write.call(this, name, value);
+      };
+    }, DRAFT_KEY);
+    await page.locator('#teamName').fill('Newer than the browser draft');
+    await showsBadge(page, 'Changes not saved');
+    await saveControl(page).click();
+    await showsBadge(page, 'Saved');
+    assert.equal(data.selection.team.name, 'Newer than the browser draft');
+    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).teamName, DRAFT_KEY), TEAM.name);
+    await page.reload();
+    await savedState(page);
+    assert.equal(await page.locator('#teamName').inputValue(), 'Newer than the browser draft');
+    assert.equal(saves(calls).length, 1, 'the old draft never went back to the team');
+    assert.equal(data.selection.team.name, 'Newer than the browser draft');
+  });
+
+  await scenario('blocked storage on a fresh visit still allows opening, backup and explicit shared save', {
+    blocked: true
+  }, async (page, calls, data) => {
+    await page.locator('#btnEnterTeamCode').click();
+    await page.locator('#openLesson').selectOption(LESSON.id);
+    await page.locator('#openEditCode').fill(CODE);
+    await page.locator('#openConfirm').click();
+    await savedState(page);
+    await page.locator('#teamName').fill('Only in memory');
+    await showsBadge(page, 'Changes not saved');
+    const download = page.waitForEvent('download');
+    await clickMenuItem(page, '#btnDownloadBackup');
+    const backup = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+    assert.equal(backup.team.name, 'Only in memory');
+    assert.ok(!JSON.stringify(backup).includes(CODE));
+    await saveControl(page).click();
+    await showsBadge(page, 'Saved');
+    assert.equal(saves(calls).length, 1);
+    assert.equal(data.selection.team.name, backup.team.name);
+    assert.match(await page.locator('#saveStatus').innerText(), /storage unavailable/i);
   });
 
   await scenario("state 3: an opened save shows its time, colors and the edit line", {seed: {[SESSION_KEY]: session()}}, async page => {
