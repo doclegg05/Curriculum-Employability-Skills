@@ -43,7 +43,12 @@ try{
  });
  const page=await context.newPage();page.on('console',m=>{if(m.type()==='error')console.error(m.text());});page.on('requestfailed',r=>console.error(r.url(),r.failure()));page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);await page.goto('https://bespoke.test/bespoke/');await page.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')||'null')?.alternatives?.active==='B').catch(async e=>{console.error(await page.locator('body').innerText(),errors);throw e;});
  // The team ticks the coordinator note on Send before any send can start.
- await page.locator('#stage-review').click();await page.locator('#coordinatorAgree').check();await page.locator('#stage-slides').click();
+ await page.locator('#stage-review').click();
+ assert.match(await page.locator('#sendPanel').innerText(), /Option B selected/i, 'the chosen option is visible without expanding settings');
+ assert.match(await page.locator('#sendPrivacy').innerText(), /both options.*public/i);
+ for (const id of ['reviewNotes', 'btnSendToBritt'])
+  assert.match(await page.locator('#' + id).getAttribute('aria-describedby'), /\bsendPrivacy\b/);
+ await page.locator('#coordinatorAgree').check();await page.locator('#stage-slides').click();
  await clickMenuItem(page, '#btnSend');await page.locator('#fileStatus').filter({hasText:'not a receipt yet'}).waitFor();assert.equal(await page.locator('#lastReviewReceipt').isVisible(),false);await page.locator('#sendWaitOk').click();
  // A pending send says so in the Send panel; a receipt confirmed on another stage is a toast, and the confirmation waits on Send.
  await page.locator('#stage-review').click();assert.equal(await page.locator('#sendFeedback').textContent(),'Sending to Britt…');assert.equal(await page.locator('#sentView').count(),0);
@@ -79,6 +84,10 @@ try{
  // A follow-up note: under the buttons and above Details, it edits the same notes Send used and resends through Save then Send.
  const noteBox=page.locator('#sentView #sentNote'),noteButton=page.locator('#sentView #btnSendNote'),noteLine=page.locator('#sentView #sendFeedback');
  assert.equal(await page.getByLabel('Add a note for Britt',{exact:true}).getAttribute('id'),'sentNote','the note box has a visible label');
+ assert.match(await page.locator('#sentView #sendPrivacy').innerText(), /public/i);
+ for (const control of [noteBox, noteButton])
+  assert.match(await control.getAttribute('aria-describedby'), /\bsendPrivacy\b/);
+ assert.match(await noteBox.getAttribute('aria-describedby'), /\bsendFeedback\b/);
  assert.equal(await noteBox.inputValue(),'','the box shows the notes already sent');
  assert.equal(await noteButton.textContent(),'Send note to Britt');assert.equal(await noteButton.isDisabled(),true,'nothing new to send until the note changes');
  assert.deepEqual(await page.evaluate(()=>['btnDownloadCopy','sentNote','btnSendNote'].map(id=>document.getElementById(id)).map((el,i,all)=>i===0||Boolean(all[i-1].compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))),[true,true,true],'the note sits under the buttons');

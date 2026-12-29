@@ -8,7 +8,7 @@ import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {COORDINATOR_NOTE, COORDINATOR_AGREE} from '../bespoke/coordinator-note.mjs';
 import {browserType, tabKey} from './bespoke-test-browser.mjs';
 import {clickMenuItem} from './bespoke-test-navigation.mjs';
-import {chromeControls, chromeFontSizes, recordMotion, motionSeen, motionTour} from './bespoke-test-chrome.mjs';
+import {chromeControls, chromeFontSizes, recordMotion, motionSeen, motionTour, settle} from './bespoke-test-chrome.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
 
 const server = await createDevServer({port: 0});
@@ -669,6 +669,49 @@ try {
     await context.close();
     pass('send shows the deck and a plain summary');
   }
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 680]]) {
+    const {context, page} = await openHosted(width, height);
+    await makeItOurs(page, 'plaque');
+    await page.locator('#btnTryVersion').click();
+    await page.locator('#stage-review').click();
+    await page.evaluate(() => document.fonts.ready);
+    const visibleFocus = id => page.evaluate(id => {
+      const el = document.activeElement, r = el.getBoundingClientRect();
+      return el.id === id && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }, id);
+    const summary = page.locator('#allSettings > summary');
+    assert.match(await page.locator('#sendPanel').innerText(), /Option B selected/i);
+    assert.match(await textOf(page, '#sendPrivacy'), /both options.*public/i);
+    if (width === 1280) {
+      for (const id of ['#btnSendSave', '#btnSendToBritt', '#allSettings > summary']) {
+        const r = await rect(page, id);
+        assert.ok(r.top >= 0 && r.bottom <= height, id + ' fits a school laptop');
+      }
+    } else {
+      assert.ok(await visibleFocus('sendDeckHeading'), 'focus starts above the deck');
+      await page.keyboard.press(tabKey);
+      assert.ok(await visibleFocus('btnSendSummary'));
+      await page.keyboard.press('Enter');
+      assert.ok(await visibleFocus('sendHeading'));
+    }
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => {
+      const first = document.getElementById('review-title-title'), r = first.getBoundingClientRect();
+      return r.height > 0 && first.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    assert.ok(await page.locator('.review-role dd').evaluateAll(rows => rows.every(el => el.clientWidth >= 112)),
+      'the longest label cannot squeeze a value into a column one letter wide');
+    await page.locator('#btnBackToSummary').click();
+    assert.equal(await page.locator('#allSettings').evaluate(el => el.open), false);
+    assert.ok(await visibleFocus('sendHeading'));
+    await summary.click();
+    await page.locator('#review-edit-title').press('Enter');
+    await settle(page);
+    assert.ok(await visibleFocus('role-title-primary'), 'the first editable setting is visible on arrival');
+    await context.close();
+    pass('the chosen option and first settings are easy to find at ' + width);
+  }
   {
     const {context, page} = await open(1280, 800);
     await page.locator('#stage-review').click();
@@ -730,6 +773,7 @@ try {
     assert.ok(box.height >= 44, 'Save is at least 44px tall');
     assert.equal(await textOf(page, '#btnSendSave'), 'Save test design', 'the local preview keeps its local label');
     assert.equal(await page.locator('#btnSendToBritt').isVisible(), false, 'the local preview cannot send');
+    assert.equal(await page.locator('#sendPrivacy').count(), 0, 'local saving does not publish anything');
     await page.evaluate(() => {
       window.stripShown = 0;
       new MutationObserver(() => { if (!document.getElementById('fileStatus').hidden) window.stripShown++; })

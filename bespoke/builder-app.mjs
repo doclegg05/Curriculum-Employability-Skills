@@ -557,7 +557,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   function lockViewControls() {
     if (isLeadSession()) return;
     document.querySelectorAll("#stepPanel, #allSettings").forEach((panel) => panel.querySelectorAll("input, select, textarea, button").forEach((el) => {
-      if (["btnBack","btnNext","btnNextRole"].includes(el.id) || el.dataset.editorRole || el.dataset.scopeRole || el.id.startsWith("review-preview-") || el.id.startsWith("review-edit-")) return;
+      if (["btnBack","btnNext","btnNextRole","btnBackToSummary"].includes(el.id) || el.dataset.editorRole || el.dataset.scopeRole || el.id.startsWith("review-preview-") || el.id.startsWith("review-edit-")) return;
       el.disabled = true;
       el.setAttribute("aria-disabled", "true");
     }));
@@ -2476,7 +2476,9 @@ function showRoleEditor(kind,section='background',field='primary'){
  if(ui.guide)ui.guide={...ui.guide,on:false};
  ui.roleSections||={};ui.roleSections['section-'+kind+'-'+section]=true;ui.editorRole=kind;ui.focusStyleField=field;state.step=stepIndex('slides');state.previewView=kind;
  byId('workspace').dataset.activeSurface='design';document.querySelectorAll('#surfaceSwitcher [role=tab]').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.surface==='design')));
- render();const sectionId='section-'+kind+'-'+section;ui.roleSections[sectionId]=true;if(byId(sectionId))byId(sectionId).open=true;(byId('role-'+kind+'-'+field)||byId(sectionId)?.querySelector('summary'))?.focus();
+ render();const sectionId='section-'+kind+'-'+section;ui.roleSections[sectionId]=true;if(byId(sectionId))byId(sectionId).open=true;
+ const target=byId('role-'+kind+'-'+field)||byId(sectionId)?.querySelector('summary');
+ target?.focus({preventScroll:true});target?.scrollIntoView({block:'center',inline:'nearest'});
 }
 function roleSection(panel,kind,id,label,description,{open=false}={}){
  const details=document.createElement('details');details.className='role-section';details.id='section-'+kind+'-'+id;details.dataset.roleSection=details.id;
@@ -2633,6 +2635,7 @@ function sendHost(){
  const look=knownLook(ui.appliedLook),near=()=>compareDesign(fingerprints,state.design,catalog)[0];
  return {
   catalog,Model,design:()=>state.design,options:design=>renderOptions(design),editable:()=>isLeadSession(),localPreview:ui.localPreview,
+  activeOption:()=>state.alternatives?.active,
   look:()=>look&&lookDetail(catalog,look),changes:()=>look?designChanges(catalog,Model,state.design,look):[],
   similarity:()=>{const n=near();return n?{shared:n.shared,total:n.total}:null;},
   fillSimilarityDetails:el=>{el.innerHTML=similarityDetails(compareDesign(fingerprints,state.design,catalog));},
@@ -2769,6 +2772,14 @@ function updatePreview(design=state.design,{quick=false}={}){
 // Advisory notes fold into one line under the slide; the summary opens today's full text.
 function showNoteCount(count){byId('readabilityDetails').hidden=!count;byId('readabilitySummary').textContent=count+' readability '+(count===1?'note':'notes');}
 function showView(view){if(onStage('slides')){ui.editorRole=view;}state.previewView=view;ui.previewPinned=true;if(ui.sharedThemeOpen||onStage('slides'))render(false);else{updatePreview();saveDraft();}}
+function focusStage(){
+ let target=byId('stepPanel');
+ if(onStage('start'))target=byId('lookStageHeading');
+ else if(onStage('review'))target=byId('sentHeading')||(byId('sendDeckHeading')?.offsetHeight?byId('sendDeckHeading'):byId('sendHeading'));
+ else if(byId('workspace').dataset.options==='false')target=matchMedia('(max-width:760px)').matches?byId('startingFrom'):byId('selectedElement');
+ target?.focus({preventScroll:true});
+ if(target&&target.id!=='stepPanel')target.scrollIntoView({block:'nearest',inline:'nearest'});
+}
 function render(focus=true){
  // Every route between stages ends here, so this one check holds them all at the code.
  if(needsTeamCode()&&!onStage('team')){state.step=stepIndex('team');openOpenDialog();}
@@ -2789,7 +2800,7 @@ function render(focus=true){
  byId('workspace').dataset.options=String(ui.moreOptions||!onStage('slides')||Boolean(ui.guide?.on));
  syncStageChrome(STEPS[state.step].id);buildStepper();renderPanel();byId('stepPanel').querySelectorAll('details[id]').forEach(d=>{if(!d.dataset.roleSection&&d.id!=='sharedTheme'&&openDetails.has(d.id))d.open=openDetails.get(d.id);});syncAccessChrome();lockViewControls();updatePreview();updateUndo();reviewTools?.refresh();
  if(isLeadSession()){if(ui.skipNextLocalSave)ui.skipNextLocalSave=false;else saveDraft();if(changed)scheduleAutosave(AUTOSAVE.stepMs);}
- if(focus&&changed)(onStage('start')?byId('lookStageHeading'):onStage('review')?byId('sentHeading')||byId('sendHeading'):byId('workspace').dataset.options==='false'?byId('selectedElement'):byId('stepPanel'))?.focus({preventScroll:true});
+ if(focus&&changed)focusStage();
  // Restore a replaced control, but leave an explicit move to the next question intact.
  else if(activeId&&document.activeElement===document.body)byId(activeId)?.focus({preventScroll:true});
 }

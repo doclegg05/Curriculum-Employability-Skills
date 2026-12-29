@@ -133,6 +133,7 @@
 .workspace[data-stage=review] .slide-rail,.workspace[data-stage=review] .preview-pane,.workspace[data-stage=review] .inspector-followup{display:none!important}
 .surface-navigation:has(+ .workspace[data-stage=review]){display:none}
 .send-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,380px);gap:26px;align-items:start;padding:22px clamp(16px,2vw,28px)}
+.send-overview{display:none}
 .send-deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:start}
 .send-slide{position:relative;min-width:0}
 .send-slide:first-child{grid-column:span 2;grid-row:span 2}
@@ -153,6 +154,7 @@
 .send-rows dd{margin:0}
 .send-notes{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);font-weight:500}
 .send-notes textarea{min-height:64px;padding:8px;border:1px solid #8f9eaf;border-radius:var(--radius-control);font-weight:400;resize:vertical}
+.send-privacy{margin:0;font-size:var(--fs-sm);line-height:1.4;color:var(--navy)}
 .send-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .send-actions .btn{min-height:44px}
 .send-feedback{margin:0;font-size:var(--fs-sm);text-align:right}
@@ -168,10 +170,13 @@
 .send-coordinator p{margin:0}
 .send-agree{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:500}
 .send-agree input{width:22px;height:22px;flex:none}
-.send-all>summary{display:flex;align-items:center;min-height:44px;font-size:var(--fs-sm);font-weight:500;color:var(--blue)}
+.send-all>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:var(--radius-control);background:var(--mist);font-size:var(--fs-sm);font-weight:500;color:var(--blue);scroll-margin-top:10px;cursor:pointer}
+.send-all>summary::-webkit-details-marker{display:none}
+.send-all>summary::before{content:"";width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg)}
+.send-all[open]>summary::before{transform:translateY(-2px) rotate(45deg)}
+.send-all>summary:hover{text-decoration:underline;text-underline-offset:3px}
+#btnBackToSummary{margin-top:16px}
 .send-all-body{padding-top:8px;font-size:var(--fs-sm)}
-.send-all-body .review-role dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px}
-.send-all-body .review-role dd{margin:0}
 .send-sent-note{margin:0;padding:8px 10px;border-radius:var(--radius-control);background:var(--mist);font-size:var(--fs-sm);line-height:1.4}
 /* After Send: three of the team's slides fanned out beside the confirmation. */
 .sent-view{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:40px;padding:30px clamp(16px,4vw,50px);background:radial-gradient(ellipse at 30% 50%,#d3b2572e,transparent 60%)}
@@ -203,6 +208,9 @@
 }
 @media(max-width:1100px){
  .send-body{grid-template-columns:minmax(0,1fr)}
+ .send-overview{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;margin-bottom:-14px}
+ .send-overview h2{margin:0;font-size:var(--fs-md)}
+ .send-overview .text-link{min-height:44px;font-size:var(--fs-sm)}
  .sent-view{grid-template-columns:minmax(0,1fr);gap:16px}
  .sent-fan{max-width:560px;width:100%;justify-self:center}
 }
