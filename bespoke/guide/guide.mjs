@@ -9,6 +9,7 @@ export function createGuide(host) {
   const all = buildQuestions(catalog);
   const byId = byIdMap(all);
   let lastIndex = -1;
+  let announcement;
   let moreFor = null;
   let focusHeading = false;
 
@@ -53,11 +54,18 @@ export function createGuide(host) {
       host.setView(q.view);
       const moved = lastIndex !== guide.index;
       lastIndex = guide.index;
-      renderGuide(panel, { guide, q, byId, catalog, host, actions, Model, moreOpen: moreFor === q.id });
+      const revealQuestion = moved || focusHeading || !panel.querySelector('.guide-head');
+      renderGuide(panel, { guide, q, byId, catalog, host, actions, Model, moreOpen: moreFor === q.id, revealQuestion });
       // The preview writes its own live text during render, so announce the question just after it.
       if (focusHeading) { focusHeading = false; panel.querySelector('h1')?.focus({ preventScroll: true }); }
       const place = sectionProgress(guide, byId);
-      if (moved) setTimeout(() => host.announce(`${place.label}, question ${place.number} of ${place.total}: ${questionCopy(q).title}`), 60);
+      if (moved) {
+        clearTimeout(announcement);
+        announcement = setTimeout(() => {
+          if (!get()?.on || !panel.querySelector('.guide-count')?.getClientRects().length) return;
+          host.announce(`${place.label}, question ${place.number} of ${place.total}: ${questionCopy(q).title}`);
+        }, 60);
+      }
     }
   };
 }

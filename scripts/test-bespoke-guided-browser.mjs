@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserType } from './bespoke-test-browser.mjs';
+import { browserType, tabKey } from './bespoke-test-browser.mjs';
+import { settle } from './bespoke-test-chrome.mjs';
 import { createDevServer } from './bespoke-dev-server.mjs';
 import * as Model from '../bespoke/builder-model.mjs';
 import { pixelDifference } from './bespoke-pixel-check.mjs';
@@ -55,6 +56,10 @@ const draft = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('bes
 const design = async (page) => (await draft(page)).design;
 const heading = (page) => page.locator('#stepPanel h1').first().innerText();
 const count = (page) => page.locator('.guide-count').innerText();
+const inView = locator => locator.evaluate(el => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+});
 async function startGuide(page) {
   await page.locator('#stage-start').click();
   await page.locator('#btnGuideMe').click();
@@ -444,8 +449,45 @@ try {
     await page.waitForFunction(() => /^Title slide, question \d+ of \d+: Logo position$/.test(document.getElementById('liveRegion').textContent));
     await walkTo(page, 'Box layout');
     await page.locator('.guide-sample').first().focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey);
     assert.equal(await page.evaluate(() => document.activeElement.closest('.guide-thumb') === null && document.activeElement.matches('.guide-sample, #btnGuideBack, #btnGuideNext, #btnGuideSkip, #btnGuideExit')), true, 'Tab goes to the next control, never into a thumbnail');
+  });
+
+  await scenario('the pinned buttons never cover the focused layout, and the preview stays in view', async ({makePage}) => {
+    const page = await makePage();
+    await page.setViewportSize({width: 1280, height: 720});
+    await startGuide(page);
+    await walkTo(page, 'Title layout');
+    const choices = page.locator('.guide-sample');
+    await choices.first().focus();
+    for (let i = 0; i < 12; i++) {
+      if (i) await page.keyboard.press(tabKey);
+      await settle(page);
+      assert.ok(await choices.nth(i).evaluate(el => el === document.activeElement), `Tab reaches choice ${i + 1}`);
+      assert.ok(await inView(choices.nth(i)), `choice ${i + 1} is clear of the pinned navigation`);
+    }
+    await page.keyboard.press('Enter');
+    await settle(page);
+    assert.ok(await inView(choices.last()), 'the last layout is still in view after the redraw');
+    assert.ok(await inView(page.locator('#modelStage > .bespoke-slide')), 'the team can see the result');
+  });
+
+  await scenario('returning from phone Preview reopens the current question and shows the exit destination', async ({makePage}) => {
+    const page = await makePage({mobile: true});
+    await startGuide(page);
+    await walkTo(page, 'Title layout');
+    await page.locator('#surface-preview').click();
+    await page.locator('#stage-start').click();
+    await page.locator('#btnGuideContinue').click();
+    await settle(page);
+    assert.equal(await page.locator('#surface-design').getAttribute('aria-selected'), 'true');
+    assert.equal(await heading(page), 'Title layout');
+    assert.ok(await inView(page.locator('#stepPanel h1')));
+    assert.ok(await inView(page.locator('#btnGuideNext')));
+    assert.ok((await page.locator('.guide-section[aria-current]').boundingBox()).height >= 44);
+    await page.locator('#btnGuideExit').click();
+    await settle(page);
+    assert.ok(await inView(page.locator('#editor-title')));
   });
 
   await scenario('the team question fills in, saves, can be returned to, and a draft left there reopens', async ({ makePage }) => {
@@ -486,9 +528,26 @@ try {
     await page.waitForTimeout(200);
     await page.evaluate(() => { document.getElementById('liveRegion').textContent = ''; });
     await page.locator('.guide-sample').first().focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey);
+    await page.keyboard.press(tabKey);
     assert.equal(await page.evaluate(() => document.getElementById('liveRegion').textContent), '', 'previewing by focus stays silent');
+  });
+
+  await scenario('rapid navigation announces only the current question', async ({makePage}) => {
+    const page = await makePage();
+    await startGuide(page);
+    await page.evaluate(() => {
+      const live = document.getElementById('liveRegion');
+      window.questions = [];
+      new MutationObserver(() => {
+        if (/question \d+ of/.test(live.textContent)) window.questions.push(live.textContent);
+      }).observe(live, {childList: true, subtree: true, characterData: true});
+      document.getElementById('btnGuideNext').click();
+      document.getElementById('btnGuideNext').click();
+    });
+    assert.equal(await heading(page), 'Fonts');
+    await page.waitForFunction(() => window.questions.some(text => text.endsWith(': Fonts')));
+    assert.equal(await page.evaluate(() => window.questions.length), 1);
   });
 } finally {
   await browser.close();

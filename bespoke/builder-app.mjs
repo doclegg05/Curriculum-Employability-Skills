@@ -2789,7 +2789,9 @@ function render(focus=true){
  byId('workspace').dataset.options=String(ui.moreOptions||!onStage('slides')||Boolean(ui.guide?.on));
  syncStageChrome(STEPS[state.step].id);buildStepper();renderPanel();byId('stepPanel').querySelectorAll('details[id]').forEach(d=>{if(!d.dataset.roleSection&&d.id!=='sharedTheme'&&openDetails.has(d.id))d.open=openDetails.get(d.id);});syncAccessChrome();lockViewControls();updatePreview();updateUndo();reviewTools?.refresh();
  if(isLeadSession()){if(ui.skipNextLocalSave)ui.skipNextLocalSave=false;else saveDraft();if(changed)scheduleAutosave(AUTOSAVE.stepMs);}
- if(focus&&changed)(onStage('start')?byId('lookStageHeading'):onStage('review')?byId('sentHeading')||byId('sendHeading'):byId('workspace').dataset.options==='false'?byId('selectedElement'):byId('stepPanel'))?.focus({preventScroll:true});else if(activeId)byId(activeId)?.focus({preventScroll:true});
+ if(focus&&changed)(onStage('start')?byId('lookStageHeading'):onStage('review')?byId('sentHeading')||byId('sendHeading'):byId('workspace').dataset.options==='false'?byId('selectedElement'):byId('stepPanel'))?.focus({preventScroll:true});
+ // Restore a replaced control, but leave an explicit move to the next question intact.
+ else if(activeId&&document.activeElement===document.body)byId(activeId)?.focus({preventScroll:true});
 }
 function setupRecoveryMenu(){
  const menu=byId('filesRecovery'),trigger=menu.querySelector('summary');
@@ -2798,6 +2800,10 @@ function setupRecoveryMenu(){
  document.addEventListener('pointerdown',event=>{if(menu.open&&!menu.contains(event.target))close(false);});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu.open){event.preventDefault();close(true);}});
  document.addEventListener('focusin',event=>{if(menu.open&&!menu.contains(event.target))close(false);});
+}
+function selectGuideSurface(surface){
+ byId('workspace').dataset.activeSurface=surface;
+ for(const tab of byId('surfaceSwitcher').querySelectorAll('[role=tab]'))tab.setAttribute('aria-selected',String(tab.dataset.surface===surface));
 }
 function guideHost(){
  return {
@@ -2813,9 +2819,13 @@ function guideHost(){
   preview:trial=>updatePreview(trial||state.design,{quick:true}),
   setView:view=>{state.previewView=view;ui.previewPinned=false;},
   rerender:()=>render(false),
-  openGuide:()=>{state.step=stepIndex('slides');render();},
+  openGuide:()=>{selectGuideSurface('design');state.step=stepIndex('slides');render();},
   finish:()=>goStage('review'),
-  exitToEditor:kind=>{ui.moreOptions=true;ui.editorRole=kind;ui.focusStyleField=null;state.previewView=kind;goStage('slides');byId('editor-'+kind)?.focus({preventScroll:true});},
+  exitToEditor:kind=>{
+   ui.moreOptions=true;ui.editorRole=kind;ui.focusStyleField=null;state.previewView=kind;goStage('slides');
+   const tab=byId('editor-'+kind);
+   tab?.focus({preventScroll:true});tab?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },
   announce:text=>{const live=byId('liveRegion');if(live)live.textContent=text;},
   renderTeam:el=>renderTeam(el),
   renderBoxSamples:el=>state.design.samples.boxes.forEach((value,i)=>addSampleField(el,'box-'+i,'Box '+(i+1)+(i>=Number(state.design.slides.cards.count)?' (kept in draft)':''),value)),
@@ -2883,11 +2893,22 @@ async function init(){
   ui.guide=null;acceptDraftReplacement();resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();
  };
  document.querySelectorAll('#previewTabs [role=tab]').forEach(tab=>tab.onclick=()=>showView(tab.dataset.view));bindTablistKeys(byId('previewTabs'));
- const workspace=byId('workspace'),surfacePositions={design:0,preview:0};
+ const workspace=byId('workspace');
+ let questionScroll=0;
  const sizeSurfaceNavigation=()=>{const height=document.querySelector('.surface-navigation').getBoundingClientRect().height;document.documentElement.style.setProperty('--surface-navigation-height',Math.ceil(height)+'px');};
  new ResizeObserver(sizeSurfaceNavigation).observe(document.querySelector('.surface-navigation'));sizeSurfaceNavigation();
  watchCanvasFit();
- document.querySelectorAll('#surfaceSwitcher [role=tab]').forEach(tab=>tab.onclick=()=>{surfacePositions[workspace.dataset.activeSurface]=workspace.scrollTop;workspace.dataset.activeSurface=tab.dataset.surface;workspace.scrollTop=surfacePositions[tab.dataset.surface];document.querySelectorAll('#surfaceSwitcher [role=tab]').forEach(t=>t.setAttribute('aria-selected',String(t===tab)));previewEditor.refresh();});bindTablistKeys(byId('surfaceSwitcher'));
+ document.querySelectorAll('#surfaceSwitcher [role=tab]').forEach(tab=>tab.onclick=()=>{
+  const surface=tab.dataset.surface;
+  if(surface===workspace.dataset.activeSurface)return;
+  if(surface==='preview')questionScroll=window.scrollY;
+  selectGuideSurface(surface);previewEditor.refresh();
+  if(surface==='design')window.scrollTo(0,questionScroll);
+  else {
+   const stage=byId('modelStage').getBoundingClientRect(),top=byId('surfaceSwitcher').offsetHeight+12;
+   if(stage.top<top||stage.bottom>innerHeight)window.scrollBy(0,stage.top-top);
+  }
+ });bindTablistKeys(byId('surfaceSwitcher'));
  window.addEventListener('storage',checkBrowserAccess);
  window.addEventListener('beforeunload',event=>{if(ui.allowUnload||!isLeadSession()||!hasUnsavedTeamWork())return;runAutosave();event.preventDefault();event.returnValue='';});
  await startPage();saveAnnounceReady=true;

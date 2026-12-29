@@ -147,9 +147,32 @@ function recapBody(ctx) {
   return body;
 }
 
+// The guide scrolls with the page. Native Tab scrolling does not reserve
+// space for the pinned Next row or the phone's Design / Preview switch.
+function keepInView(target, footer, question = false) {
+  requestAnimationFrame(() => {
+    if (!target.isConnected || !target.getClientRects().length) return;
+    if (!question && target !== document.activeElement) return;
+    const pinned = [...document.querySelectorAll('.app-bar, .surface-navigation')]
+      .filter(el => getComputedStyle(el).position === 'sticky')
+      .reduce((height, el) => height + el.offsetHeight, 0);
+    const top = pinned + 10, bottom = innerHeight - footer.offsetHeight - 10;
+    const r = target.getBoundingClientRect();
+    if (question) {
+      // Show the prompt and room for a first choice after Next, Back or a jump.
+      const prompt = target.nextElementSibling?.getBoundingClientRect();
+      if (r.top < top || (prompt?.bottom ?? r.bottom) + 60 > bottom) window.scrollBy(0, r.top - top);
+    } else if (r.top < top) window.scrollBy(0, r.top - top);
+    else if (r.bottom > bottom) window.scrollBy(0, Math.min(r.top - top, r.bottom - bottom));
+  });
+}
+
 export function renderGuide(panel, ctx) {
   const body = ctx.q.kind === 'recap' ? recapBody(ctx) : questionBody(ctx);
-  panel.replaceChildren(progress(ctx), ...body, nav(ctx));
+  const head = progress(ctx), footer = nav(ctx);
+  for (const part of [head, ...body]) part.addEventListener('focusin', event => keepInView(event.target, footer));
+  panel.replaceChildren(head, ...body, footer);
   if (ctx.q.kind === 'team') ctx.host.renderTeam(panel.querySelector('.start-team'));
   fitThumbnails(panel);
+  if (ctx.revealQuestion) keepInView(body[0], footer, true);
 }
