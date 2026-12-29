@@ -363,6 +363,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     return {session, raw, owner};
   }
 
+  // A missing key is safe to replace. A failed read might hide another
+  // team's only copy. A browser with storage disabled can still work in memory.
+  function cannotCheckDraft(stored) {
+    if (stored.raw !== undefined) return false;
+    if (stored.session || ui.mode === "locked-draft") return true;
+    try { return Boolean(window.localStorage); }
+    catch { return false; }
+  }
+
   function restoreTeamSession(saved) {
     if (!saved) return null;
     try {
@@ -2090,7 +2099,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       const fromView = !isLeadSession();
       const stored = fromView ? storedEditor() : null;
       const owner = stored?.owner;
-      if (ui.mode === "locked-draft" && stored.raw === undefined) return problem("This browser could not check your draft. Reopen this tab before trying again.");
+      if (fromView && cannotCheckDraft(stored)) return problem("This browser could not check your previous draft. Your work was left unchanged. Try Open again or use a different browser.");
       if (owner && owner !== lessonId) return problem("This browser has a private draft for a different lesson. Enter that team’s code or use a different browser for this team.");
       if (fromView) loadEditor(stored);
       const blocked = message => {

@@ -501,6 +501,53 @@ try {
     assert.equal(calls.some(call => call.action !== 'open'), false);
   });
 
+  for (const fromView of [true, false]) {
+    await scenario(`a failed draft read cannot lose edits when opening another team from a ${fromView ? 'view' : 'new link'}`, {}, async (context, calls, open) => {
+      const page = await open(TEAM_LINK);
+      await saved(page);
+      await page.locator('#teamName').fill('Only in the browser');
+      const original = await stored(page, DRAFT);
+      assert.equal(original.teamName, 'Only in the browser');
+      const failOnce = key => {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (name) {
+          if (this === localStorage && name === key) {
+            Storage.prototype.getItem = get;
+            throw new DOMException('Read unavailable', 'SecurityError');
+          }
+          return get.call(this, name);
+        };
+      };
+      let target;
+      if (fromView) {
+        await link(page, '#view=money-management.' + VIEW);
+        await page.locator('#btnViewRefresh').waitFor();
+        await clickMenuItem(page, '#btnOpen');
+        await page.locator('#openLesson').selectOption('goal-setting');
+        await page.locator('#openEditCode').fill(OTHER);
+        await page.evaluate(failOnce, DRAFT);
+        await page.locator('#openConfirm').click();
+        target = page;
+      } else {
+        await context.addInitScript(failOnce, DRAFT);
+        target = await open(OTHER_LINK);
+      }
+      await target.waitForFunction(() => /could not check/i.test(document.querySelector('#openError').textContent) ||
+        document.querySelector('#teamName')?.value === 'Another team');
+      assert.deepEqual(await stored(target, DRAFT), original);
+      assert.equal((await stored(target, SESSION_KEY)).lessonId, 'money-management');
+      assert.match(await target.locator('#openError').innerText(), /could not check.*draft/i);
+      await target.locator('#openLesson').selectOption('goal-setting');
+      await target.locator('#openEditCode').fill(OTHER);
+      await target.locator('#openConfirm').click();
+      await target.locator('#openDialog').waitFor({state: 'hidden'});
+      await saved(target);
+      assert.equal((await stored(target, DRAFT)).teamName, 'Another team');
+      assert.equal((await stored(target, PREVIOUS)).teamName, original.teamName);
+      assert.ok(calls.every(call => call.action === 'open'));
+    });
+  }
+
   await scenario('blocked session storage cannot pair a different draft with the old code', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);
     await saved(page);
