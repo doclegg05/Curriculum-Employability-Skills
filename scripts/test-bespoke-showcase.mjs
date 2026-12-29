@@ -14,8 +14,8 @@ import {proxyPageFile} from './bespoke-test-proxy.mjs';
 const server = await createDevServer({port: 0});
 const browser = await browserType.launch({headless: true});
 const errors = [];
-const open = async (width, height = 900, reducedMotion = 'reduce', baseUrl = server.baseUrl) => {
-  const context = await browser.newContext({viewport: {width, height}, reducedMotion});
+const open = async (width, height = 900, reducedMotion = 'reduce', baseUrl = server.baseUrl, mobile = false) => {
+  const context = await browser.newContext({viewport: {width, height}, reducedMotion, ...(mobile && {isMobile: true, hasTouch: true})});
   await context.addInitScript(() => { window.__bespokeAutosave = {enabled: false}; });
   await recordMotion(context);
   const page = await context.newPage();
@@ -385,6 +385,8 @@ try {
     await last.click();
     assert.equal(await last.getAttribute('aria-selected'), 'true');
     assert.ok((await fullyShown()).includes(ids.at(-1)), 'selection stays visible after rebuilding the strip');
+    const clicked = await rect(page, '#preset-' + ids.at(-1));
+    assert.ok(clicked.top >= 0 && clicked.bottom <= height, `${width}: the clicked card and its label stay in the window, ${JSON.stringify(clicked)}`);
     await last.focus();
     for (const [key, id] of [['Home', ids[0]], ['End', ids.at(-1)]]) {
       await page.keyboard.press(key);
@@ -392,7 +394,7 @@ try {
       assert.equal(await page.evaluate(() => document.activeElement.dataset.look), id);
       assert.ok((await fullyShown()).includes(id), 'focused selection remains on screen');
       const box = await rect(page, '#preset-' + id);
-      assert.ok(box.top >= -1 && box.bottom <= height + 1, `${width}: the applied look stays visible vertically after the strip redraws`);
+      assert.ok(box.top >= -1 && box.bottom <= height + 1, `${width}: the applied look stays visible vertically after ${key} and Enter, ${JSON.stringify(box)}`);
       const ring = await page.evaluate(() => {
         const style = getComputedStyle(document.activeElement);
         return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
@@ -518,6 +520,21 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'no sideways page scroll on a phone');
     await context.close();
     pass('phone width stacks');
+  }
+  {
+    const {context, page} = await open(390, 844, 'reduce', server.baseUrl, true);
+    await page.locator('#stage-start').tap();
+    await page.locator('#btnBrowseLooks').tap();
+    const next = page.locator('#btnNextLooks');
+    for (let step = 0; step < 12 && await next.getAttribute('aria-disabled') === 'false'; step++) await next.tap();
+    const last = page.locator('#lookStrip > [data-look]').last();
+    await last.tap();
+    await settle(page);
+    assert.equal(await last.getAttribute('aria-selected'), 'true');
+    const box = await last.boundingBox();
+    assert.ok(box && box.y >= 5 && box.y + box.height <= 844 - 5, 'the tapped card, label and focus ring stay in view');
+    await context.close();
+    pass('touch selection keeps the last look on screen');
   }
   {
     for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768]]) {

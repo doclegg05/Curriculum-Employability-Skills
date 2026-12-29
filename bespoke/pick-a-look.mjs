@@ -178,7 +178,13 @@ function option(host, { id, look, label, design, selected, onApply }) {
   card.tabIndex = -1;
   card.append(thumbnail(host, design), make('span', 'look-card-name', label));
   card.preview = { design, name: label, look };
-  card.apply = () => { if (host.editable()) onApply(); };
+  card.apply = () => {
+    if (!host.editable()) return;
+    onApply();
+    // Applying replaces the strip. Its temporary loss of height can move
+    // even a tapped card below the window. Reveal the replacement by ID.
+    document.getElementById(id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
   return card;
 }
 
@@ -299,10 +305,6 @@ function stripKeys(event, strip) {
   } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     card.apply();
-    // Applying replaces the strip. A shorter page during the redraw can
-    // move the replacement card below the window on a phone.
-    const focused = document.activeElement;
-    if (focused?.id === card.id) focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
 
