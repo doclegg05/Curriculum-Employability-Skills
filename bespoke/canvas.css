@@ -42,7 +42,7 @@
 .save-chip:empty{display:none}
 
 /* Menu: one place for everything that is not a primary action. */
-.more-menu-list{right:0;left:auto;width:270px;max-height:calc(100dvh - 80px);overflow:auto}
+.more-menu-list{right:0;left:auto;width:270px;max-height:max(56px,calc(100dvh - var(--menu-offset,80px)));overflow:auto}
 .more-menu-list .menu-status{margin:0 0 4px;padding:8px 12px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:var(--fs-xs);line-height:1.45}
 .more-menu-list .menu-status:empty{display:none}
 .more-menu-list .btn{justify-content:flex-start;min-height:44px;padding:12px;border:0;border-radius:0;background:#fff;color:var(--navy);font-size:var(--fs-sm);font-weight:400}

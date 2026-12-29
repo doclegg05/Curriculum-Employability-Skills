@@ -288,6 +288,29 @@ try {
     pass(`${width}px top bar and menu fit the screen`);
   }
   {
+    const {context, page} = await open(390);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.addStyleTag({content: 'html{font-size:32px!important}'});
+    await page.locator('#stage-slides').click();
+    await openMoreMenu(page);
+    await page.locator('.menu-recent summary').click();
+    for (const [width, height] of [[390, 844], [320, 568], [683, 384]]) {
+      await page.setViewportSize({width, height});
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const menu = await rect(page, '.more-menu-list');
+      assert.ok(menu.top >= 0 && menu.bottom <= height, `${width}: the menu fits below the wrapped header`);
+      for (const id of ['btnOpenBackup', 'btnClear', 'legacyWizard', 'btnHelp']) {
+        await page.locator('#' + id).focus();
+        const item = await rect(page, '#' + id);
+        assert.ok(item.top >= menu.top && item.bottom <= menu.bottom, `${width}: ${id} is fully visible on focus`);
+      }
+    }
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#filesRecovery > summary').evaluate(e => document.activeElement === e));
+    await context.close();
+    pass('all More actions stay in reach after text enlargement and rotation');
+  }
+  {
     // Finding the way (review of 2026-11-18), on a school laptop's screen: a forward button on Make it yours,
     // toasts clear of the stage pills, and a slide that stays put when the selection changes.
     const context = await browser.newContext({viewport: {width: 1366, height: 768}, reducedMotion: 'reduce'});

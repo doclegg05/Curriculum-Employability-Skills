@@ -3,7 +3,7 @@ import { createReviewTools } from './review-tools.mjs';
 import { readabilitySuggestions } from './readability.mjs';
 import { compareDesign } from './similarity.mjs';
 import { createPreviewEditor } from './preview-editor.mjs';
-import { watchCanvasFit } from './canvas-fit.mjs';
+import { layoutObserver, watchCanvasFit } from './canvas-fit.mjs';
 import { fontControl, fontScopeGroup, scopeSentences } from './font-slots.mjs';
 import { convertToStandard, convertAlternatives, convertDraft, conversionNote } from './standard-conversion.mjs';
 import { CONVERTED_STATUS, CONVERTED_NOTE, convertedOnOpen } from './converted-open.mjs';
@@ -3145,6 +3145,16 @@ function render(focus=true){
 }
 function setupRecoveryMenu(){
  const menu=byId('filesRecovery'),trigger=menu.querySelector('summary');
+ const list=menu.querySelector('.more-menu-list');
+ // The bar can wrap to several lines with enlarged text. Keep the last action in reach.
+ const fit=()=>{
+  if(!menu.open)return;
+  const top=Math.max(0,Math.ceil(list.getBoundingClientRect().top));
+  list.style.setProperty('--menu-offset',(top+12)+'px');
+ };
+ menu.addEventListener('toggle',fit);
+ window.addEventListener('resize',fit);
+ layoutObserver(fit).observe(document.querySelector('.app-bar'));
  const close=(focus=false)=>{if(!menu.open)return;menu.open=false;if(focus)trigger.focus({preventScroll:true});};
  menu.addEventListener('click',event=>{if(event.target.closest('.more-menu-list button,.more-menu-list a'))close(true);},true);
  document.addEventListener('pointerdown',event=>{if(menu.open&&!menu.contains(event.target))close(false);});
