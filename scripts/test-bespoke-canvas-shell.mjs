@@ -2,7 +2,7 @@
 // Browser checks for the canvas shell: slim top bar, docked toolbar, hideable options drawer and its Escape key.
 import assert from 'node:assert/strict';
 import {createDevServer} from './bespoke-dev-server.mjs';
-import {browserType} from './bespoke-test-browser.mjs';
+import {browserType, tabKey, reverseTabKey} from './bespoke-test-browser.mjs';
 import {clickMenuItem, openMoreMenu} from './bespoke-test-navigation.mjs';
 
 const server = await createDevServer({port: 0});
@@ -120,6 +120,43 @@ try {
     // Toolbar color picks are shared by default (PR #56), so read the color the slide shows.
     assert.equal(await page.locator('#modelStage .slide-title-text').evaluate(el => getComputedStyle(el).color), 'rgb(211, 178, 87)', 'the pick reaches the slide');
     assert.equal(await page.locator('#context-color-popover').isVisible(), false, 'picking a color closes the picker');
+    const focusId = () => page.evaluate(() => document.activeElement.id);
+    assert.equal(await focusId(), 'context-color-well', 'picking a color returns focus to the redrawn button');
+    const gold = await saved();
+    await page.keyboard.press('Enter');
+    assert.equal(await popover.locator('[role=radio][tabindex="0"]').count(), 1, 'the palette is one Tab stop');
+    assert.equal(await popover.locator(':focus').getAttribute('aria-label'), 'Gold');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    const swatches = await popover.getByRole('radio').all();
+    assert.ok(await swatches[5].evaluate(node => node === document.activeElement), 'arrows move by row and column');
+    assert.deepEqual(await saved(), gold, 'moving focus through colors never paints the slide');
+    await page.keyboard.press('Space');
+    assert.equal(await focusId(), 'context-color-well');
+    assert.notDeepEqual(await saved(), gold);
+    await page.locator('#btnUndo').click();
+    assert.deepEqual(await saved(), gold, 'one Undo restores the color before browsing');
+    for (const key of [tabKey, reverseTabKey]) {
+      await well.focus();
+      await page.keyboard.press(key);
+      const neighbor = await focusId();
+      assert.ok(neighbor, 'the neighboring toolbar field has focus');
+      await well.focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('End');
+      await page.keyboard.press(key);
+      assert.equal(await popover.count(), 0, 'Tab closes the picker');
+      assert.equal(await focusId(), neighbor, 'Tab continues from the color button');
+      assert.deepEqual(await saved(), gold, 'Tab leaves the color untouched');
+    }
+    await well.click();
+    await page.locator('#selectedElement').focus();
+    assert.equal(await popover.count(), 0, 'moving focus out closes the picker');
+    await well.focus();
+    await page.keyboard.press('Enter');
+    await well.click();
+    assert.equal(await popover.count(), 0, 'clicking the button again closes a keyboard-opened picker');
     await page.locator('#context-color-well').click();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#context-color-popover').isVisible(), false, 'Escape closes the picker');
@@ -321,6 +358,27 @@ try {
     assert.equal(await page.locator('#workspace').getAttribute('data-stage'), 'review');
     pass('a 1024px laptop has Continue to Send with the drawer closed');
     await context.close();
+  }
+  {
+    const {context, page} = await open(1216);
+    await page.locator('#stage-slides').click();
+    await page.locator('#modelStage .slide-title-text').click();
+    for (const [width, height] of [[1216, 702], [900, 600], [1290, 440]]) {
+      await page.setViewportSize({width, height});
+      await page.locator('#context-color-well').click();
+      const picker = page.locator('#context-color-popover');
+      const box = await picker.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 1 && box.y >= 0 && box.y + box.height <= height + 1,
+        `palette fits at ${width} by ${height}: ${JSON.stringify(box)}`);
+      const visible = await picker.getByRole('radio').evaluateAll(items => items.filter(item => {
+        const r = item.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }).length);
+      assert.equal(visible, 11, 'all colors are reachable without horizontal scrolling');
+      await page.keyboard.press('Escape');
+    }
+    await context.close();
+    pass('all swatches fit near the viewport edge');
   }
   assert.deepEqual(errors, []);
 } finally {

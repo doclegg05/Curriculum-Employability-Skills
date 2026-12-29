@@ -96,12 +96,24 @@ export function colorWell({id, title, select, swatches, value, editable, onChoos
   const popoverId = `context-${id}-popover`;
   let popover = null;
   const outside = event => { if (!wrapper.contains(event.target)) close(false); };
+  function fit() {
+    if (!popover?.isConnected) return close(false);
+    // Near the end of a row the panel may be wider than the room on the right.
+    // Stay inside the toolbar where possible, and inside the viewport at its narrowest.
+    const left = wrapper.getBoundingClientRect().left;
+    const edge = Math.min(wrapper.parentElement.getBoundingClientRect().right, document.documentElement.clientWidth - 12);
+    popover.style.left = Math.max(12 - left, Math.min(0, edge - left - popover.offsetWidth)) + 'px';
+    popover.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+  }
   function close(returnFocus) {
     popover?.remove();
     popover = null;
     well.setAttribute('aria-expanded', 'false');
+    well.removeAttribute('aria-controls');
     document.removeEventListener('pointerdown', outside, true);
-    if (returnFocus) well.focus({preventScroll: true});
+    document.removeEventListener('focusin', outside, true);
+    window.removeEventListener('resize', fit);
+    if (returnFocus) well.focus();
   }
   function open() {
     // Swatches exist only while the picker is open, so a closed toolbar holds no hidden controls.
@@ -109,6 +121,9 @@ export function colorWell({id, title, select, swatches, value, editable, onChoos
     popover.id = popoverId;
     popover.setAttribute('role', 'dialog');
     popover.setAttribute('aria-label', title);
+    const help = make('p', 'swatch-help', 'Arrow keys to browse. Enter to choose. Esc to cancel.');
+    help.id = popoverId + '-help';
+    popover.setAttribute('aria-describedby', help.id);
     const group = make('div', 'swatch-grid');
     group.setAttribute('role', 'radiogroup');
     group.setAttribute('aria-label', title);
@@ -116,8 +131,9 @@ export function colorWell({id, title, select, swatches, value, editable, onChoos
       const button = make('button', 'swatch');
       button.type = 'button';
       button.setAttribute('role', 'radio');
-      button.setAttribute('aria-checked', String(swatch.id === value));
+      button.setAttribute('aria-checked', String(swatch === current));
       button.setAttribute('aria-label', swatch.name);
+      button.tabIndex = swatch === current ? 0 : -1;
       const dot = make('span', 'swatch-dot');
       dot.style.background = swatch.hex;
       // The palette name shows under the dot, so a color is never chosen by hue alone.
@@ -126,17 +142,41 @@ export function colorWell({id, title, select, swatches, value, editable, onChoos
         select.value = swatch.id;
         close(false);
         onChoose(swatch.id);
+        // Applying the color rebuilds the toolbar, including the button that opened it.
+        document.getElementById(well.id)?.focus();
       };
       group.append(button);
     }
-    popover.append(group);
+    // Browsing must not paint a shared color or create a trail of Undo steps.
+    group.onkeydown = event => {
+      const buttons = [...group.children];
+      const at = buttons.indexOf(event.target), last = buttons.length - 1;
+      const columns = getComputedStyle(group).gridTemplateColumns.split(' ').length;
+      const to = {Home: 0, End: last, ArrowLeft: at - 1, ArrowRight: at + 1,
+        ArrowUp: at - columns, ArrowDown: at + columns}[event.key];
+      if (to === undefined || at < 0) return;
+      event.preventDefault();
+      const next = buttons[Math.max(0, Math.min(last, to))];
+      for (const node of buttons) node.tabIndex = node === next ? 0 : -1;
+      next.focus();
+    };
+    popover.append(group, help);
     wrapper.append(popover);
     well.setAttribute('aria-expanded', 'true');
+    well.setAttribute('aria-controls', popoverId);
     document.addEventListener('pointerdown', outside, true);
-    (popover.querySelector('[aria-checked=true]') ?? popover.querySelector('button'))?.focus({preventScroll: true});
+    document.addEventListener('focusin', outside, true);
+    window.addEventListener('resize', fit);
+    fit();
+    group.querySelector('[aria-checked=true]').focus();
   }
+  // A click on the open button can first send focus to the surrounding workspace
+  // in WebKit. Keep focus inside until the click closes the panel.
+  well.onmousedown = event => { if (popover && event.button === 0) event.preventDefault(); };
   well.onclick = () => (popover ? close(true) : open());
   wrapper.onkeydown = event => {
+    // Let the browser move forward or backward from the button in the normal Tab order.
+    if (event.key === 'Tab' && popover) close(true);
     if (event.key === 'Escape' && popover) {
       event.preventDefault();
       event.stopPropagation();
