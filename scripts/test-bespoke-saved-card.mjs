@@ -441,6 +441,24 @@ try {
     assert.ok((await cardText(page)).includes(PRIOR_WORK_LINE), 'the card says where the earlier work went');
   });
 
+  const differentLesson = JSON.stringify({...JSON.parse(draft(base)), lessonId: 'goal-setting'});
+  await scenario('a confirmed download before code entry does not promise a browser recovery copy', {
+    seed: {[DRAFT_KEY]: draft(builtDesign), [BACKUP_DRAFT_KEY]: differentLesson}
+  }, async page => {
+    await page.locator('#stage-team').waitFor();
+    if (await page.locator('#openDialog').isVisible()) await page.locator('#openCancel').click();
+    const download = page.waitForEvent('download');
+    await clickMenuItem(page, '#btnDownloadBackup');
+    assert.deepEqual(JSON.parse(readFileSync(await (await download).path(), 'utf8')).design, builtDesign);
+    await clickMenuItem(page, '#btnOpen');
+    await page.locator('#openLesson').selectOption(LESSON.id);
+    await page.locator('#openEditCode').fill(CODE);
+    await page.locator('#openConfirm').click();
+    await savedState(page);
+    assert.doesNotMatch(await cardText(page), /Recover previous draft/);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), BACKUP_DRAFT_KEY), differentLesson);
+  });
+
   await scenario("state 9: a converted save is not called saved", {seed: {[SESSION_KEY]: session()}, store: {selection: selectionOf(retired)}}, async page => {
     await showsHeading(page, "Opened your team's saved design with updates.");
     assert.match(await cardText(page), /These updates haven't been saved yet\./);

@@ -766,7 +766,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return true;
     }
     if (raw) {
-      if (!confirm("Open this copy instead of the current browser draft? Choose Save first if you need to keep your current work. One previous browser draft will be kept for recovery.")) return false;
+      if (!confirm("Open this copy instead of the current browser draft? Save or download a backup first if you need the current work. This browser can keep only one previous draft.")) return false;
       if (!keepRecoveryCopy()) return false;
     }
     lastSavedRaw = raw;
@@ -1161,13 +1161,16 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
   }
 
+  // Report where the displaced work actually went. A confirmed download lets
+  // the user proceed, but cannot be reopened through Recover previous draft.
+  // A null result means the replacement must stop.
   function keepRecoveryCopy() {
     // An empty first visit has no work to set aside, even when storage is disabled.
-    if (isLeadSession() && lastSavedRaw === null && !storageConflict && !hasUnclaimedWork()) return true;
+    if (isLeadSession() && lastSavedRaw === null && !storageConflict && !hasUnclaimedWork()) return "empty";
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       // A view has no editable draft of its own. Preserve any editor's copy verbatim.
-      if (!isLeadSession() && !raw) return true;
+      if (!isLeadSession() && !raw) return "empty";
       // A different tab may own localStorage while this tab has newer in-memory
       // choices. Preserve the actual design about to be replaced. If restoration
       // failed, retain the unreadable original instead of a default substitute.
@@ -1182,7 +1185,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         }
       }
       localStorage.setItem(BACKUP_KEY, next);
-      return true;
+      return "browser";
     } catch {
       fileNotice("Could not keep a browser recovery copy. Download backup before loading another design.");
       return confirmDownloadedBackup();
@@ -1190,8 +1193,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function confirmDownloadedBackup() {
-    return Boolean(isLeadSession() && ui.downloadedKey && ui.downloadedKey === currentSelectionKey() &&
-      confirm("Have you kept your downloaded backup? It will be your only copy of these changes. Continue?"));
+    if (!isLeadSession() || !ui.downloadedKey || ui.downloadedKey !== currentSelectionKey()) return null;
+    return confirm("Have you kept your downloaded backup? It will be your only copy of these changes. Continue?") ? "download" : null;
   }
 
   async function fetchSharedDesign({ replace = false, announce = true, checked } = {}) {
@@ -1934,7 +1937,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return blocked("This backup belongs to a different lesson. Choose the lesson on the backup and enter its team code.");
       }
       const keepWork = priorWork && !result.selection;
-      if (!keepWork && (priorWork || hasUnsavedTeamWork() || storageConflict) && !keepRecoveryCopy()) {
+      const protect = !keepWork && (priorWork || hasUnsavedTeamWork() || storageConflict);
+      const recovery = protect ? keepRecoveryCopy() : "empty";
+      if (!recovery) {
         return blocked("The browser cannot keep another recovery copy. Choose Cancel, then save your changes or download a backup before opening another team.");
       }
       if (!installTeamSession(lessonId, editCode)) return blocked(storageError);
@@ -1953,9 +1958,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       acceptDraftReplacement();
       persistTeamSession();
       markOpened(result.selection ? clone(state.design) : null);
-      ui.priorWork = priorWork && !keepWork;
+      ui.priorWork = priorWork && recovery === "browser";
       render();
-      if(result.selection)successNotice("Opened the latest shared design.", "open");
+      if(recovery === "download")successNotice("Team opened. Your earlier work is in your downloaded backup.", "open");
+      else if(result.selection)successNotice("Opened the latest shared design.", "open");
       else if(keepWork)successNotice("Team code accepted. Your work is kept.", "open");
       return {opened: true};
     } finally {
@@ -2053,7 +2059,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         if (!currentTeam(session) || generation !== draftGeneration) { closeHistory(); return; }
         if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); focusNotice(); return; }
         // One click used to swap the whole design. Name the version and say where the screen's work goes first.
-        if (!confirm(`Replace what is on screen with this version?\n${label}\n\nYour current choices will be in ⋯ > Recover previous draft. The team's design will stay the same until you choose ${saveLabel}.`)) return;
+        if (!confirm(`Replace what is on screen with this version?\n${label}\n\nWe'll try to keep this screen in ⋯ > Recover previous draft. The team's design will stay the same until you choose ${saveLabel}.`)) return;
         const openingKey = currentSelectionKey(), request = {source: "history"};
         openingCopy = request;
         trigger.textContent = close.textContent = "Cancel opening version";
@@ -2092,7 +2098,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           return;
         }
         if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); focusNotice(); return; }
-        if (!keepRecoveryCopy()) { focusNotice(); return; }
+        const recovery = keepRecoveryCopy();
+        if (!recovery) { focusNotice(); return; }
         applySelectionPayload(opened.selection);
         state.lessonId = session.lessonId;
         session.revision = latest.revision;
@@ -2106,7 +2113,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         state.step = stepIndex("review");
         closeHistory();
         render();
-        fileNotice(`Previous choices loaded (${label}). Your team's saved design has not changed. Check the slides, then choose ${saveLabel} to share these choices. Find the earlier screen in ⋯ > Recover previous draft.`);
+        const earlier = recovery === "browser" ? " Find the earlier screen in ⋯ > Recover previous draft."
+          : recovery === "download" ? " Your earlier work is in your downloaded backup." : "";
+        fileNotice(`Previous choices loaded (${label}). Your team's saved design has not changed. Check the slides, then choose ${saveLabel} to share these choices.${earlier}`);
         focusNotice();
       });
       li.append(text, button);
@@ -3027,7 +3036,7 @@ async function init(){
  byId('btnLeaveSession').onclick=leaveSession;
  byId('btnClear').onclick=()=>{
   if(!isLeadSession()||!canReplaceBrowserDraft("start a new draft"))return;
-  if(!confirm('Start a new browser draft? A recovery copy will be kept. Shared designs remain unchanged.')||!keepRecoveryCopy())return;
+  if(!confirm('Start a new browser draft? We’ll try to keep a recovery copy. Shared designs remain unchanged.')||!keepRecoveryCopy())return;
   ui.guide=null;acceptDraftReplacement();resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();
  };
  document.querySelectorAll('#previewTabs [role=tab]').forEach(tab=>tab.onclick=()=>showView(tab.dataset.view));bindTablistKeys(byId('previewTabs'));

@@ -340,6 +340,30 @@ try {
     assert.equal((await api(server)).revision, shared.revision);
   });
 
+  await scenario('a restore with a full recovery store points to the confirmed download', async ({makePage, server}) => {
+    const page = await makePage();
+    await team(page); await save(page);
+    const saved = await api(server);
+    await paint(page, 'mauve');
+    const local = await backup(page);
+    assert.equal(local.design.roles.sidebar, 'mauve');
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'bespoke-previous-draft-v2') throw new DOMException('Full', 'QuotaExceededError');
+        return write.call(this, key, value);
+      };
+    });
+    await clickMenuItem(page, '#btnHistory');
+    await page.locator('#historyPanel button').first().click();
+    const result = page.locator('#fileStatus').filter({hasText: /Previous choices loaded/});
+    await result.waitFor();
+    assert.match(await result.innerText(), /downloaded backup/);
+    assert.doesNotMatch(await result.innerText(), /Recover previous draft/);
+    assert.deepEqual(await design(page), saved.selection.design);
+    assert.equal((await api(server)).revision, saved.revision);
+  });
+
   await scenario('a pending version pauses autosave and cancel keeps the draft and resumes autosave', async ({makePage, server}) => {
     const page = await makePage({clock: true, autosave: {enabled: true, idleMs: 5000, stepMs: 5000}});
     await team(page); await save(page);
