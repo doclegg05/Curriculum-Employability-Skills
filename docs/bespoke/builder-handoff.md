@@ -6,6 +6,33 @@ construction. Teachers can choose a layout preset or continue their current look
 both write the same cumulative design. Independent role colors, heading/body fonts and component
 choices must survive every save and artifact boundary.
 
+## December 29, 2026 candidate for instructor review
+
+The December 15 hosted rehearsal confirmed a synthetic Save, independent
+reopen and matching proposal receipt after service renewal. It predates this
+candidate. The changes here require a **Pages release** after approval. The
+Netlify function, Spoke Signals workflow and selection formats are unchanged.
+Local browser tests use fictional teams and intercepted requests. They cannot
+establish hosted delivery for this revision.
+
+Use the [team guide](../../bespoke/team-guide.html) for the meeting. One
+spokesperson uses one editing tab on one computer. Everyone else follows
+the shared window or refreshes the private read-only team view. Open the
+lesson with its private code before screen sharing. The spokesperson's name
+and coordinator acknowledgement are needed for Send. Keep student details
+out of sample text, notes, contacts and both options in the public review.
+
+Before inviting instructors, repeat the [hosted checks](auto-handoff-setup.md#deployment-acceptance)
+with separate approval. On two devices confirm the same saved choices,
+read-only redaction and recovery after an interruption. Restore a backup
+or previous version, verify that the shared save stays unchanged until Save,
+then send once. Match the receipt and check the chosen option, alternative
+and all five slide types in the actual review package. A second device must
+never send while delivery is uncertain. The service can start two workflows
+if independent clients send the same revision before either job is visible.
+
+## Earlier deployments
+
 **October 7, 2026 update:** the primary flow is Choose a layout → Customize →
 Review & save. Twelve actual layout thumbnails replace the six starting swatches.
 The compact toolbar edits sample text, size, color, horizontal alignment and
@@ -69,11 +96,21 @@ Review reports the effective choices and exceptions for all five roles, not just
 the shared font defaults. Navigation and these labels do not change the saved
 selection contract or authorize a lesson build.
 
-The [team guide](../../bespoke/team-guide.html) is the instructor-facing reference.
-Hosted Save, Open and Send passed on October 30, 2026.
 The local preview uses Save test design/Open test design and blocks review delivery.
+Use the intercepted browser tests for Send and receipt checking. A network
+error after Send can mean a workflow already started. Check the original
+receipt before taking any further action.
 
 ## Selection and recovery contract
+
+The browser draft records an explicitly chosen lesson or that a team owns the
+work. These markers, the other option's starting-look label and guide progress
+stay on the device. They add no fields to selections, backups or the service.
+If remembered access is lost, a newly marked team draft requires its original
+lesson and code. Older unmarked drafts can predate code entry. Check their
+contents before deliberately sharing them. A recovered copy stays local
+until **Save for the team**. Keep a private download before changing teams
+when the single previous-draft slot is already in use.
 
 A `bespoke-selection/v2` contains the same lesson/team metadata, date and optional
 submission timestamp, plus a complete `design`:
@@ -129,21 +166,19 @@ because the new reusable-role model cannot render it identically.
 
 ## Local preview and synthetic persistence
 
-From this isolated worktree:
+Start a separate in-memory rehearsal in the checkout under review.
 
 ```sh
-node scripts/bespoke-dev-server.mjs --port 8766 \
-  --runtime-dir "/Users/brittlegg/Library/Application Support/Codex/local-previews/bespoke-guided-builder"
+node scripts/bespoke-dev-server.mjs --port 0
 ```
 
-Open [the local preview](http://127.0.0.1:8766/bespoke/). This uses a distinct origin
-from the saved checkout at port 8765, preserving its browser draft. The dev server
+Open the printed address in a private window and check for **Local test**.
+Leave existing previews and their browser drafts intact. The dev server
 binds to loopback, serves approved builder assets, and replaces the handoff config
 with a synthetic service on its own origin. No private team access is needed.
 Save/Open/history exercise the real revision and retry handler with local data;
 Send and review-status calls are blocked. Disk persistence is optional and must
-remain outside every Git checkout. MacDev itself has a Git parent, so use the
-external runtime path above. No runtime data belongs in a proposal.
+remain outside MacDev and every Git checkout. No runtime data belongs in a proposal.
 
 The exported test API is `await createDevServer({port: 0, runtimeDir})`, returning
 `server`, `baseUrl`, `runtimeFile` and async `close()`. Omitting `runtimeDir` uses

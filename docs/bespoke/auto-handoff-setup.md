@@ -243,6 +243,22 @@ pending processing must be distinguished. Retrying the same design must find or
 reuse its existing proposal rather than create duplicates. Design review is
 separate from permission to build a lesson.
 
+**December 29 client and remaining service risk.** Keep one spokesperson on
+one device in one tab. A lost Send reply calls for **Check review status**.
+Keep the original tab open, especially if the browser cannot remember the
+check. If the result stays uncertain, ask Britt to verify the matching
+proposal before trying again. A failed status check alone never justifies
+another Send.
+
+The client coordinates pending checks across tabs with shared browser storage
+and Web Locks where available. The service checks for a matching proposal or
+visible run before dispatch. Two independent clients can both pass this check
+before either run appears. The workflow groups jobs by lesson and receipt and
+uses a stable proposal branch. Two dispatches therefore do not establish that
+two proposals were created. Before supporting concurrent senders, separately
+review a service-side reservation for each lesson and receipt, with recovery
+after a confirmed failure. Keep the duplicate-prevention acceptance check.
+
 Do not merge `bespoke-drafts` into `main`. It contains encrypted team records, not
 publishable curriculum. Its commits provide saved-version history; the interface lists the newest ten
 saves. Do not prune
@@ -251,7 +267,8 @@ or rewrite that branch without an agreed retention and recovery plan.
 The function is configured to limit requests to 120 per IP address per minute.
 Several teams may share a school network address. Include concurrent team use in
 the hosted check and confirm a limit response is shown as retryable, never as a
-successful save or receipt.
+successful save or receipt. After a 429 on Save the editor delays automatic
+retries for a minute, including when the spokesperson changes stages.
 
 ## Rotation and recovery
 
@@ -371,8 +388,10 @@ The v2 builder passed hosted Save, Open and Send on October 30, 2026, against
 service deploy `6ae4a32718993eaabe906eaf`; its test proposal was closed without
 merging. On November 4, 2026 all six team view codes opened their lesson with
 view access on that deploy, and history and status requests made with a view
-code were refused. The checks across two devices, the view banner and Leave
-session in a real browser are still to run.
-The initial GitHub token expires December 21, 2026. Replace it before that date
-with a token set to **No expiration** (see [Configure the service](#configure-the-service)),
-without changing the draft encryption key. After that there is no renewal date to track.
+code were refused.
+
+The December 15, 2026 handoff records service renewal and a successful
+synthetic Save, independent reopen and matching proposal receipt. This
+supersedes the reminder about the original December 21 renewal date.
+For the December 29 client, hosted verification remains open, including two
+devices, the read-only banner, recovery, Leave session and the actual review.

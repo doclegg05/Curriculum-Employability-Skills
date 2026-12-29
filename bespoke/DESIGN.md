@@ -248,7 +248,7 @@ Each motion sits inside `@media (prefers-reduced-motion: no-preference)` in `sho
 | Moment | Motion | Duration |
 | --- | --- | --- |
 | Pick a look's stage swaps to a previewed or applied look | The old look fades out over the new one | 200ms |
-| A color change reaches other slides | Their rail thumbnails glow gold | 1s, once |
+| A color change reaches other slides | A narrow gold shadow stays inside each thumbnail's gutter. The changed tag remains. | 1s, once |
 | Toast in and out | Fade and an 8px slide | 180ms |
 | Sent to Britt | Three slides settle into the fan | 400ms, once |
 
@@ -286,7 +286,7 @@ Text offers local heading/body colors, the lesson's heading or body font, size, 
 
 Four named stages are **Lesson & team**, **Pick a look**, **Make it yours**, and **Send**. Their internal ids stay `team`, `start`, `slides` and `review`. Each pill shows its number and name ("2 · Pick a look"), with a check mark once the stage is passed. Lesson & team is its own first page (decisions, October 9, 2026) and its pill is marked until the team is identified. Current stage navigation uses `aria-current="step"`, an accessible Stage N of 4 name, and a visible stage counter; Back and Continue controls name the destination. Undo, Redo, and Recent choices remain adjacent to navigation. Returning teams keep their design, and **Swap starting look** on Make it yours goes back to Pick a look.
 
-A team enters its code before it builds. Until a hosted session has a code, BeSpoke stays on Lesson & team, shows the **Start with your team code** block above the fields, and opens the code dialog on any move to another stage. One check in `render()` holds every route. The local preview and view links are exempt.
+A team enters its code before it builds. Until a hosted session has a code, BeSpoke stays on Lesson & team. **Open your team’s design** puts **Enter team code** above the fields, with a reminder to use OneDrive before screen sharing. Moving to another stage opens the same dialog. The local preview and view links are exempt. At 640px and wider the fields use two columns. The spokesperson's name is required to send. The other names and email are optional, even while the attention dot is visible.
 
 Within the Slide options drawer, the distinct Slide design editors tablist offers **Title slide**, **Chapter divider**, **Text boxes**, **Video slide**, and **Activity**. All are optional. Selected editor tabs use Mist, a Blue border and a 3px inset bottom rule; the corresponding editor has a named tabpanel. Next slide type is a convenience action, with Send after Activity.
 
@@ -304,6 +304,8 @@ Below the stage, mood chips (All 12, Calm, Bold, Bright, Classic) filter a films
 
 **Previous looks** and **Next looks** scroll the strip without applying a choice. The range between them counts the fully visible starting looks in the selected mood. **Your design** stays outside that count. On a phone, **Browse 12 looks** jumps to the mood filters. A check mark reinforces the gold selection outline. Rebuilding the strip after an apply keeps that card in view. At 990px and below, the look name uses `--fs-xl` so the whole name fits.
 
+Long card names wrap. A mauve 3px focus ring surrounds the entire card with a 2px offset. It stays visible when applying a choice redraws the strip. The blue preview and gold selection outlines belong to the thumbnail inside that ring.
+
 Hover or keyboard focus previews a look on the stage without applying it. The heading reads "Previewing <name>" and a polite live region says the same. Leaving the strip or pressing Escape returns to the applied look. Clicking a look or pressing Enter applies it as one Undo step and stays on Pick a look. There is no confirmation dialog. Arrow keys move along the strip and Tab leaves it. The applied look has a gold outline and a previewed look a blue one.
 
 ### Make it yours
@@ -312,7 +314,9 @@ The slide stays the largest element on screen, with the "Your slides" thumbnail 
 
 **Toolbar band.** Above 760px the toolbar for the selected part sits in a band directly above the slide. It never covers the slide, the rail or the slide actions. The band keeps at most two rows: whenever it is narrower than 1000px, Sample text and Position move into the drawer. That covers every window up to 1100px, an open drawer, and windows up to about 1214px with the drawer closed. The slide is drawn on the same 960px canvas as Pick a look and Send, so its layout and shape stay the same when the window changes or the drawer opens. It then scales to the smaller of two fits: its column's width, and the room left under the band so all of it shows at the top of the page. On a wide window that means larger than 960px, for example about 119% at 1920x1080 with the drawer closed. For height it shrinks only while it stays legible, to 45% at the least. When even 45% is not enough, for example because a notice or the receipt strip shows above the workspace, the slide holds at 45% as long as no more than a fifth of it falls below the fold. A slide that would lose more, such as one with very long sample words, is drawn at 960px, or at its column's width if that is narrower, and the page scrolls. A column too narrow to show the 960px canvas at 45%, such as one beside an open drawer below about 900px, lays the slide out at the column's width instead, with the same height fit and never above full size. There the slide reflows as it did before the canvas, and the sidebar turns into its sample menu. When the reader has enlarged their text the slide lays out at the width of its column at full size, as it does at 760px and narrower. The selection outline widens as the slide shrinks, so it still shows about 3px wide, and the gray mat behind the slide is only as wide as the scaled slide. The slide refits when a notice, the session strip or help appears or goes. The fields run in this order: Editing (the part picker), Sample text, Font, Size, Color, Align, Position, the add and reset actions, then **More options**, which opens the Slide options drawer. The drawer has one close button, the pinned **Hide options** bar. Escape also closes the drawer and puts focus back on **More options**. An open color popover or menu takes the first Escape. With the drawer closed, Escape on the slide selects the background.
 
-**Named swatches.** The Color well opens a popover of the eleven palette colors. Each swatch shows its palette name under the dot.
+**Laptop and enlarged text.** At 761px and wider, the preview heading, starting look and actions share one row when the preview column reaches 49.375em. The column can narrow when the drawer opens. Let the actions wrap, keep the starting look legible and preserve the slide's proportions. Enlarged font names can wrap inside the field while the native select retains keyboard control.
+
+**Named swatches.** The Color well opens a popover of the eleven palette colors. Each swatch shows its palette name under the dot. Arrows follow the visible rows and columns. Home and End move to the ends. Enter or Space applies the selected color and returns focus to the well. Escape cancels. Tab closes the palette and continues through the toolbar without painting.
 
 **Scope line.** One line under the toolbar says what a color change touches, for example "Gold also changes the **Divider** heading, because they share a color." It lists up to three parts, then "and N more", and its **Change only this slide…** link opens the drawer at the Only this slide switch. With the switch on, it reads "This color stays on the Title slide only." For the sidebar, accent and buttons it reads, for example, "Changes the sidebar on every slide." The rail thumbnails of the other slides that changed glow gold once and keep a small **changed** tag until the team leaves the stage.
 
@@ -331,6 +335,8 @@ Success messages, such as an applied look or a finished save, appear as a toast 
 ### Send
 
 Send has two columns. The left column holds the five slides on one sheet: the title slide large (two columns by two rows), then divider, text boxes, video and activity. Clicking one opens it in Make it yours, and the editing outline never shows here. The right column is a summary panel that stays in view on wide screens. It holds the label "Your suggestion", the heading "**<look>**, made yours" (or "Your design"), three plain rows (Look, Fonts, Your changes), the coordinator note on a gold band ("Final design choices are made in collaboration with the SPOKES Coordinator. Some parts of your design may not appear in the final lesson.") with the checkbox "We have read and understand this note.", the notes field "Anything Britt should know?", and **Save for the team** and **Send to Britt →** with their messages beside them. Under them sit one similarity line ("Shares 8 of 22 choices with the released lessons") with **See the comparison**, the small print "Britt gives final approval to every design before it is used in a lesson.", and a closed **See every setting** disclosure with the full review. **Send to Britt →** stays off until the coordinator box is ticked, and the More menu's Send opens Send and asks for the tick. The local preview keeps Send blocked.
+
+Keep the selected option and the alternative visible on Send. Identify the public review materials before submission, including the optional notes. **See every setting** opens with the first slide visible. The receipt covers the saved options, sample words, notes and team details. A later change keeps that receipt associated with the earlier version.
 
 ### Sent to Britt
 
@@ -514,6 +520,11 @@ artwork is exposed as a named image during editing, with its text editable in th
 inspector, rather than treating its intentionally faint ink as body text.
 
 ## Review additions — 2026-10-07
+
+At 62rem wide and 40rem tall or more, Present places the heading, navigation
+and exit on one row and sizes the slide to the available height at the
+960 × 628 working ratio. Long sample words can still scroll. Keep Compare's
+selected option and its starting look together through Undo and browser reload.
 
 Present and Compare use protected, window-filling review dialogs while the editor
 retains its selection and scroll position. Desktop compares A/B side by side;
