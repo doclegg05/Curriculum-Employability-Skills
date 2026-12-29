@@ -191,6 +191,54 @@ try {
     });
   }
 
+  {
+    let sends = 0, ready = false;
+    await scenario('two open tabs reserve a single review, then both see its receipt', {
+      send: body => { sends++; return processing(body); },
+      status: () => ready ? received() : processing()
+    }, async page => {
+      const other = await page.context().newPage();
+      await other.goto(page.url());
+      await other.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
+      await other.locator('#stage-review').click();
+      await other.locator('#coordinatorAgree').check();
+      // Release both clicks at the same point after calculating their real receipt IDs.
+      const tabs = [page, other], gates = tabs.map(() => hold('saved review identity'));
+      try {
+        for (const [i, tab] of tabs.entries()) {
+          await tab.exposeFunction('waitForBoth', gates[i].wait);
+          await tab.evaluate(() => {
+            const digest = crypto.subtle.digest.bind(crypto.subtle);
+            crypto.subtle.digest = async (...args) => {
+              const bytes = await digest(...args);
+              await window.waitForBoth();
+              return bytes;
+            };
+          });
+        }
+        await Promise.all(tabs.map(send));
+        await Promise.all(gates.map(gate => gate.arrived));
+      } finally {
+        for (const gate of gates) gate.release();
+      }
+      for (const tab of tabs) {
+        await tab.locator('#btnCheckStatus').waitFor();
+        assert.ok(await tab.locator('#btnSendToBritt').isDisabled());
+      }
+      const sender = await dialog(page).isVisible() ? page : other;
+      await sender.locator('#fileStatus').filter({hasText: /processing/i}).waitFor();
+      assert.equal(sends, 1);
+      ready = true;
+      await (sender === page ? other : page).locator('#btnCheckStatus').click();
+      for (const tab of tabs) {
+        await tab.locator('#sentHeading').waitFor();
+        assert.equal(await dialog(tab).isVisible(), false);
+        assert.equal(await tab.locator('#btnCheckStatus').isVisible(), false);
+      }
+      assert.equal(sends, 1);
+    });
+  }
+
   // Send saves first (Britt, 2026-11-18): a team never has to press Save and then Send.
   const SAVED_REVISION = 'c'.repeat(40);
   const savedOk = () => ({json: {ok: true, revision: SAVED_REVISION, savedAt: '2026-10-30T15:00:00Z'}});

@@ -256,6 +256,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         : "This session ended in another tab. Enter your team code to open it again.");
       return;
     }
+    if (event.key === PENDING_SUBMISSION_STORAGE && currentTeam() && !ui.localPreview) {
+      syncReviewCheck(event);
+      return;
+    }
     if (event.key === STORAGE_KEY || event.key === null) {
       if (event.key === STORAGE_KEY && event.newValue === lastSavedRaw) return;
       storageConflict = true;
@@ -1422,29 +1426,85 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     pagePending = value;
     pendingInMemory = false;
     try {
-      if (value) localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(value));
+      const prior = JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE));
+      // Retain the one existing recovery slot for its owner. A second team
+      // can still send and check in this tab without overwriting that request.
+      if (prior && prior.stage !== "failed" && !pendingForSession(prior, ui.teamSession)) pendingInMemory = true;
+      else if (value) localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(value));
       else pendingInMemory = !forgetStored(localStorage, PENDING_SUBMISSION_STORAGE);
     } catch { pendingInMemory = true; }
     if (!value || value.stage === "failed") clearTimeout(submissionPollTimer);
     updateCloudChrome();
   }
 
+  // Keep the check and reservation together across tabs. No network call or
+  // dialog holds the browser lock. Browsers without Web Locks still recheck.
+  async function claimSubmission(receipt, allowed) {
+    const claim = () => {
+      if (!allowed() || activeSubmission()) return false;
+      storePendingSubmission({...receipt, stage: "request"});
+      return true;
+    };
+    if (!navigator.locks?.request) return claim();
+    try { return await navigator.locks.request(PENDING_SUBMISSION_STORAGE, claim); }
+    catch (err) {
+      if (err.name === "SecurityError") return claim();
+      throw err;
+    }
+  }
+
+  function syncReviewCheck(event) {
+    if (pendingInMemory) return;
+    let prior, stored;
+    try {
+      prior = pendingForSession(JSON.parse(event.oldValue), ui.teamSession);
+      stored = pendingForSession(JSON.parse(localStorage.getItem(TEAM_SESSION_KEY)), ui.teamSession);
+    } catch { return; }
+    const pending = pendingSubmission();
+    if (!prior && !pending) return;
+    updateCloudChrome();
+    if (activeSubmission()) {
+      if (!ui.sendFeedback) sendFeedback(SENDING_NOTICE);
+      return;
+    }
+    clearTimeout(submissionPollTimer);
+    closeSendWait();
+    if (pending?.stage === "failed") {
+      actionNotice("The previous review request failed. Your shared design is safe. Choose Send to Britt to try again.");
+    } else if (prior?.submissionId && stored?.lastReceipt?.submissionId === prior.submissionId) {
+      ui.teamSession.lastReceipt = stored.lastReceipt;
+      showReceipt(false);
+    } else if (ui.sendFeedback === SENDING_NOTICE) {
+      sendFeedback("");
+    }
+  }
+
   function rememberReceipt(result, receipt) {
     if (!matchingReceipt(result, receipt.submissionId) || result.status !== "received") return;
-    if (ui.teamSession?.lessonId === receipt.lessonId && ui.teamSession.editCode === receipt.editCode) {
-      // The key is the design that was sent, so the confirmation shows only while that design is unchanged.
-      ui.teamSession.lastReceipt = {submissionId:result.submissionId, url:result.url, artifactUrl:result.artifactUrl, revision:result.revision, receivedAt:new Date().toISOString(), designKey:receipt.designKey || designKey(state.design), notes:receipt.notes ?? ""};
-      persistTeamSession();
-    }
+    if (!currentTeam() || !pendingForSession(receipt, ui.teamSession)) return;
+    const lastReceipt = {submissionId:result.submissionId, url:result.url, artifactUrl:result.artifactUrl, revision:result.revision, receivedAt:new Date().toISOString(), designKey:receipt.designKey || designKey(state.design), notes:receipt.notes ?? ""};
+    ui.teamSession.lastReceipt = lastReceipt;
+    // A receipt may arrive in a tab whose draft is out of date. Record only
+    // the receipt, leaving the latest save, pending edits and baseline intact.
+    try {
+      const stored = pendingForSession(JSON.parse(localStorage.getItem(TEAM_SESSION_KEY)), ui.teamSession);
+      if (stored) localStorage.setItem(TEAM_SESSION_KEY, JSON.stringify({...stored, lastReceipt}));
+    } catch { /* still show the confirmation in this tab */ }
     storePendingSubmission(null);
+    showReceipt(true);
+  }
+
+  function showReceipt(focus) {
     closeSendWait();
     ui.sendFeedback = "";
+    updateCloudChrome();
     // On Send the confirmation view is the news; elsewhere one toast says it and the view waits on Send.
     const shown = onStage("review") && sendView() === "sent";
     if (shown) clearStrip(); else successNotice("Sent to Britt.");
     if (!onStage("review")) return;
+    ui.skipNextLocalSave = true;
     render(false);
-    if (shown) byId(ui.noteFrom !== undefined ? "sentNote" : "sentHeading")?.focus();
+    if (focus && shown) byId(ui.noteFrom !== undefined ? "sentNote" : "sentHeading")?.focus();
   }
 
   function scheduleSubmissionPoll(receipt, delay = 10000, failures = 0) {
@@ -1561,8 +1621,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       const request = {lessonId: session.lessonId, editCode: session.editCode, expectedRevision, selection, mutationId: newMutationId()};
       const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision, mutationId: request.mutationId,
         submissionId, runId: null, designKey: designKey(state.design), notes: selection.unspoken ?? "", sentAt: Date.now()};
-      if (activeSubmission()) return resumePendingSubmission();
-      storePendingSubmission({...receipt, stage: "request"});
+      if (!await claimSubmission(receipt, () => stillAgreed() && session.revision === expectedRevision)) {
+        if (currentTeam(session) && activeSubmission()) await resumePendingSubmission();
+        return;
+      }
       if (!followUp) openSendWait();
       pendingNotice("Requesting Britt’s review…");
       const result = await handoffRequest("send", request);
