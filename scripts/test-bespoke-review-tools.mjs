@@ -7,6 +7,30 @@ import catalog from '../bespoke/builder-catalog.json' with {type:'json'};
 import * as Model from '../bespoke/builder-model.mjs';
 import {readabilitySuggestions} from '../bespoke/readability.mjs';
 const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+async function checkLaptopPresentation(page){
+ await page.setViewportSize({width:1280,height:720});
+ await page.locator('#stage-start').click();
+ await page.locator('#preset-columns').click();
+ await page.locator('#btnMakeItOurs').click();
+ const before=await current(page);
+ await page.locator('#btnPresent').click();
+ for(const kind of ['title','divider','cards','video','activity']){
+  await page.locator('#reviewSlide').selectOption(kind);
+  const slide=page.frameLocator('#designReviewDialog iframe').locator('.bespoke-slide[data-kind='+kind+']');
+  await slide.waitFor();
+  const size=await slide.evaluate(async el=>{
+   const doc=el.ownerDocument;
+   await doc.fonts.ready;
+   const root=doc.documentElement;
+   return [root.scrollWidth-root.clientWidth,root.scrollHeight-root.clientHeight];
+  });
+  assert.ok(size[0]<=1&&size[1]<=2, kind+' needs no inner scrolling with the sample text at 1280×720, got '+size);
+  const frame=await page.locator('#designReviewDialog iframe').boundingBox();
+  assert.ok(frame.width>=960&&frame.y+frame.height<=720, kind+' fits without shrinking the canvas');
+ }
+ await page.keyboard.press('Escape');
+ assert.deepEqual(await current(page),before);
+}
 const browser=await browserType.launch({headless:true}),errors=[];
 try{
  for(const width of [1440,390]){
@@ -80,6 +104,7 @@ try{
    const storage=await context.storageState();for(const origin of storage.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v2','bespoke-previous-draft-v2'].includes(item.name));
    const fresh=await browser.newContext({storageState:storage});await fresh.addInitScript(()=>window.__bespokeAutosave={enabled:false});const reopened=await fresh.newPage();await reopened.goto(server.baseUrl+'/bespoke/');await reopened.locator('#stage-slides').click();await reopened.locator('#btnCompareVersions').waitFor();const restored=await current(reopened);assert.deepEqual(restored.design,final.design);assert.deepEqual(restored.alternatives,final.alternatives);await fresh.close();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   if(width===1440)await checkLaptopPresentation(page);
    console.log('PASS A/B history, fresh reopen, presentation, suggestion preview/Undo and scope at '+width);
   }finally{await context.close();await server.close();}
  }
