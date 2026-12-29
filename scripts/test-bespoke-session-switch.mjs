@@ -308,6 +308,10 @@ try {
       assert.deepEqual(await stored(next, SESSION_KEY), session);
       assert.deepEqual(await stored(next, DRAFT), draft);
       assert.equal((await stored(next, PREVIOUS)).teamName, 'Earlier tab');
+      await page.locator('#openCancel').click();
+      assert.equal(await page.locator('#btnLeaveSession').isDisabled(), true);
+      await page.locator('#btnLeaveSession').evaluate(button => button.click());
+      assert.deepEqual(await stored(next, SESSION_KEY), session, 'a retired tab cannot remove the new session');
     } finally { pending.release(); }
   });
 
@@ -323,6 +327,86 @@ try {
     assert.equal(await stored(page, SESSION_KEY), null);
     assert.equal(await stored(page, DRAFT), null);
     assert.equal(calls.some(call => call.action === 'save'), false);
+    await page.locator('#openDialog').waitFor();
+    assert.equal(await page.locator('#teamName').inputValue(), '', 'the previous team is no longer on display');
+    await page.locator('#openLesson').selectOption('money-management');
+    await page.locator('#openEditCode').fill(EDIT);
+    await page.locator('#openConfirm').click();
+    await saved(page);
+    await clickMenuItem(page, '#btnRecoverDraft');
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.teamName === 'Not yet shared', DRAFT);
+    assert.equal((await stored(page, DRAFT)).autosavePaused, true);
+    assert.equal(calls.some(call => call.action === 'save'), false);
+  });
+
+  await scenario('a team that cannot store access never leaves private edits as unclaimed work', {}, async (context, calls, open) => {
+    await context.addInitScript(key => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) throw new DOMException('Storage full', 'QuotaExceededError');
+        return set.call(this, name, value);
+      };
+    }, SESSION_KEY);
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#teamName').fill('Only in this tab');
+    assert.equal(await stored(page, SESSION_KEY), null);
+    assert.equal(await stored(page, DRAFT), null);
+    assert.match(await page.locator('#saveStatus').textContent(), /backup/i);
+    assert.equal(await page.locator('#teamName').inputValue(), 'Only in this tab');
+  });
+
+  await scenario('Leave clears remembered access even if the browser refuses removeItem', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.evaluate(() => {
+      Storage.prototype.removeItem = () => { throw new DOMException('Removal blocked', 'SecurityError'); };
+    });
+    await clickMenuItem(page, '#btnLeaveSession');
+    await page.locator('#btnEnterTeamCode').waitFor();
+    assert.equal(await stored(page, SESSION_KEY), null);
+    assert.equal(await stored(page, DRAFT), null);
+    assert.equal(calls.filter(call => call.action === 'open').length, 1);
+  });
+
+  await scenario('Leave locks the tab and warns if the browser refuses all cleanup', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.evaluate(() => {
+      Storage.prototype.removeItem = Storage.prototype.setItem = () => { throw new DOMException('Blocked', 'SecurityError'); };
+    });
+    await clickMenuItem(page, '#btnLeaveSession');
+    await page.locator('#fileStatus').filter({hasText: /clear this site's data/i}).waitFor();
+    assert.doesNotMatch(await page.locator('#accessBanner').innerText(), /another tab/i);
+    assert.equal(await page.locator('#btnSave').isDisabled(), true);
+    assert.equal(await page.locator('#teamName').inputValue(), '');
+    assert.equal(calls.filter(call => call.action === 'open').length, 1);
+  });
+
+  await scenario('a return trip with changes on both teams protects the earlier recovery copy', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.locator('#teamName').fill('First unsaved design');
+    await link(page, OTHER_LINK);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'goal-setting', SESSION_KEY);
+    await saved(page);
+    await page.locator('#teamName').fill('Second unsaved design');
+    await link(page, TEAM_LINK);
+    await page.locator('#openDialog').waitFor();
+    assert.match(await page.locator('#openError').innerText(), /backup/i);
+    assert.equal((await stored(page, PREVIOUS)).teamName, 'First unsaved design');
+    assert.equal((await stored(page, DRAFT)).teamName, 'Second unsaved design');
+    await page.locator('#openCancel').click();
+    const file = page.waitForEvent('download');
+    await clickMenuItem(page, '#btnDownloadBackup');
+    assert.equal(await (await file).failure(), null);
+    await link(page, TEAM_LINK);
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.lessonId === 'money-management', SESSION_KEY);
+    await saved(page);
+    assert.equal((await stored(page, PREVIOUS)).teamName, 'First unsaved design');
+    await clickMenuItem(page, '#btnRecoverDraft');
+    await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.teamName === 'First unsaved design', DRAFT);
+    assert.equal(calls.some(call => call.action !== 'open'), false);
   });
 } finally {
   await server.close();

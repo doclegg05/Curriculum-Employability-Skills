@@ -16,7 +16,7 @@ import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentS
 import { renderSendStage, renderSentView, closeSendStage } from './send-stage.mjs';
 import { scopeLineParts, startingFrom, renderStartingFrom, markRail, pulseRail } from './make-it-yours.mjs';
 import { createTeamView, isShareHash, isSnapshotHash, viewSelection } from './team-view.mjs';
-import { pendingForSession } from './team-session.mjs';
+import { forgetStored, pendingForSession } from './team-session.mjs';
 import { guideMark, indexForMark, keepsGuide } from './guide/questions.mjs';
 import { buildQuestions, normalizeGuide } from './guide/questions.mjs';
 import { editFacts, drawSavedStatus, conflictSavedText, choiceLists, afterAckedSave, validTime, newestRevision } from './saved-session.mjs';
@@ -181,9 +181,25 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.convertedUnsaved = false;
     state.editCode = "";
     try {
-      localStorage.removeItem(TEAM_SESSION_KEY);
-      localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
-    } catch { /* private mode */ }
+      const keys = [STORAGE_KEY, BACKUP_KEY, PENDING_SUBMISSION_STORAGE, TEAM_SESSION_KEY];
+      return keys.map(key => forgetStored(localStorage, key)).every(Boolean);
+    } catch { return false; }
+  }
+
+  function leaveSession() {
+    if (ui.ended) return;
+    if (ui.teamSession && !currentTeam()) { checkBrowserAccess({}); return; }
+    if (!confirm("Leave this browser? This clears remembered access, browser drafts and pending review checks. Shared designs stay saved. Download a backup first if you need one.")) return;
+    ++linkVersion;
+    const noView = teamView.end();
+    if (!forgetTeamSession() || !noView) {
+      ui.ended = "storage";
+      enterView();
+      fileNotice("This tab is locked. Your browser could not remove all the saved information. Clear this site's data in browser settings before sharing this computer.");
+      return;
+    }
+    ui.allowUnload = true;
+    location.reload();
   }
 
   function clearTeamDisplay() {
@@ -204,7 +220,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     clearStrip();
     Object.assign(ui, {cloudConflict: null, coordinatorAgreed: false, sendFeedback: "", savedFeedbackKey: "",
       noteFrom: undefined, savedSnapshot: null, openedKey: "", openPhase: null, openFor: null,
-      restoreNote: "", convertedUnsaved: false, restoredFromLink: false, editCodeHash: "", moreOptions: false});
+      restoreNote: "", convertedUnsaved: false, restoredFromLink: false, editCodeHash: "", moreOptions: false, downloadedKey: ""});
   }
 
   // Nothing from the editor belongs in a read-only view, including while the
@@ -225,7 +241,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (ui.teamSession && !currentTeam()) {
       if (hasUnsavedTeamWork()) suspendedDraft = {lessonId: state.lessonId, raw: serializeDraft()};
       ++linkVersion;
-      ui.ended = true;
+      ui.ended = "another-tab";
       enterView();
       openOpenDialog(suspendedDraft
         ? "This session ended in another tab. Enter your team's code here, then use Recover previous draft to get this tab's changes back."
@@ -446,7 +462,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (banner) {
       if (locked && teamView.active()) teamView.draw(banner);
       else if (locked && ui.ended) {
-        banner.textContent = "This session ended in another tab. Choose Open team design in More actions to enter your code again.";
+        banner.textContent = ui.ended === "storage" ? "This tab is locked. Check your browser settings before sharing the computer." :
+          "This session ended in another tab. Choose Open team design in More actions to enter your code again.";
         banner.dataset.kind = "ended";
         banner.hidden = false;
       }
@@ -477,6 +494,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (byId("btnSave")) byId("btnSave").disabled = locked;
     if (byId("btnOpen")) byId("btnOpen").disabled = false;
     if (byId("btnSend")) byId("btnSend").disabled = locked;
+    byId("btnLeaveSession").disabled = Boolean(ui.ended);
     if (byId("btnRecoverDraft")) {
       try { byId("btnRecoverDraft").hidden = !recoveryDraft(); }
       catch { byId("btnRecoverDraft").hidden = true; }
@@ -662,6 +680,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       const stamp = payload.submittedAt.replace(/[:.]/g, "-");
       const filename = `${payload.lesson.id}-${stamp}-selection.json`;
       downloadText(filename, JSON.stringify(payload, null, 2), "application/json");
+      ui.downloadedKey = selectionKey(payload);
       const status = byId("builderFileStatus");
       if (status) status.textContent = "Downloaded a backup file without the private access code.";
       successNotice("Backup downloaded without the access code. Keep it in your team folder.");
@@ -1010,19 +1029,31 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       // A view has no editable draft of its own. Preserve any editor's copy verbatim.
-      if (!isLeadSession()) {
-        if (raw) localStorage.setItem(BACKUP_KEY, raw);
-        return true;
-      }
+      if (!isLeadSession() && !raw) return true;
       // A different tab may own localStorage while this tab has newer in-memory
       // choices. Preserve the actual design about to be replaced. If restoration
       // failed, retain the unreadable original instead of a default substitute.
-      localStorage.setItem(BACKUP_KEY, storageConflict && lastSavedRaw === null && raw ? raw : serializeDraft());
+      const next = !isLeadSession() || (storageConflict && lastSavedRaw === null && raw) ? raw : serializeDraft();
+      const previous = localStorage.getItem(BACKUP_KEY);
+      // There is just one recovery slot. It may be the only copy of another team's work.
+      if (previous && previous !== next) {
+        const priorLesson = JSON.parse(previous)?.lessonId;
+        if (priorLesson && priorLesson !== JSON.parse(next)?.lessonId) {
+          fileNotice("Another lesson has a recovery copy here. Save your changes or download a backup before continuing.");
+          return confirmDownloadedBackup();
+        }
+      }
+      localStorage.setItem(BACKUP_KEY, next);
       return true;
     } catch {
       fileNotice("Could not keep a browser recovery copy. Download backup before loading another design.");
-      return false;
+      return confirmDownloadedBackup();
     }
+  }
+
+  function confirmDownloadedBackup() {
+    return Boolean(isLeadSession() && ui.downloadedKey && ui.downloadedKey === currentSelectionKey() &&
+      confirm("Have you kept your downloaded backup? It will be your only copy of these changes. Continue?"));
   }
 
   async function fetchSharedDesign({ replace = false, announce = true, checked } = {}) {
@@ -1559,7 +1590,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       const priorWork = !ui.teamSession && hasUnclaimedWork();
       const keepWork = priorWork && !result.selection;
       if (!keepWork && (priorWork || hasUnsavedTeamWork() || storageConflict) && !keepRecoveryCopy()) {
-        return blocked("Could not keep a browser recovery copy. Download backup before opening another team.");
+        return blocked("The browser cannot keep another recovery copy. Choose Cancel, then save your changes or download a backup before opening another team.");
       }
       if (!installTeamSession(lessonId, editCode)) return blocked(storageError);
       clearTeamDisplay();
@@ -1844,6 +1875,12 @@ function saveDraft(){
   }
   if(storageConflict){setSaveStatus('Draft needs recovery');return false;}
   state.stepId=STEPS[state.step].id;
+  // An authenticated draft without its session would look like unclaimed work
+  // and could be picked up by the next team. Keep it in memory in that case.
+  if(ui.teamSession&&!remembered){
+   localStorage.setItem(TEAM_SESSION_KEY,JSON.stringify(ui.teamSession));
+   remembered=true;
+  }
   const raw=serializeDraft();
   localStorage.setItem(STORAGE_KEY,raw);
   // Compare the next edit with the last successful write, even after a quota error.
@@ -2506,7 +2543,7 @@ async function init(){
  byId('openDialog').addEventListener('close',()=>{if(!byId('openDialog').open)byId('openEditCode').value='';});
  byId('openCancel').onclick=()=>byId('openDialog').close();byId('openForm').onsubmit=e=>{e.preventDefault();cloudOpen();};
  byId('btnRecoverDraft').onclick=()=>{try{const previous=recoveryDraft();if(!previous||!confirm('Restore the previous browser draft? Download a backup first if you need this version.'))return;const raw=localStorage.getItem(STORAGE_KEY),current=lastSavedRaw===null&&raw?raw:serializeDraft();localStorage.setItem(STORAGE_KEY,recoveredDraft(previous));localStorage.setItem(BACKUP_KEY,current);ui.allowUnload=true;location.reload();}catch{fileNotice('Recovery is unavailable. Open a downloaded backup.');}};
- byId('btnLeaveSession').onclick=()=>{if(!confirm('Leave this session on this browser? Download a backup or save first.'))return;teamView.end();forgetTeamSession();try{localStorage.removeItem(STORAGE_KEY);localStorage.removeItem(BACKUP_KEY);}catch{}ui.allowUnload=true;location.reload();};
+ byId('btnLeaveSession').onclick=leaveSession;
  byId('btnClear').onclick=()=>{if(!isLeadSession()||!confirm('Start a new browser draft? A recovery copy will be kept. Shared designs remain unchanged.'))return;if(!keepRecoveryCopy())return;ui.guide=null;acceptDraftReplacement();resetDesignForLesson(state.lessonId);ui.autosavePaused=true;render();};
  document.querySelectorAll('#previewTabs [role=tab]').forEach(tab=>tab.onclick=()=>showView(tab.dataset.view));bindTablistKeys(byId('previewTabs'));
  const workspace=byId('workspace'),surfacePositions={design:0,preview:0};

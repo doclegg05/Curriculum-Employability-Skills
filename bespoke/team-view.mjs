@@ -7,6 +7,7 @@ import { cardHighlights } from './choices-summary.mjs';
 import { renderSavedCard, renderBadge } from './saved-card.mjs';
 import { validTime } from './saved-session.mjs';
 import { convertToStandard } from './standard-conversion.mjs';
+import { forgetStored } from './team-session.mjs';
 
 export const VIEW_SESSION_KEY = 'bespoke-view-session';
 
@@ -86,9 +87,10 @@ export function createTeamView(host) {
   }
 
   function end() {
+    const hadView = Boolean(session?.code);
     session = null;
-    try { host.storage.removeItem(VIEW_SESSION_KEY); }
-    catch { /* Tab storage is blocked, so nothing was kept. */ }
+    try { return forgetStored(host.storage, VIEW_SESSION_KEY); }
+    catch { return !hadView; }
   }
 
   async function load(firstOpen, answer) {
