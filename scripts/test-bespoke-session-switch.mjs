@@ -198,6 +198,60 @@ try {
     assert.equal(await stored(page, SESSION_KEY), null);
   });
 
+  await scenario('Back to a scrubbed view link locks the page and preserves private editor changes', {}, async (context, calls, open) => {
+    const page = await open('#view=goal-setting.' + VIEW);
+    await page.locator('#btnViewRefresh').waitFor();
+    await link(page, TEAM_LINK);
+    await saved(page);
+    await page.locator('#stage-team').click();
+    await page.locator('#teamName').fill('Private unsaved choices');
+    await page.locator('#teamName').blur();
+    const before = await stored(page, DRAFT);
+    const locked = async () => {
+      await page.locator('#restoreNotice').filter({hasText: /view link again/}).waitFor();
+      assert.equal(await page.locator('body').getAttribute('data-access'), 'view');
+      assert.ok(await page.locator('#btnSave').isDisabled());
+      assert.equal(await page.locator('#teamName').inputValue(), '');
+      assert.equal(await page.locator('#spokespersonEmail').inputValue(), '');
+      assert.deepEqual(await stored(page, DRAFT), before);
+      assert.equal((await stored(page, SESSION_KEY)).editCode, EDIT);
+    };
+    const count = calls.length;
+    await page.goBack();
+    await locked();
+    await page.goForward();
+    await page.reload();
+    await locked();
+    assert.equal(calls.length, count, 'history never replays either code');
+    assert.equal(before.teamName, 'Private unsaved choices');
+  });
+
+  for (const kind of ['view', 'team']) {
+    await scenario('Back cancels a delayed ' + kind + ' link for another lesson', {}, async (context, calls, open) => {
+      const page = await open('#view=goal-setting.' + VIEW);
+      await page.locator('#btnViewRefresh').waitFor();
+      const pending = hold('open another lesson');
+      await page.route('**/api/bespoke', async route => {
+        await pending.wait();
+        await route.fallback();
+      });
+      try {
+        await link(page, kind === 'view' ? '#view=money-management.' + VIEW : TEAM_LINK);
+        await pending.arrived;
+        await page.goBack();
+        const response = page.waitForResponse(r => r.url().endsWith('/api/bespoke'));
+        pending.release();
+        await (await response).finished();
+        await page.locator('#restoreNotice').filter({hasText: /view link again/}).waitFor();
+        assert.equal(await page.locator('body').getAttribute('data-access'), 'view');
+        assert.equal(await page.locator('#teamName').inputValue(), '');
+        assert.equal(await stored(page, SESSION_KEY), null);
+        assert.equal(await stored(page, DRAFT), null);
+        assert.deepEqual(calls.map(call => call.action), ['open', 'open']);
+      } finally { pending.release(); }
+    });
+  }
+
   await scenario('a backup in a view cannot claim a remembered editing session on reload', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);
     await saved(page);

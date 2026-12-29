@@ -89,6 +89,19 @@ let retrySaveAfter = 0;
 // Capture private links before any network work, including links pasted into this tab.
 // The most recent navigation owns the response, even while the catalogs are loading.
 let linkVersion = 0, linksReady = false, startupLink = captureLink(), dialogVersion = 0;
+let viewVisit;
+// Once two links have been scrubbed they have the same URL. Back and
+// Forward can switch between them without a hashchange. An earlier visit
+// must never inherit the current editor or another team's view.
+window.addEventListener('popstate', event => {
+  if (!linksReady || isShareHash(hashBody())) return;
+  if (!event.state?.bespokeView) {
+    if (teamView.active() || ui.ended) guardViewEntry();
+    return;
+  }
+  if (!isLeadSession() && !ui.cloudBusy && viewVisit && event.state.bespokeVisit === viewVisit) return;
+  openShareLink({hash: "view=", version: ++linkVersion, expired: true}).catch(error => fileNotice(error.message));
+});
 window.addEventListener('hashchange', () => {
   const link = captureLink();
   if (!link) {
@@ -282,6 +295,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   // request is pending or if this team has never saved. Its browser draft stays put.
   function enterView(lessonId) {
     clearTeamDisplay();
+    viewVisit = newMutationId();
     ui.mode = "view";
     ui.teamSession = null;
     remembered = false;
@@ -995,11 +1009,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   // Scrubbing a view link must not turn a reload into a bare editor visit.
-  // Keep only the access mode here. The link itself belongs in sessionStorage
-  // and only after the service has accepted it for viewing.
+  // Keep only the access mode and an opaque visit identifier here. The
+  // link belongs in sessionStorage only after access has been granted.
   function guardViewEntry() {
     const mode = teamView.remembered() ? "linked" : "locked";
-    if (history.state?.bespokeView !== mode) history.replaceState({bespokeView: mode}, "");
+    if (history.state?.bespokeView !== mode || history.state.bespokeVisit !== viewVisit) {
+      history.replaceState({bespokeView: mode, bespokeVisit: viewVisit}, "");
+    }
   }
 
   function captureLink() {
@@ -1103,7 +1119,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (!canLeaveEditor()) return;
     if (hash.startsWith("view=")) {
       await teamView.open(hash.slice(5));
-      if (version === linkVersion) render();
+      if (version === linkVersion) {
+        if (link.expired) ui.restoreNote = "Open your team view link again to see the latest saved design.";
+        render();
+      }
       return;
     }
     let snapshot;
