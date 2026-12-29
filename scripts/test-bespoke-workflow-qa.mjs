@@ -305,6 +305,41 @@ try {
     assert.deepEqual(await draft(page), before, 'the selection, undo history and local ownership stay unchanged');
   });
 
+  await scenario('Previous versions identifies rapid saves, focuses the list and returns to the result', async ({makePage, server}) => {
+    const page = await makePage();
+    await team(page); await save(page);
+    const original = await design(page);
+    await paint(page, 'mauve'); await save(page);
+    await paint(page, 'accent'); await save(page);
+    const shared = await api(server);
+    await page.route('**/api/bespoke', async route => {
+      if (route.request().postDataJSON()?.action !== 'history') return route.fallback();
+      const response = await route.fetch(), json = await response.json();
+      for (const [i, item] of json.history.entries()) item.savedAt = i === 2 ? null : '2026-10-30T15:00:00Z';
+      return route.fulfill({response, json});
+    });
+    await page.setViewportSize({width: 390, height: 844});
+    await clickMenuItem(page, '#btnHistory');
+    const panel = page.locator('#historyPanel');
+    await panel.locator('button').first().waitFor();
+    assert.ok(await panel.evaluate(el => el.contains(document.activeElement)));
+    assert.equal(new Set(await panel.locator('li').allInnerTexts()).size, 3);
+    const names = await panel.locator('button').evaluateAll(rows => rows.map(row => row.getAttribute('aria-label') || row.textContent));
+    assert.ok(names.every(name => name.startsWith('Use these choices')));
+    assert.equal(new Set(names).size, 3);
+    assert.doesNotMatch(await panel.innerText(), /[a-f0-9]{40}/);
+    await page.keyboard.press('Escape');
+    assert.ok(await panel.isHidden());
+    assert.ok(await page.evaluate(() => document.activeElement.matches('.more-menu > summary')));
+    await clickMenuItem(page, '#btnHistory');
+    await panel.locator('button').last().click();
+    await page.locator('#fileStatus').filter({hasText: /Previous choices loaded/}).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'fileStatus');
+    assert.deepEqual(await design(page), original);
+    assert.equal((await draft(page)).autosavePaused, true);
+    assert.equal((await api(server)).revision, shared.revision);
+  });
+
   await scenario('a pending version pauses autosave and cancel keeps the draft and resumes autosave', async ({makePage, server}) => {
     const page = await makePage({clock: true, autosave: {enabled: true, idleMs: 5000, stepMs: 5000}});
     await team(page); await save(page);

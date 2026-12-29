@@ -26,7 +26,7 @@ import { openOutcome } from './open-outcome.mjs';
 import { recoveredDraft } from './recovered-draft.mjs';
 import { expectedReceipt, matchingReceipt, pollStep } from './send-poll.mjs';
 import { teacherMessage, withoutBrowserCopy, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
-import { chipShown, formatSavedTime } from './saved-status.mjs';
+import { chipShown } from './saved-status.mjs';
 
 // Keep the established SPOKES identity. Preview selection edits the cumulative
 // design model; confirmed shared saves remain separate from browser drafts.
@@ -795,6 +795,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (ui.sendFeedback === OPENING_COPY) sendFeedback("");
   }
 
+  function focusNotice() {
+    const notice = byId("fileStatus");
+    notice.focus({preventScroll: true});
+    notice.scrollIntoView({block: "center"});
+  }
+
   async function openTeamFile(file) {
     if (!file) return;
     closeHistory();
@@ -829,6 +835,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       history.replaceState(null, "", location.pathname + location.search);
       render();
       fileNotice(`Opened ${file.name}. Check the lesson and choices. This is your browser draft; ${ui.localPreview ? 'choose Save test design to save it to the local test service.' : 'choose Save for the team when team access is open.'}`);
+      focusNotice();
     } catch (err) {
       if (openingCopy === request) fileNotice(`Could not open that team file. ${err.message} Your current draft has not changed.`);
     } finally {
@@ -1962,9 +1969,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     historyVersion++;
     if (openingCopy?.source === "history") endOpeningCopy();
     byId("historyPanel").hidden = true;
+    byId("btnCloseHistory").hidden = true;
     const trigger = byId("btnHistory");
     trigger.setAttribute("aria-expanded", "false");
     trigger.textContent = "Previous versions";
+  }
+
+  function dismissHistory() {
+    closeHistory();
+    byId("filesRecovery").querySelector(":scope > summary").focus();
   }
 
   async function loadHistory() {
@@ -1977,50 +1990,76 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       closeHistory();
       return;
     }
-    if (handoffBusy) return;
+    if (handoffBusy || openingCopy) {
+      if (!checkingReceipt()) fileNotice("Wait for the current action to finish, then open Previous versions.");
+      return;
+    }
     const version = ++historyVersion;
+    const close = byId("btnCloseHistory");
+    close.hidden = false;
+    close.textContent = "Close previous versions";
     panel.hidden = false;
     trigger?.setAttribute("aria-expanded", "true");
     if (trigger) trigger.textContent = "Hide previous versions";
-    panel.textContent = "Loading previous versions…";
+    const summary = document.createElement("p");
+    summary.setAttribute("role", "status");
+    summary.tabIndex = -1;
+    summary.textContent = "Loading previous versions…";
+    panel.replaceChildren(summary);
+    summary.focus({preventScroll: true});
+    summary.scrollIntoView({block: "start"});
     const result = await handoffRequest("history", { lessonId: session.lessonId, editCode: session.editCode });
     if (version !== historyVersion) return;
     if (!currentTeam(session) || generation !== draftGeneration) { closeHistory(); return; }
     if (!result.ok) {
-      panel.textContent = result.message || "Previous versions could not be loaded.";
+      summary.textContent = result.message || "Previous versions could not be loaded.";
       return;
     }
     if (!Array.isArray(result.history) || result.history.some(item => !validRevision(item?.revision))) {
-      panel.textContent = "Previous versions could not be read. Your choices are unchanged. Close the list and try again.";
+      summary.textContent = "Previous versions could not be read. Your choices are unchanged. Close the list and try again.";
       return;
     }
     if (!result.history.length) {
-      panel.textContent = "No previous versions yet. Your first save for the team will appear here.";
+      summary.textContent = "No previous versions yet. Your first save for the team will appear here.";
       return;
     }
+    const saveLabel = ui.localPreview ? "Save test design" : "Save for the team";
+    const prompt = `Previous versions · Choose a copy to review before you select ${saveLabel}.`;
+    summary.textContent = prompt;
     const list = document.createElement("ul");
     list.className = "history-list";
-    for (const item of result.history) {
+    list.setAttribute("role", "list");
+    const formatter = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"});
+    const times = result.history.map(item => validTime(item.savedAt) ? formatter.format(new Date(item.savedAt)) : "");
+    const newest = newestRevision(result.history);
+    for (const [index, item] of result.history.entries()) {
       const li = document.createElement("li");
       const text = document.createElement("span");
-      const savedText = validTime(item.savedAt) ? formatSavedTime(item.savedAt) : "";
-      // The fresh history names the newest save. This browser's own revision may be older if another device saved since.
-      const newest = item.revision === newestRevision(result.history);
-      text.textContent = (savedText ? `Saved ${savedText}` : item.revision) + (newest ? " · your team's latest save" : "");
+      const time = times[index];
+      const position = `Save ${index + 1} of ${times.length}`;
+      // Rapid saves can even share a second. Never use a storage identifier as a label.
+      const label = !time ? position : times.indexOf(time) !== times.lastIndexOf(time)
+        ? `${position} · ${time}` : `Saved ${time}`;
+      text.textContent = label + (item.revision === newest ? " · your team's latest save when this list opened" : "");
       const button = document.createElement("button");
       button.type = "button";
       button.className = "btn btn-secondary";
       button.textContent = "Use these choices";
+      const name = "Use these choices · " + text.textContent;
+      button.setAttribute("aria-label", name);
       button.addEventListener("click", async () => {
-        if (version !== historyVersion || openingCopy || handoffBusy) return;
+        if (version !== historyVersion || openingCopy) return;
+        if (handoffBusy) { summary.textContent = "Wait for the current action to finish, then choose a version again."; return; }
         if (!currentTeam(session) || generation !== draftGeneration) { closeHistory(); return; }
-        if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); return; }
+        if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); focusNotice(); return; }
         // One click used to swap the whole design. Name the version and say where the screen's work goes first.
-        if (!confirm(`Replace what is on screen with the version saved ${savedText || "earlier"}? What is on screen now is kept in ⋯ > Recover previous draft. Your team's saved design does not change until you choose Save for the team.`)) return;
+        if (!confirm(`Replace what is on screen with this version?\n${label}\n\nYour current choices will be in ⋯ > Recover previous draft. The team's design will stay the same until you choose ${saveLabel}.`)) return;
         const openingKey = currentSelectionKey(), request = {source: "history"};
         openingCopy = request;
-        trigger.textContent = "Cancel opening version";
+        trigger.textContent = close.textContent = "Cancel opening version";
+        summary.textContent = "Opening your chosen version…";
         button.textContent = "Opening…";
+        button.removeAttribute("aria-label");
         for (const control of list.querySelectorAll("button")) control.setAttribute("aria-disabled", "true");
         // Read the latest save now, not when the list opened: an automatic save since then moved it on.
         const [latest, opened] = await Promise.all([
@@ -2030,24 +2069,30 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         if (openingCopy !== request || version !== historyVersion) return;
         endOpeningCopy();
         trigger.textContent = "Hide previous versions";
+        close.textContent = "Close previous versions";
+        summary.textContent = prompt;
         button.textContent = "Use these choices";
+        button.setAttribute("aria-label", name);
         for (const control of list.querySelectorAll("button")) control.removeAttribute("aria-disabled");
         if (!currentTeam(session)) { closeHistory(); return; }
         if (generation !== draftGeneration || openingKey !== currentSelectionKey()) {
           closeHistory();
           fileNotice("The browser draft changed while opening a previous version. Your current choices were kept.");
+          focusNotice();
           return;
         }
         if (!latest.ok || latest.access === "view" || !latest.selection) {
           fileNotice("The latest shared version could not be checked. Previous choices were not loaded.");
+          focusNotice();
           return;
         }
         if (!opened.ok || opened.access === "view" || !opened.selection) {
           fileNotice(opened.message || "That previous version could not be opened.");
+          focusNotice();
           return;
         }
-        if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); return; }
-        if (!keepRecoveryCopy()) return;
+        if (!canReplaceBrowserDraft("open an earlier version")) { closeHistory(); focusNotice(); return; }
+        if (!keepRecoveryCopy()) { focusNotice(); return; }
         applySelectionPayload(opened.selection);
         state.lessonId = session.lessonId;
         session.revision = latest.revision;
@@ -2061,13 +2106,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         state.step = stepIndex("review");
         closeHistory();
         render();
-        fileNotice(`Previous choices loaded: you are looking at the version saved ${savedText || "earlier"}. Your team's saved design has not changed. Choose Save for the team to make this the team's design. What was on screen before is in ⋯ > Recover previous draft.`);
-        window.requestAnimationFrame(() => byId("stepPanel")?.focus({ preventScroll: true }));
+        fileNotice(`Previous choices loaded (${label}). Your team's saved design has not changed. Check the slides, then choose ${saveLabel} to share these choices. Find the earlier screen in ⋯ > Recover previous draft.`);
+        focusNotice();
       });
       li.append(text, button);
       list.appendChild(li);
     }
-    panel.replaceChildren(list);
+    panel.append(list);
   }
 
   function bindTablistKeys(tablist) {
@@ -2963,6 +3008,8 @@ async function init(){
  reviewTools=createReviewTools({catalog,options:design=>renderOptions(design),context:()=>({design:state.design,alternatives:state.alternatives,kind:state.previewView,editable:isLeadSession()}),change:changeVersion});
  byId('btnDownloadBackup').onclick=saveTeamFile;byId('btnOpenBackup').onclick=()=>byId('teamFileInput').click();byId('teamFileInput').onchange=async e=>{await openTeamFile(e.target.files?.[0]);e.target.value='';};
  byId('btnHistory').onclick=loadHistory;byId('btnCheckStatus').onclick=()=>resumePendingSubmission();
+ byId('btnCloseHistory').onclick=dismissHistory;
+ byId('historyPanel').onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();dismissHistory();}};
  byId('btnUndo').onclick=()=>undoChange();byId('btnRedo').onclick=()=>undoChange(true);
  document.addEventListener('keydown',event=>{
   // Preserve native editing and modal cancellation; a held key is one action.

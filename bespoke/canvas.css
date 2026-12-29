@@ -83,6 +83,14 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
 .team-session:has(#btnCheckStatus:not([hidden]),#historyPanel:not([hidden]),#lastReviewReceipt:not([hidden])){display:flex}
 .team-session[hidden]{display:none}
 .team-session .review-receipt{margin:0}
+.session-actions:not(:has(button:not([hidden]))){display:none}
+.history-panel>p{margin:0;padding:4px 0;font-weight:600;scroll-margin-top:8px}
+.history-panel>p:focus-visible,#fileStatus:focus-visible{outline-offset:-2px}
+.history-list{max-width:52rem;list-style:none;padding:0;margin:8px 0 0}
+.history-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin:0;padding:8px 0;border-top:1px solid #d3b257}
+.history-list span{flex:1 1 19rem;margin:0}
+.history-list .btn{max-width:100%;white-space:normal}
+.history-list .btn[aria-disabled=true]{cursor:wait}
 
 /* ---- Wide editing canvas ---------------------------------------------- */
 .canvas-hint,.drawer-bar{display:none}
