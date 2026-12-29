@@ -212,6 +212,31 @@ try {
     pass('the team guide uses the new stage names');
   }
   {
+    const {context, page} = await open(1280, 720);
+    await clickMenuItem(page, '#btnHelp');
+    const guideLink = page.getByRole('link', {name: 'Open the team meeting guide'});
+    assert.equal(await guideLink.getAttribute('rel'), 'noopener');
+    const [guide] = await Promise.all([page.waitForEvent('popup'), guideLink.click()]);
+    const firstStep = guide.getByText('Enter team code', {exact: true});
+    await firstStep.waitFor();
+    await guide.evaluate(() => document.fonts.ready);
+    assert.ok(await firstStep.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight), 'code entry fits the first laptop screen');
+    const instructions = await guide.locator('main').innerText();
+    for (const name of ['Try another version', 'Compare A & B', 'Present', 'Use these choices', 'Recover previous draft', 'Check review status'])
+      assert.ok(instructions.includes(name), 'meeting guide explains ' + name);
+    assert.ok(instructions.indexOf('what will be public') >= 0 && instructions.indexOf('what will be public') < instructions.indexOf('Send to Britt'));
+    for (const link of await guide.locator('nav a[href^="#"]').all()) {
+      const destination = await link.getAttribute('href');
+      await link.click();
+      assert.ok(await guide.locator(destination).evaluate(el => el.getBoundingClientRect().top < innerHeight), destination + ' is reachable');
+    }
+    const [editor] = await Promise.all([guide.waitForEvent('popup'), guide.getByRole('link', {name: 'Open BeSpoke', exact: true}).click()]);
+    await editor.locator('#localPreviewNotice').waitFor({state: 'visible'});
+    assert.equal(await editor.evaluate(() => window.opener), null);
+    await context.close();
+    pass('help opens the printable guide, meeting steps and recovery links while keeping the original editor open');
+  }
+  {
     const {context, page} = await open(1440, 900);
     await page.locator('#stage-slides').click();
     await page.evaluate(() => window.scrollTo(0, 600));

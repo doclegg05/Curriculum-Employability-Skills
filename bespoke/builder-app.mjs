@@ -520,6 +520,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   function syncAccessChrome() {
     const locked = !isLeadSession();
+    // The editor guide opens a fresh tab, which can resume a remembered
+    // editor. Replace even already-open help when a tab becomes a viewer.
+    if (document.body.dataset.access !== (locked ? "view" : "edit")) {
+      byId("builderHelpContent").innerHTML = byId("builderHelp").hidden ? "" : builderGuidance();
+    }
     document.body.classList.toggle("is-view-only", locked);
     document.body.dataset.access = locked ? "view" : "edit";
     const banner = byId("accessBanner");
@@ -2475,13 +2480,32 @@ function pickHost(){
   canUndoApply:()=>lead()&&ui.lookUndoAt!==null&&ui.lookUndoAt===state.changes.length
  };
 }
-function builderGuidance(compact=false){
+function builderGuidance(){
+ if(!isLeadSession())return `<p><strong>View only.</strong> The spokesperson edits, saves and sends for the team. Keep your team link private.</p>
+ <p>On a team view, choose <strong>Refresh</strong> after a shared save. If the copy is out of date, reopen the team view link. An older snapshot stays fixed.</p>
+ <p>To edit, stop sharing your screen. Use More actions (⋯) → ${ui.localPreview?'Open test design':'Open team design'} with your team's private code.</p>`;
+ const start=ui.localPreview
+  ? 'Choose the lesson and use fictional team details in this private test space.'
+  : 'One spokesperson uses one editor tab. Before sharing, choose Enter team code, select your lesson and enter the code from your private OneDrive folder.';
  const saving=ui.localPreview
-  ? 'In this local review preview, Save test design and Open test design use this computer’s test space. Nothing is sent or published.'
-  : 'Use Save for the team to save with your team, and Open team design to return. Send to Britt requests a design review; it does not build a lesson.';
- const steps='<ol class="how-to-steps"><li><strong>Lesson &amp; team.</strong> Choose the lesson and tell us who is on your team and who is the spokesperson.</li><li><strong>Pick a look.</strong> Choose one of twelve starting looks, each a color combination with its own layout. Everything stays editable.</li><li><strong>Make it yours.</strong> Click anything on a slide to change it. Shared theme is optional and supplies defaults; fields marked Custom keep their own choices. These are sample designs and words, not finished lesson content.</li><li><strong>Send.</strong> Check your changes, save for the team, and send your suggestion to Britt for a design review.</li></ol>';
- const rules='<p><strong>Why eleven colors?</strong> These are the approved SPOKES brand colors. They keep lessons recognizable, and you can mix and match all eleven freely. You are not limited to two or three.</p><p><strong>Type, boxes and branding.</strong> Choose heading and body fonts independently from the twelve curated font families. Up to four text boxes keep a slide manageable. The title keeps the SPOKES logo; its position can change, but a watermark does not replace or edit the logo.</p><p><strong>Readability is your decision.</strong> Contrast compares text with its background. Advisories explain when reading may be harder; the team leader can keep and save any palette choice. A passing measurement is not a whole-design accessibility assessment.</p><p><strong>Keep your work.</strong> Undo and Redo restore recent choices. Outside text fields, use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z to redo. Text fields keep their normal typing shortcuts. Previous versions lets you reopen shared saves. Download backup and Open backup are in the More menu. Hiding a subtitle, second color or watermark keeps its settings for later.</p><p><strong>Compare for ideas.</strong> One line on Send counts how many of your supported choices the six released lessons share. Unmeasured choices do not count. It does not guarantee uniqueness or compare private team designs.</p><p>'+saving+'</p>';
- return steps+(compact?'<p class="helper"><strong>Eleven brand colors, freely mixed.</strong> Readability advice never blocks your color choices.</p><details class="inline-details"><summary>Why these choices and guardrails?</summary>'+rules+'</details>':rules);
+  ? 'In this local preview, Save test design and Open test design use this computer’s test space. Nothing is sent or published.'
+  : 'Choose Save for the team and wait for Saved before anyone refreshes the team view. If you see Save failed, keep the tab open and download a backup.';
+ const send=ui.localPreview
+  ? 'Check all five sample slides and See every setting. Use the connected site to ask Britt for a design review.'
+  : 'Check the five slides and read the SPOKES Coordinator note together. Tick the box and save. Both options, sample words, notes, names and email become public when you send. Choose Send to Britt once. Wait for Sent to Britt. If interrupted, use Check review status.';
+ const steps=`<ol class="how-to-steps">
+  <li><strong>Lesson &amp; team.</strong> ${start} Only the spokesperson’s name is required to send. Team name, work email and a separate editor’s name are optional.</li>
+  <li><strong>Pick a look.</strong> Click one of twelve editable looks. Choose Make it ours or follow Guide me one question at a time.</li>
+  <li><strong>Make it yours.</strong> Select words and edit the Sample text field. Try a color and check which slides changed. Use Try another version to keep two choices, Compare A &amp; B to pick one, and Present to show all five slides.</li>
+  <li><strong>Send.</strong> ${send} Britt reviews your suggestion. Lesson construction needs separate approval.</li>
+ </ol>`;
+ const rules=`<p><strong>Save and recover.</strong> ${saving} More actions (⋯) holds Download backup, Open backup and Previous versions. After restoring, check the slides and save explicitly to resume automatic saving.</p>
+ <p><strong>Undo and Redo.</strong> Outside text fields, use Ctrl/Cmd+Z or Ctrl/Cmd+Shift+Z. Hidden subtitles, second colors and watermarks keep their settings.</p>
+ <p><strong>Shared theme.</strong> Fields marked Custom keep their choices. All eleven colors are available. You can use more than two or three. Readability advice helps the team leader decide what to keep.</p>
+ <p><strong>Type and branding.</strong> Pick heading and body fonts from twelve families. Try up to four text boxes. You can move the title logo. A watermark keeps the logo intact.</p>
+ <p><strong>Compare for ideas.</strong> Send compares supported choices with six existing lessons. Unmeasured choices and private team designs stay out of the comparison.</p>`;
+ const guide='<p><a href="./team-guide.html" target="_blank" rel="noopener">Open the team meeting guide</a> in a new tab for step-by-step help or a printable copy.</p>';
+ return steps+guide+rules;
 }
 function showBuilderHelp(close=false){
  const help=byId('builderHelp');help.hidden=close;byId('btnHelp').setAttribute('aria-expanded',String(!close));

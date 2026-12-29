@@ -175,8 +175,14 @@ try {
     await saved(page);
     await page.locator('#teamName').fill('Work for Money Management');
     const before = await stored(page, DRAFT);
+    await clickMenuItem(page, '#btnHelp');
+    const help = page.locator('#builderHelpContent');
+    assert.equal(await help.getByRole('link').count(), 1);
     await link(page, '#view=goal-setting.' + VIEW);
     await page.locator('#btnViewRefresh').waitFor();
+    assert.match(await help.innerText(), /View only.*Refresh/s);
+    assert.equal(await help.getByRole('link').count(), 0, 'help cannot launch a new editor with the stored access');
+    await page.locator('#btnCloseHelp').click();
     await page.locator('#stage-team').click();
     assert.equal(await page.locator('#teamName').inputValue(), 'Another team');
     assert.equal(await page.locator('#spokespersonEmail').inputValue(), '');
