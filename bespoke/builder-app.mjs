@@ -25,7 +25,7 @@ import { askReplace, replaceEachNamed, REPLACE_STALE_NOTICE, OPEN_CONFLICT_NOTIC
 import { openOutcome } from './open-outcome.mjs';
 import { recoveredDraft } from './recovered-draft.mjs';
 import { expectedReceipt, matchingReceipt, pollStep } from './send-poll.mjs';
-import { teacherMessage, withoutBrowserCopy, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
+import { teacherMessage, rateLimitMessage, withoutBrowserCopy, wrongCodeMessage, staleCodeMessage, SERVICE_UNREADABLE } from './service-messages.mjs';
 import { chipShown } from './saved-status.mjs';
 
 // Keep the established SPOKES identity. Preview selection edits the cumulative
@@ -85,6 +85,7 @@ const sharedSelections = new WeakMap();
 let pagePending = null, pendingInMemory = false;
 let autosaveTimer=null, autosaveReady=false, saveAnnounceTimer=null, saveAnnounceReady=false, submissionPollTimer=null;
 const AUTOSAVE=Object.freeze({enabled:true,idleMs:30000,stepMs:1500,...(window.__bespokeAutosave||{})});
+let retrySaveAfter = 0;
 // Capture private links before any network work, including links pasted into this tab.
 // The most recent navigation owns the response, even while the catalogs are loading.
 let linkVersion = 0, linksReady = false, startupLink = captureLink(), dialogVersion = 0;
@@ -254,6 +255,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
 
   function clearTeamDisplay() {
     clearTimeout(autosaveTimer);
+    retrySaveAfter = 0;
     clearTimeout(saveAnnounceTimer);
     clearTimeout(submissionPollTimer);
     pagePending = null;
@@ -411,13 +413,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
     if (!canAutosave() || !hasUnsavedTeamWork()) return;
-    autosaveTimer = window.setTimeout(runAutosave, delay);
+    autosaveTimer = window.setTimeout(runAutosave, Math.max(delay, retrySaveAfter - Date.now()));
   }
 
   function runAutosave() {
     clearTimeout(autosaveTimer);
     autosaveTimer = null;
     if (!canAutosave() || !hasUnsavedTeamWork()) return;
+    // A step change or beforeunload must not bypass the one-minute backoff.
+    if (retrySaveAfter > Date.now()) return scheduleAutosave(0);
     if (handoffBusy) {
       scheduleAutosave(AUTOSAVE.idleMs);
       return;
@@ -433,6 +437,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (ui.localPreview) return hasUnsavedTeamWork() ? "Browser draft saved · local test save pending" : "Local test design up to date";
     if (!hasUnsavedTeamWork()) return ui.convertedUnsaved ? CONVERTED_STATUS : "Shared design up to date";
     if (ui.autosavePaused) return "Choose Save for the team to share";
+    if (canAutosave() && retrySaveAfter > Date.now()) return "Shared Save is busy. Automatic save will retry.";
     return canAutosave() ? "Sharing changes automatically" : "Browser draft saved";
   }
 
@@ -1227,6 +1232,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         body: JSON.stringify(body),
         signal: controller.signal
       });
+      if (res.status === 429) return {ok: false, error: "rate_limit", httpStatus: 429, message: rateLimitMessage(action)};
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== "object" || (data.ok === true && !res.ok)) {
         return { ok: false, error: "unreadable", message: serviceNotice(SERVICE_UNREADABLE), httpStatus: res.status };
@@ -1545,11 +1551,16 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           return;
         }
         ui.saveFailed = true;
+        if (result.httpStatus === 429) {
+          retrySaveAfter = Date.now() + 60000;
+          if (!checkingReceipt()) actionNotice(rateLimitMessage("save"), "save");
+        }
         if (auto) {
           if (!draftWriteFailed && !storageConflict) setSaveStatus("Automatic save will retry");
-        } else actionNotice(serviceNotice(result.message) || "Shared Save did not finish. Your work is still on screen. Try Save again.", "save");
+        } else if (result.httpStatus !== 429) actionNotice(serviceNotice(result.message) || "Shared Save did not finish. Your work is still on screen. Try Save again.", "save");
         return;
       }
+      retrySaveAfter = 0;
       rememberSharedCopy(session, result);
       session.revision = result.revision;
       session.savedAt = result.savedAt;
@@ -2220,7 +2231,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           return;
         }
         if (!latest.ok || latest.access === "view" || !latest.selection) {
-          fileNotice("The latest shared version could not be checked. Previous choices were not loaded.");
+          fileNotice(latest.httpStatus === 429 ? rateLimitMessage("openRevision") : "The latest shared version could not be checked. Previous choices were not loaded.");
           focusNotice();
           return;
         }

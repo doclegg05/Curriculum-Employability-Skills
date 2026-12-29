@@ -145,6 +145,32 @@ try {
     assert.equal(await page.locator('#btnSendToBritt').isDisabled(), false, 'the team can retry');
   });
 
+  {
+    let attempts = 0, checks = 0;
+    const limited = {status: 429, contentType: 'text/plain', body: 'Too many requests'};
+    await scenario('a rate limit before Send allows retry, one during receipt checks never resends', {
+      send: () => ++attempts === 1 ? limited : processing(),
+      status: () => ++checks === 1 ? limited : received()
+    }, async page => {
+      await send(page);
+      await page.locator('#sendFeedback').filter({hasText: /Send to Britt.*minute/}).waitFor();
+      assert.equal(await dialog(page).isVisible(), false);
+      assert.equal(await page.locator('#saveBadge').innerText(), 'Saved');
+      assert.equal(attempts, 1);
+      await send(page);
+      await page.locator('#fileStatus').filter({hasText: /processing/}).waitFor();
+      await page.locator('#sendWaitOk').click();
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#fileStatus').filter({hasText: /Still checking/}).waitFor();
+      assert.ok(await page.locator('#btnSendToBritt').isDisabled());
+      assert.equal(await page.locator('#sentHeading').isVisible(), false);
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#sentHeading').waitFor();
+      assert.equal(attempts, 2);
+      assert.equal(checks, 2);
+    });
+  }
+
   await scenario('a run that fails after processing closes the pop-up and shows why', {
     send: processing,
     status: () => ({json: {ok: true, status: 'failed', submissionId: receipt, runId: 12, message: 'The review package could not be created.'}})

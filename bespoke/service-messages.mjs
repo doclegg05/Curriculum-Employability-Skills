@@ -18,6 +18,19 @@ export function teacherMessage(result) {
   return result?.message;
 }
 
+// The school may share one network address. Its limit is applied before
+// the service handles a request, and the gateway may return plain text.
+export function rateLimitMessage(action) {
+  const retry = 'Wait a minute and try again.';
+  switch (action) {
+    case 'save': return 'Shared Save is busy. Keep this tab open or choose ⋯ → Download backup. ' + retry;
+    case 'send': return 'BeSpoke is busy. Send to Britt did not start. ' + retry;
+    case 'history':
+    case 'openRevision': return 'Previous versions are busy. Your choices are unchanged. ' + retry;
+    default: return 'BeSpoke is busy and could not check the shared design. ' + retry;
+  }
+}
+
 /** A refused code. The service refuses a right code under the wrong lesson the same way, so name the lesson. */
 export function wrongCodeMessage(lessonTitle) {
   return `That code does not open ${lessonTitle}. Check that Lesson is your team's lesson, then retype the 8-character code from your team's OneDrive folder.`;

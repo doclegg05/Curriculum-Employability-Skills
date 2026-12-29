@@ -737,6 +737,28 @@ try {
     });
   }
 
+  await scenario('a school network limit delays automatic retries across edits and step changes', {
+    seed: {[SESSION_KEY]: session()}, autosave: {enabled: true},
+    hooks: {save: [{reply: {status: 429, json: {ok: false, message: 'Quota exceeded.'}}}]}
+  }, async (page, calls, data) => {
+    await savedState(page);
+    await page.clock.install();
+    await page.locator('#teamName').fill('First edit');
+    await page.clock.fastForward(30500);
+    await showsBadge(page, 'Save failed');
+    assert.match(await page.locator('#fileStatus').innerText(), /Download backup.*minute/);
+    await page.locator('#teamName').fill('Newer edit');
+    await page.locator('#stage-review').click();
+    await page.clock.fastForward(50000);
+    await showsBadge(page, 'Save failed');
+    assert.equal(saves(calls).length, 1, 'no step-triggered retry while the address is limited');
+    await page.clock.fastForward(11000);
+    await showsBadge(page, 'Saved');
+    assert.equal(saves(calls).length, 2);
+    assert.equal(data.selection.team.name, 'Newer edit');
+    assert.equal(await page.locator('#fileStatus').isVisible(), false);
+  });
+
   await scenario('an automatic retry clears the old save failure but keeps subsequent work', {
     seed: {[SESSION_KEY]: session()}, hooks: {save: [{lost: true}]},
     autosave: {enabled: true, idleMs: 650, stepMs: 650}
