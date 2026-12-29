@@ -189,6 +189,78 @@ try {
     assert.equal(await page.locator('#teamName').inputValue(), 'Built first', 'the team details are kept');
     assert.equal(JSON.parse(await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY)).design.startingPoint, 'modern', 'the design is kept');
     assert.equal(await page.locator('#lessonSelect').inputValue(), 'goal-setting', 'the link sets the lesson');
+    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).autosavePaused, DRAFT_KEY), true,
+      'the spokesperson checks the unassigned work before sharing it under a different lesson');
+  });
+
+  await scenario('a lesson selected before code entry still owns its details after reload', {
+    autosave: {enabled: true, idleMs: 100, stepMs: 80}
+  }, async (page, saves) => {
+    await page.locator('#lessonSelect').selectOption('money-management');
+    await page.locator('#spokespersonName').fill('Before the code');
+    await page.reload();
+    await page.locator('#btnEnterTeamCode').click();
+    assert.equal(await page.locator('#openLesson').inputValue(), 'money-management');
+    await page.locator('#openLesson').selectOption('goal-setting');
+    await page.locator('#openEditCode').fill(CODE);
+    await page.locator('#openConfirm').click();
+    await page.locator('#openError').filter({hasText: /different lesson/i}).waitFor();
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), SESSION_KEY), null);
+    assert.deepEqual(saves, []);
+    await enterCode(page);
+    assert.equal(await page.locator('#spokespersonName').inputValue(), 'Before the code');
+    await page.locator('#btnSave').click();
+    await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
+    assert.deepEqual(saves.map(s => s.lesson.id), ['money-management']);
+  });
+
+  await scenario('losing a session record does not turn private work into an unassigned draft', {}, async (page, saves) => {
+    await enterCode(page);
+    await page.locator('#spokespersonName').fill('Private team lead');
+    await page.locator('#spokespersonEmail').fill('private@example.org');
+    await page.evaluate(key => localStorage.removeItem(key), SESSION_KEY);
+    const raw = await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
+    assert.ok(!raw.includes(CODE), 'a draft never contains the team code');
+    await page.reload();
+    await openDialog(page).waitFor();
+    assert.equal(await page.locator('#spokespersonName').inputValue(), '');
+    assert.equal(await page.locator('#spokespersonEmail').inputValue(), '');
+    await page.locator('#openLesson').selectOption('goal-setting');
+    await page.locator('#openEditCode').fill(CODE);
+    await page.locator('#openConfirm').click();
+    await page.locator('#openError').filter({hasText: /different lesson/i}).waitFor();
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY), raw);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), SESSION_KEY), null);
+    await enterCode(page);
+    assert.equal(await page.locator('#spokespersonEmail').inputValue(), 'private@example.org');
+    assert.deepEqual(saves, []);
+    await page.locator('#btnSave').click();
+    await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
+    assert.deepEqual(saves.map(s => s.lesson.id), ['money-management']);
+    assert.ok(!Object.hasOwn(saves[0], 'teamDraft') && !Object.hasOwn(saves[0], 'lessonChosen'));
+  });
+
+  await scenario('an interrupted draft read cannot bypass the team check during startup', {}, async (page, saves) => {
+    await enterCode(page);
+    await page.locator('#spokespersonName').fill('Private name');
+    await page.locator('#spokespersonName').blur();
+    await page.evaluate(key => localStorage.removeItem(key), SESSION_KEY);
+    const raw = await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
+    await page.addInitScript(key => {
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (name) {
+        if (this === localStorage && name === key) {
+          Storage.prototype.getItem = get;
+          throw new DOMException('Temporary read failure', 'SecurityError');
+        }
+        return get.call(this, name);
+      };
+    }, DRAFT_KEY);
+    await page.reload();
+    await page.locator('#stage-team').waitFor();
+    assert.equal(await page.locator('#spokespersonName').inputValue(), '');
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), DRAFT_KEY), raw);
+    assert.deepEqual(saves, []);
   });
 
   await scenario('a draft left on a later stage still waits for the code', {draft: draftBuiltBeforeTheCode('slides')}, async page => {

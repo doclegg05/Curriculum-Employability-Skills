@@ -35,6 +35,7 @@ const BACKUP_KEY = 'bespoke-previous-draft-v2';
 const TEAM_SESSION_KEY = 'bespoke-team-session-v2';
 const PENDING_SUBMISSION_STORAGE = 'bespoke-pending-submission-v2';
 const EDITOR_KEYS = [STORAGE_KEY, BACKUP_KEY, PENDING_SUBMISSION_STORAGE, TEAM_SESSION_KEY];
+const PRIVATE_DRAFT_NOTE = "This browser has a private draft. Enter that team’s code to open it. Use More actions → Open team design to try again.";
 const MAX_FILE_BYTES = 256000;
 const SHARE_URL_MAX = 8000;
 const EDIT_CODE_MIN = 8;
@@ -325,8 +326,23 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     } catch { return null; }
   }
 
-  function restoreTeamSession() {
-    const saved = storedTeamSession();
+  // Session and draft occupy separate browser keys. Losing only the session
+  // must never turn a team's work into material for the next code entered.
+  function storedEditor() {
+    const session = storedTeamSession();
+    let raw, owner = "";
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+      if (raw && !session && !ui.localPreview) {
+        const draft = JSON.parse(raw);
+        if (draft?.teamDraft && findMeta(state.meta.lessons, draft.lessonId)) owner = draft.lessonId;
+      }
+    } catch { /* loadDraft handles unreadable or unavailable storage. */ }
+    // Apply the same values we checked. Either read can fail independently.
+    return {session, raw, owner};
+  }
+
+  function restoreTeamSession(saved) {
     if (!saved) return null;
     try {
       ui.teamSession = saved;
@@ -529,8 +545,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (!isLeadSession()) return null;
     if (suspendedDraft && suspendedDraft.lessonId === ui.teamSession?.lessonId) return suspendedDraft.raw;
     const raw = localStorage.getItem(BACKUP_KEY);
-    if (!raw || !ui.teamSession) return raw;
-    return JSON.parse(raw)?.lessonId === ui.teamSession.lessonId ? raw : null;
+    if (!raw) return null;
+    const prior = JSON.parse(raw);
+    if (!ui.teamSession) return prior?.teamDraft ? null : raw;
+    return prior?.lessonId === ui.teamSession.lessonId ? raw : null;
   }
 
   function syncAccessChrome() {
@@ -551,6 +569,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (locked && teamView.active()) {
         guardViewEntry();
         teamView.draw(banner);
+      }
+      else if (ui.mode === "locked-draft") {
+        banner.textContent = PRIVATE_DRAFT_NOTE;
+        banner.dataset.kind = "draft";
+        banner.hidden = false;
       }
       else if (locked && ui.ended) {
         guardViewEntry();
@@ -776,6 +799,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   // No session in this tab does not imply the browser is still unclaimed.
   // Check again after Open has awaited a reply, before moving any draft.
   function displacedBeforeEntry() {
+    if (ui.mode === "locked-draft") return Boolean(storedTeamSession());
     return isLeadSession() && !ui.teamSession && (newerBrowserDraft() || Boolean(storedTeamSession()));
   }
 
@@ -1023,7 +1047,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     return { url: href, message: "Snapshot link copied. Copy a new link after changes. Choose Save for the next meeting." };
   }
 
-  function loadEditor() {
+  function loadEditor(stored) {
     // A link, including an edit-style link holding a view code, cannot read or
     // rewrite the stored editor until access for editing has been established.
     if (isLeadSession()) return;
@@ -1031,8 +1055,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.mode = "edit";
     storageConflict = draftWriteFailed = false;
     lastSavedRaw = null;
-    loadDraft();
-    const session = restoreTeamSession();
+    loadDraft(stored.raw);
+    const session = restoreTeamSession(stored.session);
     if (session && state.lessonId !== session.lessonId) {
       // A previous write may have stopped between the session and draft. Hold
       // the original for recovery without showing it under a different lesson.
@@ -1112,7 +1136,16 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       render();
       return;
     }
-    loadEditor();
+    const stored = storedEditor();
+    if (stored.owner) {
+      ui.mode = "locked-draft";
+      state.lessonId = stored.owner;
+      ui.lessonChosen = true;
+      render();
+      openOpenDialog(PRIVATE_DRAFT_NOTE);
+      return;
+    }
+    loadEditor(stored);
     if (ui.localPreview && !ui.teamSession) installTeamSession(state.lessonId, "bespoke-local-preview-synthetic");
     const replace = cleanOpen();
     render();
@@ -2004,7 +2037,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return problem("Another tab opened a team or changed the draft. Choose Cancel. Download your work here if needed, then use the other tab or reload after it finishes.");
       }
       const fromView = !isLeadSession();
-      loadEditor();
+      const stored = fromView ? storedEditor() : null;
+      const owner = stored?.owner;
+      if (ui.mode === "locked-draft" && stored.raw === undefined) return problem("This browser could not check your draft. Reopen this tab before trying again.");
+      if (owner && owner !== lessonId) return problem("This browser has a private draft for a different lesson. Enter that team’s code or use a different browser for this team.");
+      if (fromView) loadEditor(stored);
       const blocked = message => {
         if (fromView) {
           teamView.end();
@@ -2027,6 +2064,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return blocked("This backup belongs to a different lesson. Choose the lesson on the backup and enter its team code.");
       }
       const keepWork = priorWork && !result.selection;
+      const differentLesson = keepWork && state.lessonId !== lessonId;
+      if (differentLesson && ui.lessonChosen) {
+        return blocked("You entered details for a different lesson. Choose Cancel and check the lesson and team details before opening this team.");
+      }
       const protect = !keepWork && (priorWork || hasUnsavedTeamWork() || storageConflict);
       const recovery = protect ? keepRecoveryCopy() : "empty";
       if (!recovery) {
@@ -2044,7 +2085,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       // Kept work has never been saved, so it has no baseline and Save still sends it.
       ui.teamSession.baseSelectionKey = keepWork ? null : result.selection?.schema === "bespoke-selection/v1" ? selectionKey(result.selection) : currentSelectionKey();
       noteConversion(result.selection);
-      ui.autosavePaused = Boolean(state.legacySelection) || (keepWork && ui.autosavePaused);
+      ui.autosavePaused = Boolean(state.legacySelection || differentLesson || (keepWork && (owner || ui.autosavePaused)));
       acceptDraftReplacement();
       persistTeamSession();
       markOpened(result.selection ? clone(state.design) : null);
@@ -2052,6 +2093,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       render();
       if(recovery === "download")successNotice("Team opened. Your earlier work is in your downloaded backup.", "open");
       else if(result.selection)successNotice("Opened the latest shared design.", "open");
+      else if(keepWork&&ui.autosavePaused)fileNotice("Your browser work is kept. Check the lesson and team details, then choose Save for the team to share it.");
       else if(keepWork)successNotice("Team code accepted. Your work is kept.", "open");
       return {opened: true};
     } finally {
@@ -2323,6 +2365,8 @@ function buildSelectionPayload(){
  return {schema:'bespoke-selection/v2',submittedAt:new Date().toISOString(),date:new Date().toISOString().slice(0,10),lesson:{id:state.lessonId,title:lesson.title,displayTitle:state.design.samples.title||lesson.title,subtitle:state.design.samples.subtitle},team:{name:state.teamName.trim(),spokesperson:{name:state.spokespersonName.trim(),email:state.spokespersonEmail.trim()},...(state.builderName.trim()?{builder:{name:state.builderName.trim()}}:{})},design:clone(state.design),...(state.alternatives?{alternatives:clone(state.alternatives)}:{}),unspoken:state.unspoken,...(state.legacySelection?{legacySelection:clone(state.legacySelection)}:{})};
 }
 function restoreStep(saved){
+ ui.lessonChosen=saved.lessonChosen===true;
+ ui.teamDraft=saved.teamDraft===true;
  const legacyId=saved.stepId||(Number.isInteger(saved.step)?LEGACY_STEPS[saved.step]:null)||'start';
  state.step=['colors','fonts'].includes(legacyId)?stepIndex('slides'):stepIndex(legacyId);
  ui.editorRole=Object.hasOwn(VIEW_NAMES,saved.editorRole)?saved.editorRole:Object.hasOwn(VIEW_NAMES,legacyId)?legacyId:'title';
@@ -2343,10 +2387,8 @@ function acceptDraftReplacement(){
  try{lastSavedRaw=localStorage.getItem(STORAGE_KEY);}
  catch{lastSavedRaw=null;}
 }
-function loadDraft(){
- let raw;
+function loadDraft(raw){
  try{
-  raw=localStorage.getItem(STORAGE_KEY);
   if(!raw){
    if(localStorage.getItem('bespoke-draft-v1'))ui.restoreNote='An earlier wizard draft is still available in the original wizard. Open its backup here to migrate a copy; the original is kept.';
    return;
@@ -2370,7 +2412,9 @@ function loadDraft(){
 }
 function serializeDraft(){
  const {meta,library,editCode,...saved}=state;
- return JSON.stringify({...saved,stepId:STEPS[state.step].id,activeRole:ui.activeRole,paintScope:ui.paintScope,themeScope:ui.themeScope,editorRole:ui.editorRole,sharedThemeOpen:ui.sharedThemeOpen,moreOptions:ui.moreOptions,meaningfulDesign:ui.meaningfulDesign,appliedLook:ui.appliedLook,...otherLookField(),autosavePaused:ui.autosavePaused,guide:ui.guide});
+ // Browser-only provenance. Never put a code in a draft or these flags in a selection.
+ const owner=ui.teamSession||ui.teamDraft?{teamDraft:true}:ui.lessonChosen?{lessonChosen:true}:{};
+ return JSON.stringify({...saved,...owner,stepId:STEPS[state.step].id,activeRole:ui.activeRole,paintScope:ui.paintScope,themeScope:ui.themeScope,editorRole:ui.editorRole,sharedThemeOpen:ui.sharedThemeOpen,moreOptions:ui.moreOptions,meaningfulDesign:ui.meaningfulDesign,appliedLook:ui.appliedLook,...otherLookField(),autosavePaused:ui.autosavePaused,guide:ui.guide});
 }
 function saveDraft(){
  if(!isLeadSession()||!state.design)return false;
@@ -2407,6 +2451,7 @@ function saveDraft(){
  setSaveStatus(draftStatusText());queueSaveAnnouncement();return true;
 }
 function resetDesignForLesson(lessonId){
+ ui.teamDraft=false;ui.lessonChosen=false;
  draftGeneration++;ui.meaningfulDesign=false;ui.appliedLook=null;ui.otherLook=null;ui.lookSnapshot=null;ui.editorRole='title';const nextDesign=Model.defaultDesign(catalog);if(!keepsGuide({fromLesson:state.lessonId,toLesson:lessonId,fromDesign:state.design,toDesign:nextDesign}))ui.guide=null;ui.sharedThemeOpen=false;ui.paintScope='slide';ui.themeScope='slide';
  Object.assign(state,{step:0,lessonId,teamName:'',spokespersonName:'',spokespersonEmail:'',builderName:'',unspoken:'',design:nextDesign,legacySelection:null,alternatives:null,changes:[],redo:[]});
 }
