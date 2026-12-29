@@ -191,5 +191,6 @@ export function createTeamView(host) {
     if (badgeButton) renderBadge(badgeButton, null, null);
   }
 
-  return { status, drawCard, converted: () => Boolean(session?.converted), active: () => Boolean(session), stored, end, open, refresh, draw };
+  const remembered = () => Boolean(session?.code && session.value === stored());
+  return { status, drawCard, converted: () => Boolean(session?.converted), active: () => Boolean(session), stored, remembered, end, open, refresh, draw };
 }

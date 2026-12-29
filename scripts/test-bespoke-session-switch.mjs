@@ -192,6 +192,45 @@ try {
     assert.equal(await stored(page, SESSION_KEY), null);
   });
 
+  for (const attempt of ['refused view', 'refused team', 'forgotten view']) {
+    await scenario(`reloading a ${attempt} link cannot open the remembered editor`, {}, async (context, calls, open) => {
+      const editor = await open(TEAM_LINK);
+      await saved(editor);
+      await editor.locator('#teamName').fill('Kept on the editing computer');
+      const before = await stored(editor, DRAFT);
+      const page = await open(attempt === 'forgotten view' ? '#view=goal-setting.' + VIEW
+        : attempt === 'refused team' ? '#team=goal-setting.WRNG-CODE' : '#view=goal-setting.WRNG-CODE');
+      if (attempt === 'forgotten view') {
+        await page.locator('#btnViewRefresh').waitFor();
+        await page.evaluate(() => sessionStorage.removeItem('bespoke-view-session'));
+        await page.locator('.skip-link').focus();
+        await page.keyboard.press('Enter');
+      } else if (attempt === 'refused team') {
+        await page.locator('#openDialog').waitFor();
+      } else {
+        await page.locator('#restoreNotice').waitFor();
+      }
+      const count = calls.length;
+      const state = await page.evaluate(() => JSON.stringify(history.state));
+      for (const code of [VIEW, EDIT, 'WRNG-CODE']) assert.ok(!state.includes(code));
+      await page.reload();
+      await page.locator('#restoreNotice').filter({hasText: /view link again/}).waitFor();
+      assert.equal(await page.locator('body').getAttribute('data-access'), 'view');
+      assert.equal(calls.length, count, 'no access code was replayed');
+      assert.doesNotMatch(await page.locator('body').innerText(), /Kept on the editing computer|saved@example.org/);
+      assert.deepEqual(await stored(page, DRAFT), before);
+      assert.equal((await stored(page, SESSION_KEY)).editCode, EDIT);
+      await clickMenuItem(page, '#btnOpen');
+      await page.locator('#openLesson').selectOption('money-management');
+      await page.locator('#openEditCode').fill(EDIT);
+      await page.locator('#openConfirm').click();
+      await page.locator('body[data-access=edit]').waitFor();
+      await page.reload();
+      await page.locator('body[data-access=edit]').waitFor();
+      assert.equal(await page.locator('#teamName').inputValue(), before.teamName);
+    });
+  }
+
   await scenario('changing teams with a field focused cannot copy it to the new design', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);
     await saved(page);

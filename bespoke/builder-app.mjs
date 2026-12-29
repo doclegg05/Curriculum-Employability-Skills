@@ -88,7 +88,11 @@ const AUTOSAVE=Object.freeze({enabled:true,idleMs:30000,stepMs:1500,...(window._
 let linkVersion = 0, linksReady = false, startupLink = captureLink(), dialogVersion = 0;
 window.addEventListener('hashchange', () => {
   const link = captureLink();
-  if (!link) return;
+  if (!link) {
+    // In-page navigation, including the skip link, creates a new history entry.
+    if (linksReady && (teamView.active() || ui.ended)) guardViewEntry();
+    return;
+  }
   if (!linksReady) startupLink = link;
   else openShareLink(link).catch(error => fileNotice(error.message));
 });
@@ -231,6 +235,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return;
     }
     ui.allowUnload = true;
+    history.replaceState(null, "", location.pathname + location.search);
     location.reload();
   }
 
@@ -326,6 +331,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (remembered) return false;
     }
     teamView.end();
+    if (history.state?.bespokeView) history.replaceState(null, "");
     if (!sameLesson) draftGeneration++;
     ui.ended = false;
     ui.teamSession = next;
@@ -510,8 +516,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     document.body.dataset.access = locked ? "view" : "edit";
     const banner = byId("accessBanner");
     if (banner) {
-      if (locked && teamView.active()) teamView.draw(banner);
+      if (locked && teamView.active()) {
+        guardViewEntry();
+        teamView.draw(banner);
+      }
       else if (locked && ui.ended) {
+        guardViewEntry();
         banner.textContent = ui.ended === "storage" ? "This tab is locked. Check your browser settings before sharing the computer." :
           "This session ended in another tab. Choose Open team design in More actions to enter your code again.";
         banner.dataset.kind = "ended";
@@ -902,11 +912,24 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     }
   }
 
+  // Scrubbing a view link must not turn a reload into a bare editor visit.
+  // Keep only the access mode here. The link itself belongs in sessionStorage
+  // and only after the service has accepted it for viewing.
+  function guardViewEntry() {
+    const mode = teamView.remembered() ? "linked" : "locked";
+    if (history.state?.bespokeView !== mode) history.replaceState({bespokeView: mode}, "");
+  }
+
   function captureLink() {
     const hash = hashBody();
     if (!isShareHash(hash)) return null;
     const version = ++linkVersion;
-    if (!isSnapshotHash(hash)) history.replaceState(null, "", location.pathname + location.search);
+    if (!isSnapshotHash(hash)) {
+      // A new tab following a team link has no authority yet. The service
+      // might refuse it or grant only viewing. A successful edit clears this.
+      const mode = hash.startsWith("view=") || !isLeadSession() ? {bespokeView: "locked"} : null;
+      history.replaceState(mode, "", location.pathname + location.search);
+    }
     return {hash, version};
   }
 
@@ -1027,8 +1050,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const initial = startupLink;
     startupLink = null;
     if (initial) return openShareLink(initial);
-    const view = teamView.stored();
+    const guard = history.state?.bespokeView;
+    const view = guard === "locked" ? "" : teamView.stored();
     if (view) return openShareLink({hash: "view=" + view, version: linkVersion});
+    if (guard) {
+      await teamView.open("");
+      ui.restoreNote = "Open your team view link again to see the latest saved design.";
+      render();
+      return;
+    }
     loadEditor();
     if (ui.localPreview && !ui.teamSession) installTeamSession(state.lessonId, "bespoke-local-preview-synthetic");
     const replace = cleanOpen();
@@ -3051,7 +3081,17 @@ async function init(){
   const target=workspace.dataset.editor==='true'
    ?(byId('selectedElement')?.disabled?byId('startingFrom'):byId('selectedElement'))
    :stageTarget();
-  event.currentTarget.hash=target?.offsetHeight&&!target.disabled?target.id:workspace.id;
+  const destination=target?.offsetHeight&&!target.disabled?target:workspace;
+  event.currentTarget.hash=destination.id;
+  if(!isLeadSession()){
+   // A native anchor creates a history entry without its predecessor's mode.
+   // Protect it synchronously, before even a reload ahead of hashchange.
+   event.preventDefault();
+   location.hash=destination.id;
+   guardViewEntry();
+   destination.focus({preventScroll:true});
+   destination.scrollIntoView({block:'nearest'});
+  }
  });
  let questionScroll=0;
  const sizeSurfaceNavigation=()=>{const height=document.querySelector('.surface-navigation').getBoundingClientRect().height;document.documentElement.style.setProperty('--surface-navigation-height',Math.ceil(height)+'px');};
