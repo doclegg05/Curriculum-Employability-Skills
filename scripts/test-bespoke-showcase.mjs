@@ -669,6 +669,49 @@ try {
     await context.close();
     pass('send shows the deck and a plain summary');
   }
+  {
+    const {context, page} = await open(1280, 720);
+    await makeItOurs(page, 'plaque');
+    await page.locator('#modelStage .slide-title-text').click();
+    await page.locator('#context-text').fill('Our first option');
+    const first = (await savedDraft(page)).design;
+    await page.locator('#btnTryVersion').click();
+    await page.locator('#btnSwapLook').click();
+    await page.locator('#preset-professional').click();
+    await page.locator('#btnMakeItOurs').click();
+    const second = (await savedDraft(page)).design;
+    await page.reload();
+    await page.locator('#btnCompareVersions').click();
+    await page.locator('#chooseOptionA').click();
+    assert.ok((await textOf(page, '#startingFromText')).includes(lookNameOf('plaque')));
+    await page.locator('#stage-review').click();
+    const check = async (letter, id, design, otherDesign) => {
+      const current = await savedDraft(page);
+      assert.deepEqual(current.design, design);
+      assert.deepEqual(current.alternatives, {active: letter, otherDesign});
+      assert.equal(await textOf(page, '#sendHeading'), lookNameOf(id) + ', made yours');
+      assert.equal(await page.locator('#sendChanges').count(), 0, 'the other option never counts as a change to this look');
+    };
+    await check('A', 'plaque', first, second);
+    await page.locator('#btnUndo').click();
+    await check('B', 'professional', second, first);
+    await page.locator('#btnRedo').click();
+    await check('A', 'plaque', first, second);
+    // An older draft with two options records only the last look applied. It
+    // cannot tell us which option it belonged to.
+    await page.evaluate(() => {
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      delete draft.otherLook;
+      draft.appliedLook = 'professional';
+      localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
+    });
+    await page.reload();
+    await page.locator('#sendHeading').waitFor();
+    assert.equal(await textOf(page, '#sendHeading'), 'Your design');
+    assert.deepEqual((await savedDraft(page)).design, first);
+    await context.close();
+    pass('A and B each keep their starting look through edits, reload, choice, Undo and Redo');
+  }
   for (const [width, height] of [[1280, 720], [390, 844], [320, 680]]) {
     const {context, page} = await openHosted(width, height);
     await makeItOurs(page, 'plaque');

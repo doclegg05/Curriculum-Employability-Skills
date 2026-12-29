@@ -55,7 +55,7 @@ const LEGACY_STEPS = ['welcome','team','colors','fonts','title','divider','cards
 const onStage = id => STEPS[state.step].id === id;
 const teamIdentified = () => Boolean(state.teamName.trim() && state.spokespersonName.trim());
 const state = {step:0,stepId:'start',meta:null,library:null,lessonId:'money-management',teamName:'',spokespersonName:'',spokespersonEmail:'',builderName:'',lessonTitle:'',lessonSubtitle:'',unspoken:'',editCode:'',previewView:'title',design:null,legacySelection:null,alternatives:null,changes:[],redo:[]};
-const ui = {onlySlide:false,mode:'view',renderedStep:null,previewPinned:false,teamSession:null,cloudConflict:null,cloudBusy:false,autosavePaused:false,allowUnload:false,skipNextLocalSave:false,restoreNote:'',restoredFromLink:false,editCodeHash:'',activeRole:'sidebar',paintScope:'slide',themeScope:'slide',localPreview:false,editorRole:'title',sharedThemeOpen:false,meaningfulDesign:false,appliedLook:null,lookSnapshot:null,lookUndoAt:null,onStart:false,coordinatorAgreed:false};
+const ui = {onlySlide:false,mode:'view',renderedStep:null,previewPinned:false,teamSession:null,cloudConflict:null,cloudBusy:false,autosavePaused:false,allowUnload:false,skipNextLocalSave:false,restoreNote:'',restoredFromLink:false,editCodeHash:'',activeRole:'sidebar',paintScope:'slide',themeScope:'slide',localPreview:false,editorRole:'title',sharedThemeOpen:false,meaningfulDesign:false,appliedLook:null,otherLook:null,lookSnapshot:null,lookUndoAt:null,onStart:false,coordinatorAgreed:false};
 // The saved-design card and badge (saved-status.mjs): which open they describe and what it found.
 const FIRST_LESSON=state.lessonId;
 Object.assign(ui,{lessonChosen:false,openPhase:null,openFor:null,openReplace:false,openedKey:'',savedSnapshot:null,cardDismissed:false,keptChanges:false,priorWork:false,saveFailed:false,aheadSaving:false,savingFor:null});
@@ -2137,7 +2137,7 @@ function restoreStep(saved){
  ui.paintScope=saved.paintScope==='shared'?'shared':'slide';
  ui.themeScope=saved.themeScope==='shared'?'shared':'slide';
  ui.meaningfulDesign=saved.meaningfulDesign===true||JSON.stringify(state.design)!==JSON.stringify(Model.defaultDesign(catalog));
- ui.appliedLook=knownLook(saved.appliedLook);
+ restoreLook(saved.appliedLook,saved);
  ui.renderedStep=state.step;
  ui.guide=normalizeGuide(saved.guide,buildQuestions(catalog));
 }
@@ -2174,7 +2174,7 @@ function loadDraft(){
 }
 function serializeDraft(){
  const {meta,library,editCode,...saved}=state;
- return JSON.stringify({...saved,stepId:STEPS[state.step].id,activeRole:ui.activeRole,paintScope:ui.paintScope,themeScope:ui.themeScope,editorRole:ui.editorRole,sharedThemeOpen:ui.sharedThemeOpen,moreOptions:ui.moreOptions,meaningfulDesign:ui.meaningfulDesign,appliedLook:ui.appliedLook,autosavePaused:ui.autosavePaused,guide:ui.guide});
+ return JSON.stringify({...saved,stepId:STEPS[state.step].id,activeRole:ui.activeRole,paintScope:ui.paintScope,themeScope:ui.themeScope,editorRole:ui.editorRole,sharedThemeOpen:ui.sharedThemeOpen,moreOptions:ui.moreOptions,meaningfulDesign:ui.meaningfulDesign,appliedLook:ui.appliedLook,...otherLookField(),autosavePaused:ui.autosavePaused,guide:ui.guide});
 }
 function saveDraft(){
  if(!isLeadSession()||!state.design)return false;
@@ -2211,7 +2211,7 @@ function saveDraft(){
  setSaveStatus(draftStatusText());queueSaveAnnouncement();return true;
 }
 function resetDesignForLesson(lessonId){
- draftGeneration++;ui.meaningfulDesign=false;ui.appliedLook=null;ui.lookSnapshot=null;ui.editorRole='title';const nextDesign=Model.defaultDesign(catalog);if(!keepsGuide({fromLesson:state.lessonId,toLesson:lessonId,fromDesign:state.design,toDesign:nextDesign}))ui.guide=null;ui.sharedThemeOpen=false;ui.paintScope='slide';ui.themeScope='slide';
+ draftGeneration++;ui.meaningfulDesign=false;ui.appliedLook=null;ui.otherLook=null;ui.lookSnapshot=null;ui.editorRole='title';const nextDesign=Model.defaultDesign(catalog);if(!keepsGuide({fromLesson:state.lessonId,toLesson:lessonId,fromDesign:state.design,toDesign:nextDesign}))ui.guide=null;ui.sharedThemeOpen=false;ui.paintScope='slide';ui.themeScope='slide';
  Object.assign(state,{step:0,lessonId,teamName:'',spokespersonName:'',spokespersonEmail:'',builderName:'',unspoken:'',design:nextDesign,legacySelection:null,alternatives:null,changes:[],redo:[]});
 }
 function applySelectionPayload(payload){
@@ -2220,7 +2220,7 @@ function applySelectionPayload(payload){
  const {design:nextDesign,changes:designChanges}=convertToStandard(catalog,migrated?.design||payload.design), other=convertAlternatives(catalog,payload.alternatives), standardNote=conversionNote([...designChanges,...other.changes]), issues=Model.validateDesign(catalog,nextDesign);
  if(issues.length)throw new Error(issues[0]);
  const team=payload.team||{};
- ui.meaningfulDesign=true;ui.appliedLook=null;ui.lookSnapshot=null;
+ ui.meaningfulDesign=true;ui.appliedLook=null;ui.otherLook=null;ui.lookSnapshot=null;
  if(!keepsGuide({fromLesson:state.lessonId,toLesson:payload.lesson.id,fromDesign:state.design,toDesign:nextDesign}))ui.guide=null;
  draftGeneration++;
  Object.assign(state,{lessonId:payload.lesson.id,teamName:team.name||'',spokespersonName:team.spokesperson?.name||'',spokespersonEmail:team.spokesperson?.email||'',builderName:team.builder?.name||'',unspoken:payload.unspoken||'',changes:[],redo:[],alternatives:other.alternatives});
@@ -2229,8 +2229,16 @@ function applySelectionPayload(payload){
   ui.restoreNote=['Converted a copy of the older design. '+migrated.warnings.join(' ')+' The original is included in every backup: choose Download backup in the ⋯ menu. Check this conversion before saving.',standardNote].filter(Boolean).join(' ');
  }else{state.design=nextDesign;state.legacySelection=payload.legacySelection?clone(payload.legacySelection):null;ui.restoreNote=standardNote;}
 }
+// Look names belong to the browser's editing history, never to a submitted
+// design. Before both names were recorded a two-option draft could have the
+// most recently applied look on either option. Prefer “Your design” in that case.
+function otherLookField(){return state.alternatives?{otherLook:ui.otherLook}:{};}
+function restoreLook(look,saved){
+ ui.appliedLook=state.alternatives&&!Object.hasOwn(saved,'otherLook')?null:knownLook(look);
+ ui.otherLook=state.alternatives?knownLook(saved.otherLook):null;
+}
 function recordChange(label,before){
- const entry={label,design:before,alternatives:clone(state.alternatives||null),look:ui.appliedLook};
+ const entry={label,design:before,alternatives:clone(state.alternatives||null),look:ui.appliedLook,...otherLookField()};
  const mark=guideMark(ui.guide);if(mark!==undefined)entry.guide=mark;
  state.changes.push(entry);state.changes=state.changes.slice(-40);state.redo=[];
 }
@@ -2250,8 +2258,8 @@ function undoChange(redo=false){
  if(!isLeadSession())return;
  const source=redo?state.redo:state.changes,target=redo?state.changes:state.redo;
  const entry=source.pop();if(!entry)return;
- target.push({label:entry.label,design:clone(state.design),alternatives:clone(state.alternatives||null),look:ui.appliedLook,...(entry.guide!==undefined?{guide:entry.guide}:{})});
- state.design=entry.design;state.alternatives=clone(entry.alternatives||null);if(Object.hasOwn(entry,'look'))ui.appliedLook=knownLook(entry.look);
+ target.push({label:entry.label,design:clone(state.design),alternatives:clone(state.alternatives||null),look:ui.appliedLook,...otherLookField(),...(entry.guide!==undefined?{guide:entry.guide}:{})});
+ state.design=entry.design;state.alternatives=clone(entry.alternatives||null);restoreLook(entry.look,entry);
  const index=ui.guide?.on?indexForMark(ui.guide,entry.guide):null;if(index!==null)ui.guide={...ui.guide,index};
  saveDraft();render(false);
  successNotice((redo?'Redid: ':'Undid: ')+entry.label);
@@ -2772,6 +2780,14 @@ function updatePreview(design=state.design,{quick=false}={}){
 // Advisory notes fold into one line under the slide; the summary opens today's full text.
 function showNoteCount(count){byId('readabilityDetails').hidden=!count;byId('readabilitySummary').textContent=count+' readability '+(count===1?'note':'notes');}
 function showView(view){if(onStage('slides')){ui.editorRole=view;}state.previewView=view;ui.previewPinned=true;if(ui.sharedThemeOpen||onStage('slides'))render(false);else{updatePreview();saveDraft();}}
+function changeVersion(label,action){
+ if(!isLeadSession())return;
+ const prior=state.alternatives?.active;
+ recordChange(label,clone(state.design));action(state);
+ if(!prior&&state.alternatives)ui.otherLook=ui.appliedLook;
+ else if(prior&&prior!==state.alternatives?.active)[ui.appliedLook,ui.otherLook]=[ui.otherLook,ui.appliedLook];
+ ui.meaningfulDesign=true;saveDraft();render(false);
+}
 function focusStage(){
  let target=byId('stepPanel');
  if(onStage('start'))target=byId('lookStageHeading');
@@ -2880,7 +2896,7 @@ async function init(){
  setupRecoveryMenu();
  // Escape closes the open drawer once menus, dialogs, pickers and the More menu have had their turn (Ruling R27).
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing&&!event.defaultPrevented&&ui.moreOptions&&byId('workspace').dataset.editor==='true'&&!document.querySelector('dialog[open]')){event.preventDefault();closeOptions();}});
- reviewTools=createReviewTools({catalog,options:design=>renderOptions(design),context:()=>({design:state.design,alternatives:state.alternatives,kind:state.previewView,editable:isLeadSession()}),change:(label,action)=>{if(!isLeadSession())return;recordChange(label,clone(state.design));action(state);ui.meaningfulDesign=true;saveDraft();render(false);}});
+ reviewTools=createReviewTools({catalog,options:design=>renderOptions(design),context:()=>({design:state.design,alternatives:state.alternatives,kind:state.previewView,editable:isLeadSession()}),change:changeVersion});
  byId('btnDownloadBackup').onclick=saveTeamFile;byId('btnOpenBackup').onclick=()=>byId('teamFileInput').click();byId('teamFileInput').onchange=async e=>{await openTeamFile(e.target.files?.[0]);e.target.value='';};
  byId('btnHistory').onclick=loadHistory;byId('btnCheckStatus').onclick=()=>resumePendingSubmission();
  byId('btnUndo').onclick=()=>undoChange();byId('btnRedo').onclick=()=>undoChange(true);
