@@ -18,13 +18,39 @@ function toastElement() {
   return toast;
 }
 
+// The narrow header can wrap onto several lines or scroll away. Leave its
+// controls and any unresolved warning above the success message readable.
+function positionToast() {
+  const toast = document.getElementById('toast');
+  if (!toast?.classList.contains('is-visible')) return;
+  const below = Math.max(...['.app-bar', '#fileStatus', '#btnCheckStatus'].map(selector =>
+    document.querySelector(selector)?.getBoundingClientRect().bottom || 0));
+  toast.style.top = Math.max(16, Math.min(Math.ceil(below) + 8, innerHeight - toast.offsetHeight - 8)) + 'px';
+}
+
+function stopToast() {
+  clearTimeout(hideTimer);
+  removeEventListener('scroll', positionToast);
+  removeEventListener('resize', positionToast);
+  document.getElementById('toast')?.classList.remove('is-visible');
+}
+
+export function dismissToast() {
+  stopToast();
+  const toast = document.getElementById('toast');
+  if (toast) toast.textContent = '';
+}
+
 export function showToast(message, {ms = DEFAULT_MS} = {}) {
   const toast = toastElement();
   clearTimeout(hideTimer);
   toast.classList.add('is-visible');
   toast.textContent = message;
+  positionToast();
+  addEventListener('scroll', positionToast, {passive: true});
+  addEventListener('resize', positionToast);
   hideTimer = setTimeout(() => {
-    toast.classList.remove('is-visible');
+    stopToast();
     // The words stay while the toast fades out, then the region is emptied.
     hideTimer = setTimeout(() => { toast.textContent = ''; }, FADE_MS);
   }, ms);

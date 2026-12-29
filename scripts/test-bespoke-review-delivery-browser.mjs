@@ -47,6 +47,12 @@ try{
  await clickMenuItem(page, '#btnSend');await page.locator('#fileStatus').filter({hasText:'not a receipt yet'}).waitFor();assert.equal(await page.locator('#lastReviewReceipt').isVisible(),false);await page.locator('#sendWaitOk').click();
  // A pending send says so in the Send panel; a receipt confirmed on another stage is a toast, and the confirmation waits on Send.
  await page.locator('#stage-review').click();assert.equal(await page.locator('#sendFeedback').textContent(),'Sending to Britt…');assert.equal(await page.locator('#sentView').count(),0);
+ // A successful backup is independent of delivery. Keep the pending warning and its nearby feedback.
+ const pendingDownload=page.waitForEvent('download');
+ await clickMenuItem(page,'#btnDownloadBackup');await pendingDownload;
+ await page.locator('#toast').filter({hasText:/Backup downloaded/}).waitFor();
+ assert.match(await page.locator('#fileStatus').innerText(),/not a receipt yet/);
+ assert.equal(await page.locator('#sendFeedback').innerText(),'Sending to Britt…');
  await page.locator('#stage-slides').click();await page.locator('#workspace[data-stage=slides]').waitFor();
  ready=true;await page.locator('#btnCheckStatus').click();await page.locator('#lastReviewReceipt').waitFor();
  await page.locator('#toast').filter({hasText:'Sent to Britt.'}).waitFor();assert.equal(await page.locator('#sentView').isVisible(),false,'the confirmation view waits on Send');assert.match(await page.locator('#lastReviewReceipt').textContent(),/Sent to Britt on .* It is waiting for review\./);assert.equal(await page.locator('#lastReviewReceipt a').count(),0,'the band has no links');

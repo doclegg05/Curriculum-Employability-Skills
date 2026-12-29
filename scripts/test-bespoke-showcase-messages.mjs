@@ -75,6 +75,27 @@ try {
     assert.doesNotMatch(await page.locator('#sendFeedback').textContent(), saved, 'the saved message leaves once the design changes');
     await context.close();
   });
+  await check('a later edit or stage change clears the previous success without covering navigation', async () => {
+    for (const width of [1280, 1024, 390]) {
+      const {context, page} = await open(width, 768);
+      try {
+        const toast = page.locator('#toast.is-visible');
+        await page.locator('#btnSave').click();
+        await toast.filter({hasText: /Local test design saved|already up to date/}).waitFor();
+        const clear = await toast.evaluate(el =>
+          el.getBoundingClientRect().top >= document.querySelector('.app-bar').getBoundingClientRect().bottom);
+        assert.ok(clear, `${width}: success is below the controls`);
+        await page.locator('#teamName').fill('Later changes');
+        assert.equal(await toast.count(), 0, `${width}: the previous save does not apply to the new text`);
+        await page.locator('#stage-start').click();
+        await page.locator('#preset-plaque').click();
+        await toast.filter({hasText: /applied/}).waitFor();
+        await page.locator('#btnMakeItOurs').click();
+        assert.equal(await toast.count(), 0, `${width}: the previous stage leaves the editor clear`);
+        assert.equal(await page.locator('#toast').textContent(), '', 'the live region stays in place, empty');
+      } finally { await context.close(); }
+    }
+  });
   await check('More options below 1101px lands on Sample text', async () => {
     const {context, page} = await open(1024, 768);
     await page.locator('#stage-slides').click();

@@ -9,7 +9,7 @@ import { convertToStandard, convertAlternatives, convertDraft, conversionNote } 
 import { CONVERTED_STATUS, CONVERTED_NOTE, convertedOnOpen } from './converted-open.mjs';
 import { syncStageChrome } from './canvas-shell.mjs';
 import { createGuide } from './guide/guide.mjs';
-import { showToast } from './toast.mjs';
+import { dismissToast, showToast } from './toast.mjs';
 import { openSendWait, closeSendWait } from './send-wait.mjs';
 import { renderPickALook, closePickALook } from './pick-a-look.mjs';
 import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentState, receiptStatus, reviewDetailsKey, withSampleWords } from './showcase-model.mjs';
@@ -237,8 +237,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     byId("btnCheckStatus").hidden = true;
     byId("openEditCode").value = "";
     byId("saveLive").textContent = "";
-    const toast = byId("toast");
-    if (toast) { toast.textContent = ""; toast.classList.remove("is-visible"); }
+    dismissToast();
+    ui.toastKey = "";
     clearStrip();
     Object.assign(ui, {cloudConflict: null, coordinatorAgreed: false, sendFeedback: "", savedFeedbackKey: "",
       noteFrom: undefined, savedSnapshot: null, openedKey: "", openPhase: null, openFor: null,
@@ -437,7 +437,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function updateCloudChrome() {
-    if (ui.savedFeedbackKey && ui.savedFeedbackKey !== currentSelectionKey()) sendFeedback("");
+    if (ui.toastKey && !byId("toast").classList.contains("is-visible")) ui.toastKey = "";
+    if (ui.toastKey || ui.savedFeedbackKey) {
+      const key = currentSelectionKey();
+      if (ui.savedFeedbackKey && ui.savedFeedbackKey !== key) sendFeedback("");
+      if (ui.toastKey && ui.toastKey !== key) { dismissToast(); ui.toastKey = ""; }
+    }
     updateSavedCard();
     const session = ui.teamSession;
     const panel = byId("teamSessionBar");
@@ -635,6 +640,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function fileNotice(message, source = "") {
+    dismissToast();
     if (ui.sendFeedback) sendFeedback("");
     const notice = byId("fileStatus");
     notice.dataset.source = source;
@@ -652,7 +658,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   // A send in progress keeps its detail in the strip; beside the buttons on Send it reads "Sending to Britt…".
   function pendingNotice(message) {
     const warning = pendingInMemory || !remembered ? " Keep this tab open. This browser cannot remember the check." : "";
-    fileNotice(message + warning);
+    fileNotice(message + warning, "receipt");
     sendFeedback(SENDING_NOTICE);
   }
 
@@ -681,10 +687,18 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (button) button.disabled = !noteReady(byId("sentNote").value);
   }
 
-  // Good news shows as a short toast in view. It clears older messages in the strip and beside the Send buttons.
-  function successNotice(message) {
-    if (ui.sendFeedback) sendFeedback("");
-    clearStrip();
+  function checkingReceipt() {
+    return byId("fileStatus").dataset.source === "receipt" && activeSubmission();
+  }
+
+  // Local successes such as Undo and Download never resolve a conflict or a pending review.
+  function successNotice(message, source = "") {
+    const notice = byId("fileStatus");
+    if (source && (source === notice.dataset.source || source === "open" || (source === "save" && !checkingReceipt()))) {
+      if (ui.sendFeedback) sendFeedback("");
+      clearStrip();
+    }
+    ui.toastKey = currentSelectionKey();
     showToast(message);
   }
 
@@ -757,9 +771,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       ui.downloadedKey = selectionKey(payload);
       const status = byId("builderFileStatus");
       if (status) status.textContent = "Downloaded a backup file without the private access code.";
-      successNotice("Backup downloaded without the access code. Keep it in your team folder.");
+      successNotice("Backup downloaded without the access code. Keep it in your team folder.", "backup");
       return true;
-    } catch (err) { fileNotice(`Could not download the design file. ${err.message}`); return false; }
+    } catch (err) { fileNotice(`Could not download the design file. ${err.message}`, "backup"); return false; }
   }
 
   async function openTeamFile(file) {
@@ -1202,7 +1216,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       persistTeamSession();
       markOpened(result.selection ? clone(state.design) : null);
       render();
-      if(result.selection)successNotice("Opened the latest shared design.");
+      if(result.selection)successNotice("Opened the latest shared design.", "open");
       else clearStrip();
       return true;
     } finally {
@@ -1334,9 +1348,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     // A Send already waiting on this particular save must learn its outcome.
     const attempt = {confirmed: false};
     ui.saveAttempt = attempt;
+    if (!auto) dismissToast();
     updateCloudChrome();
     if (auto) setSaveStatus("Saving to the shared design…");
-    else if (!sendFeedback(SAVING_NOTICE)) fileNotice(SAVING_NOTICE);
+    else if (!checkingReceipt() && !sendFeedback(SAVING_NOTICE)) fileNotice(SAVING_NOTICE, "save");
     try {
       const result = await saveToTeam(session, payload, requestKey, expectedRevision, generation);
       if (!currentTeam(session)) return;
@@ -1401,8 +1416,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
           const saved = ui.localPreview
             ? (result.unchanged ? "The local test design was already up to date." : "Local test design saved.")
             : (result.unchanged ? "The shared design was already up to date." : "Shared design saved.");
-          successNotice(saved);
-          sendFeedback(saved, requestKey);
+          successNotice(saved, "save");
+          if (!checkingReceipt()) sendFeedback(saved, requestKey);
         }
       }
       attempt.confirmed = true;
@@ -1525,8 +1540,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     updateCloudChrome();
     // On Send the confirmation view is the news; elsewhere one toast says it and the view waits on Send.
     const current = sendView() === "sent", shown = onStage("review") && current;
-    if (shown) clearStrip();
-    else successNotice(current ? "Sent to Britt." : "Britt received the earlier version. Your newer changes have not been sent.");
+    if (shown) {
+      dismissToast();
+      if (byId("fileStatus").dataset.source === "receipt") clearStrip();
+    } else successNotice(current ? "Sent to Britt." : "Britt received the earlier version. Your newer changes have not been sent.", "receipt");
     if (!onStage("review")) return;
     ui.skipNextLocalSave = true;
     render(false);
@@ -1551,13 +1568,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     });
     if (!stillChecking(receipt, session)) return;
     if (result.ok && !matchingReceipt(result, receipt)) {
-      actionNotice(UNCONFIRMED_RECEIPT);
+      actionNotice(UNCONFIRMED_RECEIPT, "receipt");
       scheduleSubmissionPoll(receipt);
       return;
     }
     const step = pollStep({ result, failures, elapsedMs: receipt.sentAt ? Date.now() - receipt.sentAt : 0 });
     if (step.kind === "stopped") {
-      actionNotice(result.message || "Britt’s receipt could not be checked. We will check again when this page opens.");
+      actionNotice(result.message || "Britt’s receipt could not be checked. We will check again when this page opens.", "receipt");
       return;
     }
     if (step.kind === "wait") {
@@ -1665,13 +1682,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         }
         const recheck = result.error === "store";
         storePendingSubmission({...receipt, recheck});
-        actionNotice(recheck ? result.message + " A retry will check the receipt first." : UNCONFIRMED_RECEIPT);
+        actionNotice(recheck ? result.message + " A retry will check the receipt first." : UNCONFIRMED_RECEIPT, "receipt");
         scheduleSubmissionPoll(receipt);
         return;
       }
       if (!matchingReceipt(result, receipt)) {
         storePendingSubmission(receipt);
-        actionNotice(UNCONFIRMED_RECEIPT);
+        actionNotice(UNCONFIRMED_RECEIPT, "receipt");
         scheduleSubmissionPoll(receipt);
         return;
       }
@@ -1725,12 +1742,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (validRevision(pending.expectedRevision) && saved?.revision !== pending.expectedRevision) {
       saved = await handoffRequest("openRevision", {lessonId: session.lessonId, editCode: session.editCode, revision: pending.expectedRevision});
       if (!stillChecking(pending, session)) return;
-      if (!saved.ok || saved.access === "view") return actionNotice(UNCONFIRMED_RECEIPT);
+      if (!saved.ok || saved.access === "view") return actionNotice(UNCONFIRMED_RECEIPT, "receipt");
     }
-    if (!saved?.selection || saved.revision !== pending.expectedRevision) return actionNotice(UNCONFIRMED_RECEIPT);
+    if (!saved?.selection || saved.revision !== pending.expectedRevision) return actionNotice(UNCONFIRMED_RECEIPT, "receipt");
     let expected;
     try { expected = await expectedReceipt(saved.selection); }
-    catch { return actionNotice(UNCONFIRMED_RECEIPT); }
+    catch { return actionNotice(UNCONFIRMED_RECEIPT, "receipt"); }
     if (!stillChecking(pending, session)) return;
     if (expected.submissionId !== pending.submissionId || expected.selectionSha256 !== pending.selectionSha256 ||
         pending.stage === "request" || !pending.detailsKey) {
@@ -1885,8 +1902,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       markOpened(result.selection ? clone(state.design) : null);
       ui.priorWork = priorWork && !keepWork;
       render();
-      if(result.selection)successNotice("Opened the latest shared design.");
-      else if(keepWork)successNotice("Team code accepted. Your work is kept.");
+      if(result.selection)successNotice("Opened the latest shared design.", "open");
+      else if(keepWork)successNotice("Team code accepted. Your work is kept.", "open");
       return {opened: true};
     } finally {
       setHandoffBusy(false);
@@ -2737,7 +2754,11 @@ function render(focus=true){
  // Every route between stages ends here, so this one check holds them all at the code.
  if(needsTeamCode()&&!onStage('team')){state.step=stepIndex('team');openOpenDialog();}
  if(byId('sharedTheme'))ui.sharedThemeOpen=byId('sharedTheme').open;
- const changed=ui.renderedStep!==state.step;if(changed){ui.renderedStep=state.step;ui.changedKinds=new Set();ui.sendFeedback='';ui.noteFrom=undefined;if(onStage('slides'))state.previewView=ui.editorRole;ui.previewPinned=false;}
+ const changed=ui.renderedStep!==state.step;
+ if(changed){
+  dismissToast();ui.renderedStep=state.step;ui.changedKinds=new Set();ui.sendFeedback='';ui.noteFrom=undefined;
+  if(onStage('slides'))state.previewView=ui.editorRole;ui.previewPinned=false;
+ }
  const active=document.activeElement,activeId=active?.id;
  ui.roleSections||={};byId('stepPanel').querySelectorAll('[data-role-section]').forEach(d=>{ui.roleSections[d.id]=d.open;});
  const openDetails=new Map(Array.from(byId('stepPanel').querySelectorAll('details[id]')).map(d=>[d.id,d.open]));

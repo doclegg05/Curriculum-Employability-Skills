@@ -9,6 +9,7 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
+  width: max-content;
   max-width: min(560px, calc(100vw - 32px));
   margin: 0;
   padding: 12px 18px;
@@ -23,15 +24,14 @@
   pointer-events: none;
   opacity: 0;
 }
-/* The top bar is pinned at this width and holds the stage pills, Undo and Save: a toast sits under it, never over them. */
-@media (min-width: 1101px) { .toast { top: calc(var(--bar-h) + 8px); } }
 /* Always rendered so screen readers register the live region before its text changes. */
 .toast.is-visible {
   opacity: 1;
 }
-/* Toast in and out: a fade and a short slide down, 180ms. */
+/* Fade the words for 180ms. A superseded, empty toast disappears immediately. */
 @media (prefers-reduced-motion: no-preference) {
-  .toast { transform: translate(-50%, -8px); transition: opacity .18s ease-out, transform .18s ease-out; }
+  .toast { transform: translate(-50%, -8px); }
+  .toast:not(:empty) { transition: opacity .18s ease-out, transform .18s ease-out; }
   .toast.is-visible { transform: translate(-50%, 0); }
 }
 
