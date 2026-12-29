@@ -252,6 +252,38 @@ try {
     });
   }
 
+  await scenario('a view link hides the previous editor before a slow Save answers', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    const pending = hold('save before a team view');
+    await page.route('**/api/bespoke', async route => {
+      const request = route.request().postDataJSON();
+      if (request.action !== 'save') return route.fallback();
+      await pending.wait();
+      await route.fulfill({json: {ok: true, revision: 'c'.repeat(40), selection: request.selection}});
+    });
+    try {
+      await page.locator('#teamName').fill('Editor still saving');
+      await page.locator('#btnSave').click();
+      await pending.arrived;
+      const before = await stored(page, DRAFT);
+      await link(page, '#view=goal-setting.' + VIEW);
+      await page.locator('#btnViewRefresh').waitFor();
+      await page.locator('#stage-team').click();
+      assert.equal(await page.locator('#teamName').inputValue(), 'Another team');
+      assert.equal(await page.locator('#spokespersonEmail').inputValue(), '');
+      const response = page.waitForResponse(r => r.request().method() === 'POST' && r.request().postDataJSON().action === 'save');
+      pending.release();
+      await (await response).finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await page.locator('#btnSave').isDisabled());
+      assert.equal(await page.locator('#teamName').inputValue(), 'Another team');
+      assert.equal(before.teamName, 'Editor still saving');
+      assert.deepEqual(await stored(page, DRAFT), before);
+      assert.ok((await stored(page, SESSION_KEY)).pendingSave, 'the editor can reconcile its own pending save');
+    } finally { pending.release(); }
+  });
+
   await scenario('a backup in a view cannot claim a remembered editing session on reload', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);
     await saved(page);

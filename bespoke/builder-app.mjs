@@ -1108,7 +1108,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     const {hash, version} = link;
     // Some text controls commit on blur. Finish that edit in its original draft.
     if (document.activeElement?.matches("input,textarea")) document.activeElement.blur();
-    if (handoffBusy) await whenIdle();
+    // Opening another editor must wait for the current write. A viewer
+    // should stop seeing the old team immediately, even on a slow network.
+    // The old request keeps its own session and pending recovery record.
+    if (handoffBusy && hash.startsWith("team=")) await whenIdle();
     if (version !== linkVersion) return;
     if (hash.startsWith("team=")) {
       const team = parseTeamLink(hash.slice(5));
