@@ -17,6 +17,7 @@ try{
    await page.goto(server.baseUrl+'/bespoke/');await page.locator('#stage-slides').click();
    const a=(await current(page)).design;
    await page.locator('#btnTryVersion').click();assert.deepEqual((await current(page)).alternatives,{active:'B',otherDesign:a});
+   assert.equal(await page.evaluate(()=>document.activeElement.id), 'btnCompareVersions', 'the new control takes focus when Try another version disappears');
    await page.locator('#modelStage .slide-title-text').click();await page.locator('#context-text').fill('Option B has its own words');await page.locator('#context-text').press('Tab');
    const b=(await current(page)).design;assert.notDeepEqual(a,b);assert.deepEqual((await current(page)).alternatives.otherDesign,a);
    await page.locator('#btnCompareVersions').click();await page.locator('#designReviewDialog iframe').first().waitFor();assert.equal(await page.locator('#designReviewDialog iframe').count(),2);
@@ -40,6 +41,25 @@ try{
    if(process.env.BESPOKE_REVIEW_DIR){await fs.mkdir(process.env.BESPOKE_REVIEW_DIR,{recursive:true});await page.screenshot({path:process.env.BESPOKE_REVIEW_DIR+`/presentation-${width}.png`});}
    await page.frameLocator('#designReviewDialog iframe').locator('.slide-button').click();
    await page.keyboard.press('Escape');assert.equal(await page.locator('#designReviewDialog').isVisible(),false);assert.equal(await page.evaluate(()=>document.activeElement.id),'btnPresent');assert.deepEqual(await current(page),before);
+   // Move to Present before the previous dialog's queued close event fires.
+   await page.evaluate(async () => {
+    const byId = id => document.getElementById(id);
+    byId('btnCompareVersions').click();
+    const closed = new Promise(resolve => byId('designReviewDialog').addEventListener('close', resolve, {once:true}));
+    byId('btnExitReview').click();
+    byId('btnPresent').click();
+    await closed;
+   });
+   assert.equal(await page.evaluate(()=>document.activeElement.id), 'btnExitReview');
+   await page.locator('#reviewSlide').selectOption('activity');
+   await presentation.locator('.slide-button').click();
+   for (const expected of ['title', 'divider']) {
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#reviewSlide').inputValue(), expected, 'arrow keys keep working after replacing a focused iframe');
+   }
+   await page.keyboard.press('Escape');
+   assert.equal(await page.evaluate(()=>document.activeElement.id), 'btnPresent');
+   assert.deepEqual(await current(page), before, 'leaving and reopening a preview preserves editor history');
    // Use a deliberately unreadable solid; preview is transient and application is undoable.
    await page.locator('#selectedElement').selectOption('background');await page.locator('#context-background').selectOption('light');
    if(await page.locator('#context-finish').count())await page.locator('#context-finish').selectOption('solid');
