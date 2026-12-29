@@ -273,6 +273,19 @@ try {
     pass('a toast does not cover the stage pills');
 
     const place = async () => { const r = await rect(page, '#modelStage'); return [Math.round(r.top), Math.round(r.width)]; };
+    // The instructor can select text and press Escape before the next resize notification.
+    const [textBox, backgroundBox] = await page.locator('#modelStage').evaluate(stage => {
+      const measure = () => {
+        const {top, width, height} = stage.getBoundingClientRect();
+        return [top, width, height].map(Math.round);
+      };
+      stage.querySelector('.slide-title-text').click();
+      const before = measure();
+      stage.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+      return [before, measure()];
+    });
+    assert.equal(await page.locator('#selectedElement').inputValue(), 'background');
+    assert.deepEqual(backgroundBox, textBox, 'the first quick Escape holds the toolbar height');
     await page.locator('#modelStage .slide-title-text').click();
     const withText = await place();
     await page.keyboard.press('Escape');

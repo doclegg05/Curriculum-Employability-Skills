@@ -2,7 +2,8 @@ import {isQuickField} from './canvas-toolbar.mjs';
 import {SHARED_LINE_END, renderScopeParts} from './make-it-yours.mjs';
 import {colorWell,segmentedControl,SEGMENTED_FIELDS,MAX_SEGMENTS} from './canvas-controls.mjs';
 import {fontControl,FONT_SLOTS,lessonFontChoices,lessonFontPick} from './font-slots.mjs';
-import {fitCanvas} from './canvas-fit.mjs';
+import {fitCanvas,layoutObserver} from './canvas-fit.mjs';
+import {holdBand} from './toolbar-band.mjs';
 // Narrower than this, the docked band sends Sample text and Position to the drawer so it keeps two rows.
 const FULL_BAND_MIN=1000;
 /** Selection is transient UI state; every edit goes through the existing history/model. */
@@ -10,6 +11,7 @@ export function createPreviewEditor(host) {
  // Above phone width the toolbar docks above the slide; phones keep the stacked inspector form.
  const wide=matchMedia('(min-width:761px)'),narrow=matchMedia('(max-width:1100px)');
  const mount=document.getElementById('previewToolbarMount');
+ const measureBand=holdBand(mount);
  // Below 1101px, or when the open drawer squeezes the band, the band is compact.
  const compactBand=()=>narrow.matches||mount.clientWidth<FULL_BAND_MIN;
  let compact=false;
@@ -35,6 +37,8 @@ export function createPreviewEditor(host) {
   const picker=document.getElementById('selectedElement');if(picker)picker.value=selected;
   document.getElementById('editScope').textContent=scope(kind,selected);
   renderToolbar();
+  // A quick Escape can change the selection again before the next resize notification.
+  measureBand();
   fitCanvas();
  }
  function scope(kind,id){
@@ -273,6 +277,6 @@ export function createPreviewEditor(host) {
  });
  matchMedia('(max-width:760px)').addEventListener('change',()=>refresh());
  wide.addEventListener('change',()=>refresh());
- new ResizeObserver(()=>{if(toolbar.classList.contains('is-docked')&&compactBand()!==compact)renderToolbar();}).observe(mount);
+ layoutObserver(()=>{if(toolbar.classList.contains('is-docked')&&compactBand()!==compact)refreshSelection();}).observe(mount);
  return {refresh,select};
 }

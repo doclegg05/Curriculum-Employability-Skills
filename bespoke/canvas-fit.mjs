@@ -78,12 +78,26 @@ export function fitCanvas() {
   frame.style.setProperty('--fit-h', String(natural));
 }
 
+// Resizing the toolbar or slide can also resize an observed parent. Measure the
+// current layout and write the changes once per frame, outside ResizeObserver.
+export function layoutObserver(update) {
+  let scheduled = false;
+  return new ResizeObserver(() => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      update();
+    });
+  });
+}
+
 /**
  * Refits whenever the slide, its column, the toolbar band or anything above the slide changes size, including a
  * band above the workspace appearing or going (a hidden band reports a zero size), and on every stage change.
  */
 export function watchCanvasFit() {
-  const observer = new ResizeObserver(() => fitCanvas());
+  const observer = layoutObserver(fitCanvas);
   for (const selector of ['#modelStage', '#previewPane', '#previewToolbarMount', '#startingFrom', '.preview-heading', '#previewTabs', '.app-bar', ...BANDS]) {
     const node = document.querySelector(selector);
     if (node) observer.observe(node);

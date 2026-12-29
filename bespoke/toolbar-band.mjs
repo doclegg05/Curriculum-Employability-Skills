@@ -1,3 +1,5 @@
+import {layoutObserver} from './canvas-fit.mjs';
+
 /**
  * Make it yours: the band above the slide holds the toolbar and the shared-color line. Both change height with
  * the selection (a second toolbar row for text, a line that comes and goes), which used to move and resize the
@@ -26,9 +28,9 @@ function contentHeight(band) {
   return shown.at(-1).getBoundingClientRect().bottom - band.getBoundingClientRect().top;
 }
 
-/** Holds `band` at its tallest content height for the current width. Call once. */
+/** Keep the tallest toolbar at this width. The editor can measure a new selection immediately. */
 export function holdBand(band) {
-  if (!band) return;
+  if (!band) return () => {};
   let held = null;
   const update = () => {
     held = heldBand({ held, width: band.clientWidth, content: contentHeight(band) });
@@ -36,9 +38,10 @@ export function holdBand(band) {
     if (band.style.minHeight !== wanted) band.style.minHeight = wanted;
   };
   // The toolbar is rebuilt in place and the line is shown or hidden, so watch each child's size and the list itself.
-  const sizes = new ResizeObserver(update);
+  const sizes = layoutObserver(update);
   const watchChildren = () => { sizes.disconnect(); for (const child of band.children) sizes.observe(child); update(); };
   new MutationObserver(watchChildren).observe(band, { childList: true });
   addEventListener('resize', update);
   watchChildren();
+  return update;
 }
