@@ -97,6 +97,41 @@ try {
       await context.close();
     }
   });
+  await check('at twice the text size the steps, editing controls and full font name stay readable', async () => {
+    for (const width of [1366, 768, 320]) {
+      const {context, page} = await open(width, 768);
+      try {
+        await page.addStyleTag({content: 'html{font-size:200%!important}'});
+        await page.locator('#stage-start').click();
+        await page.locator('#preset-plaque').click();
+        await page.locator('#btnMakeItOurs').click();
+        await settle(page);
+        const steps = await rect(page, '#stage-review'), actions = await rect(page, '.bar-end');
+        // Phone steps come below the actions. Both orders must have zero overlap.
+        const overlapX = Math.min(steps.right, actions.right) - Math.max(steps.left, actions.left);
+        const overlapY = Math.min(steps.bottom, actions.bottom) - Math.max(steps.top, actions.top);
+        assert.ok(overlapX <= 0 || overlapY <= 0, `${width}: Send clears the Save and Undo controls`);
+        const editing = await page.locator('#selectedElement').evaluate(async el => {
+          await document.fonts.ready;
+          const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+          return ctx.measureText(el.selectedOptions[0].label).width <= el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        });
+        assert.ok(editing, `${width}: the selected part fits before the arrow`);
+        await page.locator('#modelStage .slide-title-text').first().click();
+        const font = page.locator('#context-font');
+        for (const family of ['dm-serif-display', 'outfit']) {
+          await font.selectOption('lesson:' + family);
+          assert.equal(await font.inputValue(), 'heading', 'choosing a lesson typeface keeps the heading slot, even for no change');
+          const label = await font.locator('option:checked').textContent();
+          const visible = page.locator('.current-font:visible');
+          assert.equal(await visible.textContent(), label, `${width}: the visible name matches the native control`);
+          assert.ok(await visible.evaluate(el => el.clientHeight >= el.scrollHeight && el.clientWidth >= el.scrollWidth));
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth > 1), false, `${width}: no horizontal scroll`);
+        }
+      } finally { await context.close(); }
+    }
+  });
   await check('the selected family, starting look and slide borders are readable while editing', async () => {
     for (const [width, height] of [[1366, 768], [1280, 720], [1024, 768], [1009, 768], [390, 844]]) {
       const {context, page} = await open(width, height);

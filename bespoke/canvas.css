@@ -137,13 +137,17 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .workspace[data-editor=true] .preview-heading h2{font-size:var(--fs-md)}
  .workspace[data-editor=true] .starting-from{margin:0;justify-content:flex-end}
  .workspace[data-editor=true] .preview-actions{grid-column:1/-1;justify-content:flex-start}
- @container editor (min-width:790px){
+ @container editor (min-width:49.375em){
   .workspace[data-editor=true] .preview-heading{grid-template-columns:auto minmax(0,1fr) auto;margin-bottom:8px}
   .workspace[data-editor=true] .starting-from{display:grid;grid-template-columns:minmax(0,auto) auto;justify-content:center}
   .workspace[data-editor=true] .preview-actions{grid-column:auto}
  }
- @container editor (max-width:980px){
+ @container editor (max-width:61.25em){
   .workspace[data-editor=true] .canvas-hint{display:none}
+ }
+ @container editor (max-width:27em){
+  .workspace[data-editor=true] .preview-heading{grid-template-columns:minmax(0,1fr)}
+  .workspace[data-editor=true] .starting-from{justify-content:flex-start}
  }
  /* The options drawer can hide at every docked width (761px and up), taking the stage's own Continue button with it,
     so the heading row carries one. */
@@ -190,12 +194,12 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .well-chip{flex:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px #00133f40}
  .well-popover{position:absolute;top:calc(100% + 6px);left:0;z-index:8;width:max-content;max-height:calc(100dvh - var(--bar-h) - 24px);overflow:auto;scroll-margin-block:calc(var(--bar-h) + 12px) 12px;padding:10px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:#fff;box-shadow:0 10px 28px #00133f33}
  /* Each swatch carries its palette name under the dot. */
- .swatch-grid{display:grid;grid-template-columns:repeat(4,72px);gap:2px}
- .swatch{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:72px;min-height:60px;padding:4px 2px;border:2px solid transparent;border-radius:var(--radius-dialog);background:transparent;color:var(--navy)}
+ .swatch-grid{display:grid;grid-template-columns:repeat(4,4.5rem);gap:2px}
+ .swatch{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:4.5rem;min-height:60px;padding:4px 2px;border:2px solid transparent;border-radius:var(--radius-dialog);background:transparent;color:var(--navy)}
  .swatch:hover{background:var(--mist)}
  .swatch[aria-checked=true]{border-color:var(--blue)}
  .swatch:focus-visible,.segment:focus-visible{outline-offset:-3px}
- .swatch-help{max-width:294px;margin:8px 0 0;font-size:var(--fs-2xs);color:var(--muted);text-align:center}
+ .swatch-help{max-width:calc(18rem + 6px);margin:8px 0 0;font-size:var(--fs-2xs);color:var(--muted);text-align:center}
  .swatch-dot{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px #00133f40}
  .swatch-name{font-size:var(--fs-2xs);line-height:1.2;white-space:nowrap}
 
@@ -246,3 +250,28 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .bar-end{flex:1 1 290px;max-width:100%}
  .app-bar #stepList button{min-height:44px}
 }
+
+/* Text-only zoom keeps the desktop viewport. Let the header take another
+   line and scroll with the page instead of covering the editor or drawer. */
+html[data-large-text]{--bar-h:0px}
+[data-large-text] .app-bar{position:relative;flex-wrap:wrap}
+[data-large-text] .app-bar #stepList,[data-large-text] .bar-end{flex-wrap:wrap}
+[data-large-text] .app-bar .stepper{max-width:100%}
+[data-large-text] .app-bar #stepList button{white-space:normal;text-align:left}
+[data-large-text] .choice{overflow-wrap:anywhere}
+.toolbar-field select{min-width:0;max-width:100%}
+[data-large-text] .selection-inspector .context-toolbar{grid-template-columns:minmax(0,1fr)}
+@media(min-width:761px){
+ [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> select){flex:1 1 9rem;max-width:min(100%,12rem)}
+ [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> #selectedElement){flex-basis:10rem}
+ [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:15rem;max-width:min(100%,17rem)}
+ [data-large-text] .workspace[data-editor=true] .chrome-rail{scroll-padding-top:4rem}
+}
+
+/* Native select values are single-line even when the whole width of a
+   phone cannot hold a font name. Let the text wrap over just that part
+   of the select. Its native arrow, outline and keyboard behavior remain. */
+.current-font{display:none}
+[data-large-text] .toolbar-field:has(> #context-font){display:grid;grid-template-columns:minmax(0,1fr)}
+[data-large-text] #context-font{grid-area:2/1;height:100%;overflow:hidden;text-overflow:ellipsis}
+[data-large-text] .current-font{display:flex;align-items:center;grid-area:2/1;z-index:1;margin:2px 26px 2px 2px;padding:6px 4px 6px 8px;overflow-wrap:anywhere;background:#fff;color:var(--navy);font-size:var(--fs-sm);line-height:1.4;pointer-events:none}

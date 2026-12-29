@@ -64,8 +64,10 @@ function clear(frame) {
 export function fitCanvas() {
   const stage = document.getElementById('modelStage'), frame = stage?.parentElement;
   if (!frame) return;
+  const large = enlargedText();
+  document.documentElement.toggleAttribute('data-large-text', large);
   // Phones and enlarged text keep the slide at its column's width and full size.
-  if (!matchMedia(DOCKED).matches || !stage.closest(ACTIVE) || enlargedText()) return clear(frame);
+  if (!matchMedia(DOCKED).matches || !stage.closest(ACTIVE) || large) return clear(frame);
   const room = roomFor(frame), canvas = usesCanvas(room);
   // canvas.css lays the stage out --fit-w px wide, scales it by --fit-scale and gives back the height it no longer takes.
   frame.dataset.fit = canvas ? 'canvas' : 'column';

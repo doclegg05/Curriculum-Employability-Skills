@@ -125,9 +125,15 @@ export function createPreviewEditor(host) {
    field('font','Font',f.value,f.options,value=>{
     const font=lessonFontPick(host.catalog,value);
     if(!font)return callback(value);
+    // The group changes the lesson typeface. Keep the slot selected even if
+    // the team picked the current family and no edit will redraw the field.
+    select.value=f.value;
     host.change(`Lesson ${onSlot} font: ${host.catalog.fonts.find(item=>item.id===font).label}`,d=>{d.fonts[onSlot]=font;});
    });
    const select=document.getElementById('context-font');if(!select)return;
+   const current=document.createElement('span');current.className='current-font';
+   current.setAttribute('aria-hidden','true');current.textContent=select.selectedOptions[0]?.label||'';
+   select.after(current);
    const group=document.createElement('optgroup');group.label=lesson.label;
    for(const option of lesson.options){const el=document.createElement('option');el.value=option.id;el.textContent=option.label;group.append(el);}
    select.append(group);

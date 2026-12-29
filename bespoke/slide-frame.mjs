@@ -16,11 +16,19 @@ export function frameSizer(scaleVar) {
     frame.style.setProperty(scaleVar, String(width / CANVAS));
     frame.style.aspectRatio = `${CANVAS} / ${slide.offsetHeight}`;
   };
-  // Frames report their width; slides report a height change (a late font, for one). Either one refits the frame.
+  // Fitting a taller slide changes the height of the frame we are observing.
+  // Apply that size once per frame outside the resize delivery, including when
+  // a late font reflows several enlarged thumbnails together.
+  const pending = new Set();
+  const flush = () => {
+    for (const frame of pending) fit(frame);
+    pending.clear();
+  };
   const observer = new ResizeObserver(entries => {
+    if (!pending.size) requestAnimationFrame(flush);
     for (const { target, contentRect } of entries) {
       if (slides.has(target)) widths.set(target, contentRect.width);
-      fit(frames.get(target) ?? target);
+      pending.add(frames.get(target) ?? target);
     }
   });
   return {
@@ -33,6 +41,7 @@ export function frameSizer(scaleVar) {
       observer.observe(slide);
     },
     forget(frame) {
+      pending.delete(frame);
       const slide = slides.get(frame);
       observer.unobserve(frame);
       if (slide) observer.unobserve(slide);
