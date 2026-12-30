@@ -114,8 +114,12 @@ receipt before taking any further action.
 ## Selection and recovery contract
 
 The browser draft records an explicitly chosen lesson or that a team owns the
-work. These markers, the other option's starting-look label and guide progress
-stay on the device. They add no fields to selections, backups or the service.
+work. While the draft matches an acknowledged save, it also records that
+revision. If another computer saves a newer design, the editor can load it
+without replacing an unshared recovery copy with the older saved version.
+The revision marker grants no access and disappears on the first unsaved edit. These markers,
+the other option's starting-look label and guide progress stay on the device.
+They add no fields to selections, downloaded backups or the service.
 If remembered access is lost, a newly marked team draft requires its original
 lesson and code. Older unmarked drafts can predate code entry. Check their
 contents before deliberately sharing them. A recovered copy stays local

@@ -238,7 +238,8 @@ try {
     await page.locator('#btnSave').click();
     await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
     assert.deepEqual(saves.map(s => s.lesson.id), ['money-management']);
-    assert.ok(!Object.hasOwn(saves[0], 'teamDraft') && !Object.hasOwn(saves[0], 'lessonChosen'));
+    assert.equal((await page.evaluate(key => JSON.parse(localStorage.getItem(key)), DRAFT_KEY)).sharedRevision, 'c'.repeat(40));
+    for (const key of ['teamDraft', 'lessonChosen', 'sharedRevision']) assert.ok(!Object.hasOwn(saves[0], key));
   });
 
   await scenario('an interrupted draft read cannot bypass the team check during startup', {}, async (page, saves) => {

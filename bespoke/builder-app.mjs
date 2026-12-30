@@ -392,16 +392,19 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   // must never turn a team's work into material for the next code entered.
   function storedEditor() {
     const session = storedTeamSession();
-    let raw, owner = "";
+    let raw, owner = "", wasShared = false;
     try {
       raw = localStorage.getItem(STORAGE_KEY);
       if (raw && !session && !ui.localPreview) {
         const draft = JSON.parse(raw);
-        if (draft?.teamDraft && findMeta(state.meta.lessons, draft.lessonId)) owner = draft.lessonId;
+        if (draft?.teamDraft && findMeta(state.meta.lessons, draft.lessonId)) {
+          owner = draft.lessonId;
+          wasShared = validRevision(draft.sharedRevision);
+        }
       }
     } catch { /* loadDraft handles unreadable or unavailable storage. */ }
     // Apply the same values we checked. Either read can fail independently.
-    return {session, raw, owner};
+    return {session, raw, owner, wasShared};
   }
 
   // A missing key is safe to replace. A failed read might hide another
@@ -1393,7 +1396,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   // Report where the displaced work actually went. A confirmed download lets
   // the user proceed, but cannot be reopened through Recover previous draft.
   // A null result means the replacement must stop.
-  function keepRecoveryCopy() {
+  function keepRecoveryCopy({preserveExisting = false} = {}) {
     // An empty first visit has no work to set aside, even when storage is disabled.
     if (isLeadSession() && lastSavedRaw === null && !storageConflict && !hasUnclaimedWork()) return "empty";
     try {
@@ -1405,6 +1408,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       // failed, retain the unreadable original instead of a default substitute.
       const next = !isLeadSession() || (storageConflict && lastSavedRaw === null && raw) ? raw : serializeDraft();
       const previous = localStorage.getItem(BACKUP_KEY);
+      if (previous && preserveExisting) return "empty";
       // There is just one recovery slot. It may be the only copy of another team's work.
       if (previous && previous !== next) {
         const priorLesson = JSON.parse(previous)?.lessonId;
@@ -1459,8 +1463,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       rememberSharedCopy(session, result);
       const recovered = matchesPendingSave(session.pendingSave, result);
       if (recovered) acknowledgePending(session, result);
+      const dirty = hasUnsavedTeamWork();
       const outcome = openOutcome({
-        dirty: hasUnsavedTeamWork(), replace, editedWhileOpening: openingKey !== currentSelectionKey(),
+        dirty, replace, editedWhileOpening: openingKey !== currentSelectionKey(),
         remoteChanged: (result.revision ?? null) !== (session.revision ?? null),
         incomingKey: result.selection ? selectionKey(result.selection) : null,
         currentKey: currentSelectionKey(), hasWork: hasUnclaimedWork()
@@ -1476,7 +1481,10 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         updateCloudChrome();
         return false;
       }
-      if ((outcome.keepCopy || (storageConflict && lastSavedRaw === null)) && !keepRecoveryCopy()) return false;
+      // A newer shared save may replace a clean draft on reload. The earlier
+      // revision is already saved, so it never takes priority over local work.
+      const preserveExisting = !dirty && !storageConflict && !ui.convertedUnsaved && validRevision(session.revision);
+      if ((outcome.keepCopy || (storageConflict && lastSavedRaw === null)) && !keepRecoveryCopy({preserveExisting})) return false;
       if (outcome.action === "apply") applySelectionPayload(result.selection);
       else if (outcome.action === "reset") resetDesignForLesson(session.lessonId);
       if(result.selection)ui.meaningfulDesign=true;
@@ -2231,12 +2239,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (differentLesson && ui.lessonChosen) {
         return blocked("You entered details for a different lesson. Choose Cancel and check the lesson and team details before opening this team.");
       }
-      // Expiry removes the session's baseline. Compare all editable choices
-      // without timestamps or key order before using the only recovery slot.
-      const alreadyShared = priorWork && result.selection?.schema === "bespoke-selection/v2" &&
+      // The shared design can advance while access is expired. For drafts
+      // without a saved revision, also check the choices in the incoming save.
+      const matchesIncoming = priorWork && result.selection?.schema === "bespoke-selection/v2" &&
         designKey(state.design) === designKey(result.selection.design) &&
         reviewDetailsKey(buildSelectionPayload()) === reviewDetailsKey(result.selection);
-      const protect = !keepWork && ((priorWork && !alreadyShared) || hasUnsavedTeamWork() || storageConflict);
+      const protect = !keepWork && ((priorWork && !stored?.wasShared && !matchesIncoming) || hasUnsavedTeamWork() || storageConflict);
       const recovery = protect ? keepRecoveryCopy() : "empty";
       if (!recovery) {
         return blocked("The browser cannot keep another recovery copy. Choose Cancel, then save your changes or download a backup before opening another team.");
@@ -2582,6 +2590,13 @@ function serializeDraft(){
  const {meta,library,editCode,...saved}=state;
  // Browser-only provenance. Never put a code in a draft or these flags in a selection.
  const owner=ui.teamSession||ui.teamDraft?{teamDraft:true}:ui.lessonChosen?{lessonChosen:true}:{};
+ // Recompute on every write so the first unshared edit drops the marker.
+ // Only the acknowledged revision travels with the draft, never access.
+ const session = ui.teamSession;
+ if (validRevision(session?.revision) && !session.pendingSave && !ui.convertedUnsaved &&
+     session.baseSelectionKey && session.baseSelectionKey === currentSelectionKey()) {
+   owner.sharedRevision = session.revision;
+ }
  return JSON.stringify({...saved,...owner,stepId:STEPS[state.step].id,activeRole:ui.activeRole,paintScope:ui.paintScope,themeScope:ui.themeScope,editorRole:ui.editorRole,sharedThemeOpen:ui.sharedThemeOpen,moreOptions:ui.moreOptions,meaningfulDesign:ui.meaningfulDesign,appliedLook:ui.appliedLook,...otherLookField(),autosavePaused:ui.autosavePaused,guide:ui.guide});
 }
 function saveDraft(){

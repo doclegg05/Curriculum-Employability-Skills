@@ -727,9 +727,16 @@ try {
     assert.equal(await page.locator('#btnSave').isDisabled(), true);
   });
 
-  for (const edited of [false, true]) {
+  for (const {edited, newer, expired} of [
+    {edited: false, newer: false, expired: true},
+    {edited: true, newer: false, expired: true},
+    {edited: false, newer: true, expired: true},
+    {edited: true, newer: true, expired: true},
+    {edited: false, newer: true, expired: false}
+  ]) {
     const work = edited ? 'new local edits' : 'earlier work set aside';
-    await scenario('expired access locks the editor and re-entry preserves ' + work, {}, async (context, calls, open) => {
+    const action = expired ? 'signing back in after expiry' : 'reloading an active session';
+    await scenario(`${action} with ${newer ? 'a newer' : 'the same'} shared save preserves ${work}`, {}, async (context, calls, open) => {
       const page = await open(TEAM_LINK);
       await saved(page);
       await page.locator('#teamName').fill(work);
@@ -741,26 +748,43 @@ try {
         await page.locator('#fileStatus').filter({hasText: 'Opened shared.json'}).waitFor();
       }
       const previous = await stored(page, PREVIOUS);
-      await page.evaluate(key => {
+      const local = await stored(page, DRAFT);
+      assert.equal(local.sharedRevision, edited ? undefined : REVISION);
+      assert.ok(!('sessionToken' in local) && !('editCode' in local));
+      if (expired) await page.evaluate(key => {
         const session = JSON.parse(localStorage.getItem(key));
         localStorage.setItem(key, JSON.stringify({...session, expiresAt: Date.now()-1000}));
       }, SESSION_KEY);
+      const latest = newer ? 'Updated on another computer' : sharedSelection.team.name;
+      if (newer) await page.route('**/api/bespoke', route => {
+        const body = route.request().postDataJSON();
+        calls.push({action: body.action});
+        return route.fulfill({json: {ok: true, access: 'edit', sessionToken: TOKEN, ownerId: OWNER,
+          revision: 'c'.repeat(40), savedAt: '2026-11-04T14:00:00Z',
+          selection: {...sharedSelection, team: {...sharedSelection.team, name: latest}}}});
+      });
       calls.length = 0;
       await page.reload();
-      await page.locator('#openDialog[open]').waitFor();
-      assert.equal(await stored(page, SESSION_KEY), null);
-      assert.equal(await page.locator('#teamName').inputValue(), '');
-      assert.equal(calls.length, 0);
-      await page.locator('#openEditCode').fill(EDIT);
-      await page.locator('#openConfirm').click();
+      if (expired) {
+        await page.locator('#openDialog[open]').waitFor();
+        assert.equal(await stored(page, SESSION_KEY), null);
+        assert.equal(await page.locator('#teamName').inputValue(), '');
+        assert.equal(calls.length, 0);
+        await page.reload();
+        await page.locator('#openDialog[open]').waitFor();
+        assert.equal(calls.length, 0);
+        await page.locator('#openEditCode').fill(EDIT);
+        await page.locator('#openConfirm').click();
+      }
       await saved(page);
-      assert.equal((await stored(page, DRAFT)).teamName, sharedSelection.team.name);
+      assert.equal((await stored(page, DRAFT)).teamName, latest);
       assert.equal((await stored(page, PREVIOUS))?.teamName, work);
       if (!edited) assert.deepEqual(await stored(page, PREVIOUS), previous);
       assert.deepEqual(calls.map(call => call.action), ['open']);
       await clickMenuItem(page, '#btnRecoverDraft');
       await page.waitForFunction(name => document.querySelector('#teamName')?.value === name, work);
       assert.equal((await stored(page, DRAFT)).autosavePaused, true);
+      assert.equal((await stored(page, DRAFT)).sharedRevision, undefined);
       assert.ok(calls.every(call => call.action === 'open'));
     });
   }

@@ -417,8 +417,8 @@ try {
   await manual.locator("#fileStatus").filter({ hasText:"Opened the latest shared design" }).waitFor();
   await gotoTeam(manual);
   assert.equal(await manual.locator("#lessonSelect").isDisabled(), true);
-  const writesBeforeExpiry = github.writes.length;
-  async function renewAccess(control, expectedName) {
+  async function renewAccess(control, expectedName, reopenedName = expectedName) {
+    const writesBeforeExpiry = github.writes.length;
     const token = await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken);
     const revoked = await handleRequest(new Request(apiBase, {method:"POST", body:JSON.stringify({
       action:"leave", lessonId:"money-management", sessionToken:token
@@ -433,7 +433,8 @@ try {
     await manual.locator("#openConfirm").click();
     await manual.locator("#openDialog").waitFor({state:"hidden"});
     await gotoTeam(manual);
-    assert.equal(await manual.locator("#teamName").inputValue(), expectedName);
+    assert.equal(await manual.locator("#teamName").inputValue(), reopenedName);
+    assert.equal(github.writes.length, writesBeforeExpiry);
     assert.notEqual(await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken), token);
   }
   const earlier = await manual.evaluate(() => {
@@ -450,12 +451,17 @@ try {
   assert.equal(await recovery(), earlier);
   ok("re-entering the code and reloading a shared design preserve the previous browser draft");
 
+  await first.locator("#teamName").fill("Newer remote version");
+  await saveShared(first);
+  await renewAccess("#btnOpen", "First shared version", "Newer remote version");
+  assert.equal(await recovery(), earlier);
+  ok("a newer save from another browser never displaces unshared recovery work on re-entry");
+
   await setTeamName(manual, "Unshared work during expiry");
   for (const control of ["#btnSave", "#btnHistory", "#btnOpen"]) {
     await renewAccess(control, "Unshared work during expiry");
   }
   assert.equal(await recovery(), earlier);
-  assert.equal(github.writes.length, writesBeforeExpiry);
   ok("an ended session prompts for access on Save, History and Open without losing or publishing browser changes");
   await Promise.all([manual.waitForEvent("load"), manual.locator("#btnLeaveSession").click()]);
   assert.deepEqual(await manual.evaluate(() => ({
@@ -466,8 +472,6 @@ try {
   ok("manual Open accepts administrator access and Leave removes local access and recovery data");
   await manualContext.close();
 
-  await first.locator("#teamName").fill("Newer remote version");
-  await saveShared(first);
   const linkedConflict = await reopenLink(linkContext);
   assert.match(await linkedConflict.locator("#fileStatus").textContent(), /newer shared version/i);
   await gotoTeam(linkedConflict);

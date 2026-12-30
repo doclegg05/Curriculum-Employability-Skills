@@ -2414,8 +2414,14 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       // A clean reopen must leave earlier work in the single recovery slot.
       // Only compare the displayed draft when it still owns the browser copy.
-      if (incoming && isLeadSession() && !storageConflict && raw === lastSavedRaw &&
-          currentSelectionKey() === selectionKey(incoming)) return true;
+      if (incoming && isLeadSession() && !storageConflict && raw === lastSavedRaw) {
+        const key = currentSelectionKey();
+        const prior = ui.teamSession || ui.expiredDraft;
+        if (key === selectionKey(incoming)) return true;
+        // Another computer may have saved a newer version while we were away.
+        if (prior?.revision && prior.lessonId === incoming.lesson.id && key === prior.baseSelectionKey &&
+            localStorage.getItem(BACKUP_KEY)) return true;
+      }
       if (raw) localStorage.setItem(BACKUP_KEY, raw);
       return true;
     } catch {
