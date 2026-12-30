@@ -14,6 +14,14 @@ after approval, then repeat hosted checks with two devices. The workflow and
 shared selection format are unchanged.
 See the [handoff](../docs/bespoke/builder-handoff.md) for the release boundary.
 
+## Instructor walkthrough
+
+[Watch Your team’s slide design](training/BeSpoke.mp4) (5 min 26 sec) or
+[read the transcript by chapter](training/BeSpoke-transcript.md). Follow one
+practice team from entering its code to checking the submission receipt and
+leaving a shared computer. The example uses simulated saves and submissions.
+The video includes captions and a [separate WebVTT file](training/BeSpoke.vtt).
+
 ## Name the team, pick a look, make it yours, send
 
 Start with the [team guide](team-guide.html). One spokesperson operates one tab
