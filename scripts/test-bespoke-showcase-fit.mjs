@@ -177,8 +177,17 @@ try {
       await page.locator(`#previewTabs [data-view=${view}]`).click();
       await page.locator(target).first().click();
       if (await page.locator('#workspace').getAttribute('data-options') !== 'true') await page.locator('#btnMoreOptions').click();
+      await page.evaluate(() => document.fonts.ready);
       await settle(page);
       assert.ok(await toolbarRows(page) <= 2, `1009x768, drawer open, ${view}: the toolbar takes at most two rows, got ${await toolbarRows(page)}`);
+      // Leave room for differences in glyph widths between browsers and platforms.
+      const wider = await page.addStyleTag({content: '#contextToolbar .segment { letter-spacing: 0.025em }'});
+      const sizes = page.getByRole('radiogroup', {name: 'Size', exact: true}).getByRole('radio');
+      const targets = await sizes.evaluateAll(buttons => buttons.map(button =>
+        button.offsetWidth >= 44 && button.offsetHeight >= 44 && button.scrollWidth <= button.clientWidth));
+      assert.deepEqual(targets, [true, true, true], `${view}: each Size label fits its 44px or larger target`);
+      assert.ok(await toolbarRows(page) <= 2, `${view}: slightly wider labels still fit in two rows`);
+      await wider.evaluate(el => el.remove());
     }
     await context.close();
   });

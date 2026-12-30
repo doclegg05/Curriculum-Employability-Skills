@@ -224,6 +224,8 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
   .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:226px}
   .context-toolbar.is-docked .toolbar-field select{font-size:var(--fs-xs);padding-inline:8px 26px;background-position:right 8px center}
   .context-toolbar.is-docked .segment{padding-inline:4px;min-width:44px}
+  /* Equal columns triple any extra width in the longest Size label, pushing the group onto another row. */
+  .context-toolbar.is-docked .toolbar-segmented:has(> #context-size) .segmented{grid-auto-columns:auto}
  }
  @container editor (max-width:552px){
   .context-toolbar.is-docked{gap:8px 5px;padding-inline:6px}
