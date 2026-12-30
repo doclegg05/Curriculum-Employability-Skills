@@ -1,3 +1,4 @@
+import { asTestEditor } from './bespoke-test-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -144,7 +145,7 @@ function memoryService(existingSelection) {
     const envelope = seal(context.draftKey, { selection: existingSelection, receipts: [] }, existingSelection.lesson.id);
     current = { sha: 'a'.repeat(40), envelope }; revisions.set(current.sha, structuredClone(current));
   }
-  const request = (action, fields = {}) => handleAction({ action, lessonId: legacy.lesson.id, editCode: code, ...fields }, context);
+  const request = (action, fields = {}) => asTestEditor({ action, lessonId: legacy.lesson.id, editCode: code, ...fields }, context);
   const view = (action, fields = {}) => handleAction({ action, lessonId: legacy.lesson.id, editCode: VIEW_CODE, ...fields }, context);
   return { request, view, context, code, get writes() { return writes; }, get dispatched() { return dispatched; }, get dispatchedPayload() { return dispatchedPayload; }, received() { proposal = { url: 'https://example.invalid/synthetic-review' }; } };
 }
@@ -227,7 +228,7 @@ test('a view code sees the design without contact details, review notes or the a
 
 test('the edit table and the view table stay apart', async () => {
   const service = memoryService(), lesson = legacy.lesson.id;
-  const call = (action, editCode, tables) => handleAction({ action, lessonId: lesson, editCode }, { ...service.context, ...tables });
+  const call = (action, editCode, tables) => asTestEditor({ action, lessonId: lesson, editCode }, { ...service.context, ...tables });
   const viewTableInTeamKeys = { teamKeys: { [lesson]: hashViewCode(VIEW_CODE) }, viewKeys: undefined };
   for (const action of ['open', 'history']) {
     const refused = await call(action, VIEW_CODE, viewTableInTeamKeys);
@@ -265,7 +266,7 @@ test('the local preview view code opens the latest design read-only', async () =
 
 test('view codes are optional, and a broken view table disables only the view links', async () => {
   const service = memoryService();
-  const open = (viewKeys, editCode = service.code) => handleAction({ action: 'open', lessonId: legacy.lesson.id, editCode }, { ...service.context, viewKeys });
+  const open = (viewKeys, editCode = service.code) => asTestEditor({ action: 'open', lessonId: legacy.lesson.id, editCode }, { ...service.context, viewKeys });
   const warning = 'BESPOKE_VIEW_KEYS is not a valid table; team view links are disabled.';
   const hexViewTable = JSON.stringify({ [legacy.lesson.id]: createHash('sha256').update(VIEW_CODE).digest('hex') });
   const cases = [[undefined, false], ['', false], ['{"not-a-lesson":"x"}', true], ['not json', true], ['{}', true], ['null', true], ['[]', true], [hexViewTable, true]];

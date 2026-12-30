@@ -2,6 +2,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { LESSON_IDS, selectionErrors, semanticDigest, digest, submissionId } from './_shared/selection.mjs';
 import { CODE_MIN_LENGTH, hashAccessCode } from './_shared/access-code.mjs';
+import { issueSession, revokeSession, review, serviceStore, sessionActive, teamOwner, tokenFormat } from './_shared/coordination.mjs';
 export { LESSON_IDS, submissionId };
 export const DRAFT_BRANCH = 'bespoke-drafts';
 export const WORKFLOW_FILE = 'spoke-signals.yml';
@@ -126,27 +127,45 @@ async function receiptStatus(github, lessonId, receipt, runId) {
   const run = await github.findRun(lessonId, receipt, runId);
   if (!run) return { submissionId: receipt, status: 'processing' };
   const base = { submissionId: receipt, runId: run.id };
-  if (run.status !== 'completed') return { ...base, status: 'processing' };
-  if (run.conclusion !== 'success') return { ...base, status: 'failed', message: 'The review package could not be created. Ask Britt to check the submission run; your saved design is safe.' };
-  if (run.updatedAt && Date.now() - Date.parse(run.updatedAt) < 60000) return { ...base, status: 'processing' };
-  return { ...base, status: 'failed', message: 'The submission run finished without a review package. Ask Britt to check it; your saved design is safe.' };
+  // Only a known terminal failure may release a reservation. A successful
+  // run with a missing or unverifiable proposal still needs reconciliation.
+  if (run.status === 'completed' && ['failure', 'cancelled', 'timed_out', 'startup_failure'].includes(run.conclusion)) {
+    return { ...base, status: 'failed', message: 'The review package could not be created. Ask Britt to check the submission run. Your saved design is safe.' };
+  }
+  return { ...base, status: 'processing' };
 }
 
-export async function handleAction(body, { github, token, draftKey, teamKeys, viewKeys }) {
+export async function handleAction(body, { github, token, draftKey, teamKeys, viewKeys, store }) {
   let key, keys, views;
   try { if (!token || !github) throw new Error('Not configured'); key = keyBytes(draftKey); keys = accessKeys(teamKeys); views = viewTable(viewKeys); }
   catch { return fail(503, 'setup', SETUP_MESSAGE); }
   if (!object(body)) return fail(400, 'body', 'The request could not be read.');
   const { action, lessonId } = body;
-  if (!['save', 'open', 'history', 'openRevision', 'send', 'status'].includes(action)) return fail(400, 'action', 'Choose Save, Open, History or Send to Britt.');
+  if (!['save', 'open', 'history', 'openRevision', 'send', 'status', 'leave'].includes(action)) return fail(400, 'action', 'Choose Save, Open, History or Send to Britt.');
   if (!LESSON_IDS.includes(lessonId)) return fail(400, 'lesson', 'Choose one of the six lessons.');
   const code = typeof body.editCode === 'string' ? body.editCode.trim() : '';
-  if (code.length < CODE_MIN_LENGTH || code.length > 128) return fail(403, 'code', WRONG_CODE);
-  const mayEdit = holdsEdit(keys, lessonId, code), mayView = holdsView(views, lessonId, code);
-  if (!mayEdit && !mayView) return fail(403, 'code', WRONG_CODE);
-  if (!mayEdit && action !== 'open') return fail(403, 'view', VIEW_ONLY); // A view code opens the latest design: no history, status or writes.
-  // Authorization has succeeded before the first repository read or write.
+  const expired = () => fail(403, 'session', 'This editing session ended. Refresh BeSpoke and enter your team code again.');
+  const sessionToken = body.sessionToken;
+  const ownerId = teamOwner(key, lessonId, keys[lessonId]);
+  let opening = false, viewer = false;
+  if (sessionToken === undefined) {
+    if (code.length < CODE_MIN_LENGTH || code.length > 128) return fail(403, 'code', WRONG_CODE);
+    const edit = holdsEdit(keys, lessonId, code);
+    viewer = !edit && holdsView(views, lessonId, code);
+    if (!edit && !viewer) return fail(403, 'code', WRONG_CODE);
+    if (viewer && action !== 'open') return fail(403, 'view', VIEW_ONLY);
+    // A retired client may still have a code in memory after Leave.
+    opening = action === 'open' && body.startSession === true;
+    if (!viewer && !opening) return expired();
+  } else if (!tokenFormat(sessionToken) || code || !keys[lessonId]) return expired();
   try {
+    if (!viewer) store ??= await serviceStore();
+    if (action === 'leave') {
+      await revokeSession(store, lessonId, sessionToken);
+      return ok({ left: true });
+    }
+    const authorized = () => sessionActive(store, lessonId, sessionToken, ownerId);
+    if (!opening && !viewer && !await authorized()) return expired();
     if (action === 'history') {
       const versions = await github.listDraftHistory(lessonId, 10);
       const history = versions.map(item => { const draft = openedDraft(item, lessonId, key); return { revision: draft.sha, savedAt: draft.envelope.savedAt }; });
@@ -159,10 +178,14 @@ export async function handleAction(body, { github, token, draftKey, teamKeys, vi
     }
     if (action === 'status') {
       if (!RECEIPT.test(body.submissionId || '')) return fail(400, 'receipt', 'The submission receipt could not be read.');
-      return ok(await receiptStatus(github, lessonId, body.submissionId, body.runId));
+      return ok(await review({ store, github, lessonId, receipt: body.submissionId, runId: body.runId, status: receiptStatus }));
     }
     const current = openedDraft(await github.readDraft(lessonId), lessonId, key);
-    if (action === 'open') return ok(mayEdit ? { ...view(current), access: 'edit' } : { ...viewerView(current), access: 'view' });
+    if (action === 'open') {
+      if (viewer) return ok({ ...viewerView(current), access: 'view' });
+      const access = opening ? await issueSession(store, lessonId, ownerId) : {};
+      return ok({ ...view(current), access: 'edit', ...access });
+    }
     if (!validRevision(body)) return fail(400, 'revision', 'Open the latest design before saving or sending.');
     const problem = checkSelection(body.selection, lessonId, action === 'send');
     if (problem) return problem;
@@ -175,6 +198,7 @@ export async function handleAction(body, { github, token, draftKey, teamKeys, vi
       if (current && semanticDigest(current.inner.selection) === semanticDigest(body.selection)) return ok({ ...view(current), unchanged: true });
       const receipts = current ? [...current.inner.receipts, { mutationId: current.inner.mutationId, requestDigest: current.inner.requestDigest, revision: current.sha, savedAt: current.envelope.savedAt }] : [];
       const envelope = seal(key, { selection: body.selection, mutationId: body.mutationId, requestDigest, receipts }, lessonId);
+      if (!await authorized()) return expired();
       let revision;
       try { revision = await github.writeDraft(lessonId, envelope, current?.sha || null); }
       catch (err) {
@@ -194,10 +218,8 @@ export async function handleAction(body, { github, token, draftKey, teamKeys, vi
     if (!current || current.sha !== body.expectedRevision) return conflict(current);
     if (semanticDigest(current.inner.selection) !== semanticDigest(body.selection)) return fail(409, 'unsaved', 'Save these changes before sending them to Britt.', { revision: current.sha, savedAt: current.envelope.savedAt });
     const receipt = submissionId(current.inner.selection);
-    const existing = await receiptStatus(github, lessonId, receipt);
-    if (existing.status === 'received' || (existing.status === 'processing' && existing.runId)) return ok(existing);
-    const run = await github.dispatchSpokeSignal(JSON.stringify(current.inner.selection), lessonId, receipt);
-    return ok({ submissionId: receipt, status: 'processing', ...(run?.id ? { runId: run.id } : {}) });
+    const result = await review({ store, github, lessonId, receipt, selection: current.inner.selection, status: receiptStatus, authorized });
+    return result ? ok(result) : expired();
   } catch (err) {
     return fail(502, 'store', 'The connected store could not complete this request. Keep your working copy and try again.');
   }
@@ -339,7 +361,7 @@ export async function handleRequest(req, env = process.env, deps = {}) {
     try { body = JSON.parse(raw); } catch { return jsonResponse({ ok: false, error: 'body', message: 'The request could not be read.' }, 400); }
     const token = env.BESPOKE_GITHUB_TOKEN;
     const github = deps.github || createGitHub(token, env.BESPOKE_GITHUB_REPOSITORY || REPO, deps.fetchImpl);
-    const result = await handleAction(body, { github, token, draftKey: env.BESPOKE_DRAFT_KEY, teamKeys: env.BESPOKE_TEAM_KEYS, viewKeys: env.BESPOKE_VIEW_KEYS });
+    const result = await handleAction(body, { github, token, draftKey: env.BESPOKE_DRAFT_KEY, teamKeys: env.BESPOKE_TEAM_KEYS, viewKeys: env.BESPOKE_VIEW_KEYS, store: deps.store });
     return jsonResponse(result.body, result.status);
   } catch { return jsonResponse({ ok: false, error: 'store', message: 'The connected store could not complete this request. Keep your working copy and try again.' }, 502); }
 }

@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { handleAction, hashEditCode, hashViewCode, submissionId } from '../netlify/functions/bespoke-handoff.mjs';
+import { memoryStore } from './bespoke-test-store.mjs';
+import selection from './test-fixtures/bespoke/selection-money-management.json' with {type:'json'};
+
+const lessonId = selection.lesson.id, editCode = 'TEST-2468';
+const start = { action: 'open', lessonId, editCode, startSession: true };
+async function fixture() {
+  const entries = new Map(), jobs = [];
+  let draft;
+  const github = {
+    readDraft: async () => draft,
+    async writeDraft(id, envelope) {
+      draft = { sha: (draft ? 'b' : 'a').repeat(40), envelope };
+      return draft.sha;
+    },
+    async findProposal() { return this.proposal; },
+    async findRun() { return this.run; },
+    async dispatchSpokeSignal(data, lesson, receipt) {
+      jobs.push(receipt);
+      return {id: 100 + jobs.length};
+    }
+  };
+  const deps = { github, token: 'synthetic', draftKey: Buffer.alloc(32, 1), teamKeys: {[lessonId]:hashEditCode(editCode)},
+    viewKeys: {[lessonId]:hashViewCode('VIEW-2468')} };
+  // No process-local identity survives across these calls. Only the records do.
+  const call = (body, changes) => handleAction({lessonId, ...body}, {...deps, store: memoryStore(entries), ...changes});
+  const open = async () => (await call(start)).body.sessionToken;
+  const a = await open(), b = await open();
+  const save = (token, expectedRevision, selection) => call({ action:'save', sessionToken: token, mutationId: randomUUID(), expectedRevision, selection });
+  const revision = (await save(a, null, selection)).body.revision;
+  assert.ok(revision);
+  const send = (sessionToken = a, data = selection, expectedRevision = revision, changes) =>
+    call({ action:'send', sessionToken, expectedRevision, selection:data }, changes);
+  const status = () => call({action:'status', submissionId:submissionId(selection), sessionToken:a});
+  return {a,b,open,revision,call,save,send,status,jobs,entries,github};
+}
+
+test('F79 simultaneous independent sessions, delayed job listing, restart and changed save', async () => {
+  const {a,b,send,status,jobs,github,revision,save,entries} = await fixture();
+  const replies = await Promise.all(Array.from({length: 12}, (_,i) => send(i%2 ? a : b)));
+  assert.deepEqual(jobs, [submissionId(selection)]);
+  for (const {body} of replies) {
+    assert.equal(body.submissionId, jobs[0]);
+    assert.equal(body.status, 'processing');
+  }
+  assert.equal((await send()).body.runId,101);
+  assert.equal((await status()).body.status,'processing');
+  github.proposal = {url:'https://example.invalid/review'};
+  assert.equal((await send(b)).body.status,'received');
+  assert.equal(jobs.length,1);
+  github.proposal = null;
+  const changed = {...selection,unspoken:'Different design note'};
+  const newer = await save(a,revision,changed);
+  assert.equal((await send(a,changed,newer.body.revision)).body.status,'processing');
+  assert.deepEqual(jobs,[submissionId(selection),submissionId(changed)]);
+  for (const secret of [a,b,editCode,changed.unspoken]) assert.ok(!JSON.stringify([...entries]).includes(secret));
+});
+
+test('F79 lost dispatch reply and interrupted claimant never release an uncertain attempt', async () => {
+  const {send,jobs,github,status} = await fixture();
+  github.dispatchSpokeSignal = async () => { jobs.push('lost'); throw new Error('lost acknowledgement'); };
+  assert.equal((await send()).status,502);
+  assert.equal((await send()).body.status,'processing');
+  assert.deepEqual(jobs,['lost']);
+  github.run = {id:101, status:'completed',conclusion:'failure'};
+  assert.equal((await status()).body.status,'failed');
+  const retried = await Promise.all([send(),send(),send()]);
+  assert.equal(retried.filter(r=>r.status===502).length,1);
+  assert.equal((await status()).body.status,'processing');
+  assert.equal((await send()).body.status,'processing');
+  assert.equal(jobs.length,2);
+  github.proposal = {url:'https://example.invalid/receipt'};
+  assert.equal((await status()).body.status,'received');
+});
+
+test('F79 a confirmed failed run admits one retry even when the failed listing lingers', async () => {
+  const {send,status,github,jobs} = await fixture();
+  await send();
+  github.run = {id:101,status:'completed',conclusion:'failure'};
+  await Promise.all([send(),send()]);
+  assert.equal((await status()).body.runId,102);
+  assert.equal((await send()).body.status,'processing');
+  assert.equal(jobs.length,2);
+});
+
+test('F79 missing reservation storage refuses dispatch, and a crash after reservation stays pending', async () => {
+  const {send,jobs,entries,a} = await fixture();
+  const store = memoryStore(entries);
+  store.setJSON = async () => {throw new Error('unavailable')};
+  assert.equal((await send(a,selection,'a'.repeat(40),{store})).status,502);
+  store.setJSON = async (...args) => {await memoryStore(entries).setJSON(...args); throw new Error('lost claim reply')};
+  assert.equal((await send(a,selection,'a'.repeat(40),{store})).status,502);
+  assert.equal((await send()).body.status,'processing');
+  assert.equal(jobs.length,0);
+});
+
+test('F258 Leave rejects all restored, expired, cross-lesson and old-client edits without losing a shared save', async () => {
+  const {call,open,a,b,revision,jobs,entries} = await fixture();
+  assert.equal((await call({action:'open',editCode})).body.error,'session');
+  const view = await call({...start,editCode:'VIEW-2468'});
+  assert.equal(view.body.access,'view'); assert.ok(!view.body.sessionToken);
+  assert.equal((await call({action:'leave',sessionToken:a})).body.left,true);
+  for (const action of ['open','save','history','openRevision','send','status']) {
+    for (const access of [{sessionToken:a},{editCode},{sessionToken:a,editCode}]) {
+      const denied = await call({action,...access,selection,expectedRevision:revision,mutationId:randomUUID()});
+      assert.equal(denied.status,403,action);assert.ok(!denied.body.selection);
+    }
+  }
+  assert.equal((await call({action:'open',sessionToken:b,lessonId:'goal-setting'})).status,403);
+  assert.equal((await call({action:'open',sessionToken:b},{teamKeys:{[lessonId]:hashEditCode('NEXT-2468')}})).status,403);
+  assert.equal((await call({action:'open',sessionToken:b})).body.revision,revision);
+  for(const item of entries.values()) item.data.expiresAt = Date.now()-1;
+  assert.equal((await call({action:'open',sessionToken:b})).status,403);
+  assert.deepEqual((await call({action:'open',sessionToken:await open()})).body.selection,selection);
+  assert.equal(jobs.length,0);
+});
+
+test('F258 requests paused on a draft read cannot start a write after Leave', async () => {
+  const {call,github,a,save,send,revision,jobs} = await fixture();
+  let release;
+  const paused = new Promise(r=>{release=r});
+  const original = github.readDraft;
+  let count = 0, signal;
+  const started = new Promise(r=>{signal=r});
+  github.readDraft = async () => { if (++count===2) signal(); await paused; return original(); };
+  const pending = [save(a,revision,{...selection,unspoken:'Too late'}),send()];
+  await started;
+  await call({action:'leave',sessionToken:a});
+  release();
+  for (const result of await Promise.all(pending)) assert.equal(result.status,403);
+  assert.equal(jobs.length,0);
+  assert.equal((await original()).sha,revision);
+});
+
+test('F79 missing packages and unknown conclusions cannot release a pending receipt', async () => {
+  const {send,status,github,jobs} = await fixture();
+  await send();
+  for (const conclusion of ['success',null,undefined,'unknown']) {
+    github.run = {id:101,status:'completed',conclusion,updatedAt:'2020-01-01T00:00:00Z'};
+    assert.equal((await status()).body.status,'processing');
+    assert.equal((await send()).body.status,'processing');
+    assert.equal(jobs.length,1);
+  }
+});

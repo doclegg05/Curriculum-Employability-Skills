@@ -1,3 +1,4 @@
+import { asTestEditor as handleAction, memoryStore } from './bespoke-test-store.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +7,7 @@ import { digest } from '../netlify/functions/_shared/selection.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import handler, { config, DRAFT_BRANCH, LESSON_IDS, REPO, WRONG_CODE, assertDraftWrite, createGitHub, handleAction, handleRequest, hashEditCode, openBox, seal, submissionId } from '../netlify/functions/bespoke-handoff.mjs';
+import handler, { config, DRAFT_BRANCH, LESSON_IDS, REPO, WRONG_CODE, assertDraftWrite, createGitHub, handleRequest, hashEditCode, openBox, seal, submissionId } from '../netlify/functions/bespoke-handoff.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const token = 'synthetic-token-not-a-secret';
@@ -18,7 +19,7 @@ const fixture = JSON.parse(fs.readFileSync(path.join(root, 'scripts/test-fixture
 const sha = value => createHash('sha1').update(JSON.stringify(value)).digest('hex');
 const clone = value => structuredClone(value);
 const env = { BESPOKE_GITHUB_TOKEN: token, BESPOKE_DRAFT_KEY: draftKey, BESPOKE_TEAM_KEYS: JSON.stringify(teamKeys) };
-const request = (action, fields = {}) => ({ action, lessonId, editCode: code, ...fields });
+const request = (action, fields = {}) => ({ action, lessonId, editCode: code, ...(action === 'open' ? {startSession: true} : {}), ...fields });
 const savedRequest = (fields = {}) => request('save', { selection: clone(fixture), expectedRevision: null, mutationId: randomUUID(), ...fields });
 
 function memoryGitHub() {
@@ -115,7 +116,11 @@ test('missing or malformed independent keys fail closed without repository acces
 
 test('new lesson opens empty; first save returns durable revision and encrypted draft', async () => {
   const { api, files } = memoryGitHub();
-  assert.deepEqual((await handleAction(request('open'), context(api))).body, { ok: true, revision: null, savedAt: null, selection: null, access: 'edit' });
+  const {sessionToken, ownerId, expiresAt, ...empty} = (await handleAction(request('open'), context(api))).body;
+  assert.match(sessionToken, /^[a-f0-9]{64}$/);
+  assert.match(ownerId, /^[a-f0-9]{64}$/);
+  assert.ok(expiresAt > Date.now());
+  assert.deepEqual(empty, { ok: true, revision: null, savedAt: null, selection: null, access: 'edit' });
   const { result } = await initial(api);
   assert.match(result.body.revision, /^[a-f0-9]{40}$/);
   const stored = files.get(lessonId);
@@ -273,9 +278,11 @@ test('old PAT-derived draft is not silently replaced', async () => {
 
 test('HTTP injection path validates native requests, hides setup details and never echoes credentials', async () => {
   const { api } = memoryGitHub();
-  const post = (body, settings = env) => handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: JSON.stringify(body) }), settings, { github: api });
+  const store = memoryStore();
+  const post = (body, settings = env) => handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: JSON.stringify(body) }), settings, { github: api, store });
   assert.equal((await post(request('open'), {})).status, 503);
-  const saved = await post(savedRequest()); assert.equal(saved.status, 200);
+  const {sessionToken} = await (await post(request('open'))).json();
+  const saved = await post(savedRequest({ editCode: undefined, sessionToken })); assert.equal(saved.status, 200);
   const wrong = await post(request('open', { editCode: 'different-long-enough-code' }));
   assert.equal(wrong.status, 403);
   const text = await wrong.text(); assert.equal(text.includes(token), false); assert.equal(text.includes(draftKey), false); assert.equal(text.includes(code), false);
@@ -294,7 +301,7 @@ test('a request that is not POST or OPTIONS gets 405 and never reaches the store
 
 test('a request body over the size cap is refused before it is parsed or stored', async () => {
   const { api } = memoryGitHub();
-  const post = padding => handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: JSON.stringify(request('open', { padding })) }), env, { github: api });
+  const post = padding => handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: JSON.stringify(request('open', { padding })) }), env, { github: api, store: memoryStore() });
   const refused = await post('x'.repeat(80001));
   assert.equal(refused.status, 400);
   assert.equal((await refused.json()).error, 'size');
@@ -323,15 +330,16 @@ test('the exported config keeps the per-address rate limit of 120 a minute', () 
 
 test('every JSON response carries Access-Control-Allow-Origin', async () => {
   const { api } = memoryGitHub();
-  const post = (body, settings = env) => handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), settings, { github: api });
+  const store = memoryStore();
+  const post = (body, settings = env) => handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), settings, { github: api, store });
   const responses = {
-    ok: await post(savedRequest()),
+    ok: await post(request('open')),
     wrongCode: await post(request('open', { editCode: 'different-long-enough-code' })),
     badBody: await post('{'),
     tooLarge: await post({ ...request('open'), padding: 'x'.repeat(80001) }),
     notConfigured: await post(request('open'), {}),
     wrongMethod: await handleRequest(new Request('http://local/api/bespoke', { method: 'GET' }), env, { github: api }),
-    storeFailure: await handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: JSON.stringify(request('open')) }), env, { github: { readDraft() { throw new Error('boom'); } } })
+    storeFailure: await handleRequest(new Request('http://local/api/bespoke', { method: 'POST', body: JSON.stringify(request('open')) }), env, { store, github: { readDraft() { throw new Error('boom'); } } })
   };
   assert.deepEqual(Object.values(responses).map(response => response.status).sort(), [200, 400, 400, 403, 405, 502, 503]);
   for (const [name, response] of Object.entries(responses)) {

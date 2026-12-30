@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Local-only BeSpoke preview and synthetic draft store. Never uses a GitHub adapter. */
 import fs from 'node:fs/promises';
+import { memoryStore } from './bespoke-test-store.mjs';
 import { createReadStream } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -128,7 +129,7 @@ function allowedStatic(relative) {
 
 export async function createDevServer({ port = 0, runtimeDir } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Port must be an integer from 0 to 65535.');
-  const store = await createStore(runtimeDir);
+  const store = await createStore(runtimeDir), sessions = memoryStore();
   let env = {
     BESPOKE_GITHUB_TOKEN: 'local-preview-synthetic-token-no-network',
     BESPOKE_DRAFT_KEY: store.draftKey,
@@ -149,9 +150,22 @@ export async function createDevServer({ port = 0, runtimeDir } = {}) {
         let body;
         try { body = raw.length ? JSON.parse(raw.toString('utf8')) : null; } catch { /* The real handler returns the normal malformed-body response. */ }
         if (body?.action === 'send' || body?.action === 'status') return json(res, 403, { ok: false, error: 'local-preview', message: 'This local preview cannot send review requests or contact the hosted service. Test designs stay on this Mac.' });
-        const request = new Request(baseUrl + '/api/bespoke', { method: req.method, headers: req.headers, ...(raw.length && !['GET', 'HEAD'].includes(req.method) ? { body: raw } : {}) });
+        // The disconnected sandbox also supports unauthenticated fixture setup
+        // with its fixed local code. No such convenience exists on the host.
+        let payload = raw;
+        if (body?.editCode === LOCAL_PREVIEW_CODE && !body.startSession && !body.sessionToken) {
+          const open = new Request(baseUrl + '/api/bespoke', { method: 'POST', body: JSON.stringify({
+            action: 'open', lessonId: body.lessonId, editCode: LOCAL_PREVIEW_CODE, startSession: true
+          }) });
+          const access = await handleRequest(open, env, { github: store.adapter, store: sessions });
+          if (access.ok) {
+            const { sessionToken } = await access.json();
+            payload = JSON.stringify({ ...body, editCode: undefined, sessionToken });
+          }
+        }
+        const request = new Request(baseUrl + '/api/bespoke', { method: req.method, headers: req.headers, ...(raw.length && !['GET', 'HEAD'].includes(req.method) ? { body: payload } : {}) });
         // Explicit synthetic adapter: handleRequest can never construct its remote adapter.
-        const result = await handleRequest(request, env, { github: store.adapter });
+        const result = await handleRequest(request, env, { github: store.adapter, store: sessions });
         const headers = Object.fromEntries(result.headers);
         delete headers['access-control-allow-origin'];
         if (req.headers.origin) headers['access-control-allow-origin'] = req.headers.origin;
