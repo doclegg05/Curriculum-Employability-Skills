@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearBrowserEditors, legacyKeys, migrateEditor, pendingForSession, retireWizardCodes, revokeEditorSessions } from '../bespoke/team-session.mjs';
+import {
+  clearBrowserEditors, confirmedReview, keepConfirmedReview, legacyKeys, migrateEditor,
+  pendingForSession, retireWizardCodes, revokeEditorSessions
+} from '../bespoke/team-session.mjs';
 
 const pending = { stage: 'receipt', lessonId: 'money-management', ownerId: 'K7QX-M3PD', submissionId: 'sub-1' };
 
@@ -62,6 +65,38 @@ function browserStore(entries) {
     removeItem(key) { delete this[key]; }
   };
 }
+
+test('receipt recovery is private to the lesson and owner and Leave clears all confirmations', () => {
+  const browser = {localStorage: browserStore({unrelated:'keep'})};
+  const receipt = {submissionId:'2026-12-30-0123456789abcdef', receivedAt:'2026-12-30T14:00:00Z'};
+  const session = {lessonId:'money-management', ownerId:'a'.repeat(64), sessionToken:'b'.repeat(64),
+    lastReceipt:{...receipt, notes:'Private', designKey:'Design', detailsKey:'Contacts'}};
+  keepConfirmedReview(browser, session);
+  const record = Object.values(browser.localStorage).find(value => typeof value === 'string' && value.includes(receipt.submissionId));
+  assert.deepEqual(JSON.parse(record), receipt);
+  assert.deepEqual(confirmedReview(browser, {...session, sessionToken:'c'.repeat(64)}), receipt);
+  const otherLesson = {...session, lessonId:'goal-setting'}, otherOwner = {...session, ownerId:'d'.repeat(64)};
+  assert.equal(confirmedReview(browser, otherLesson), null);
+  assert.equal(confirmedReview(browser, otherOwner), null);
+  keepConfirmedReview(browser, otherLesson);
+  keepConfirmedReview(browser, otherOwner);
+  assert.equal(clearBrowserEditors(browser, session).cleared, true);
+  for (const team of [session, otherLesson, otherOwner]) assert.equal(confirmedReview(browser, team), null);
+  assert.equal(browser.localStorage.unrelated, 'keep');
+});
+
+test('a refused or corrupt confirmation store cannot block sign-in or expose saved details', () => {
+  const session = {lessonId:'money-management', ownerId:'a'.repeat(64),
+    lastReceipt:{submissionId:'2026-12-30-0123456789abcdef', receivedAt:'2026-12-30T14:00:00Z'}};
+  const blocked = {get localStorage() { throw Error('blocked'); }};
+  keepConfirmedReview(blocked, session);
+  assert.equal(confirmedReview(blocked, session), null);
+  for (const raw of ['{', '{}', JSON.stringify({...session.lastReceipt, receivedAt:'invalid'})]) {
+    assert.equal(confirmedReview({localStorage:{getItem:()=>raw}}, session), null);
+  }
+  const injected = JSON.stringify({...session.lastReceipt, detailsKey:'wrong', designKey:'wrong', notes:'Private'});
+  assert.deepEqual(confirmedReview({localStorage:{getItem:()=>injected}}, session), session.lastReceipt);
+});
 
 test('a failed cleanup is reported without losing the review or skipping other old codes', () => {
   const blocked = 'bespoke-pending-submission-v1', other = blocked + ':goal-setting';

@@ -255,6 +255,8 @@ async function leaveBothEditors(fromWizard) {
     }, null, {timeout:5000});
     const sessions = await builder.evaluate(() => {
       localStorage.setItem("bespoke-pending-submission-v1:goal-setting", JSON.stringify({lessonId:"goal-setting",stage:"failed"}));
+      localStorage.setItem("bespoke-confirmed-review-v3:money-management:" + "d".repeat(64),
+        JSON.stringify({submissionId:"2026-12-30-0123456789abcdef", receivedAt:"2026-12-30T14:00:00Z"}));
       localStorage.setItem("bespoke-previous-draft-v1", localStorage.getItem("bespoke-draft-v1"));
       return [1,3].map(v => {
         const {lessonId, sessionToken} = JSON.parse(localStorage.getItem("bespoke-team-session-v" + v));
@@ -268,7 +270,7 @@ async function leaveBothEditors(fromWizard) {
     await Promise.all([otherLocked, leaving.waitForEvent("load"), leaving.locator("#btnLeaveSession").click()]);
     for (const session of sessions) assert.equal((await request({action:"open", ...session})).status, 403, "Leave must revoke both editor sessions");
     assert.deepEqual(await leaving.evaluate(() => Object.keys(localStorage).filter(key =>
-      /^bespoke-(team-session|pending-submission|previous-draft|draft)-v/.test(key) && localStorage.getItem(key)
+      /^bespoke-(team-session|pending-submission|confirmed-review|previous-draft|draft)-v/.test(key) && localStorage.getItem(key)
     )), []);
     if (fromWizard) assert.equal(await builder.locator("#btnSave").isDisabled(), true);
     else assert.equal(await wizard.locator("#teamSessionBar").isHidden(), true);

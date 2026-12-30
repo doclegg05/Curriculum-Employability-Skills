@@ -289,6 +289,13 @@ If a session ends, enter the team code again in the same tab. A Send refused
 for an ended session can be tried again after sign-in. If the session ended
 while checking an earlier submission, check the existing receipt first.
 
+After confirmed delivery, the builder keeps the receipt ID and confirmation
+time separately for that lesson and team in this browser. After sign-in it
+restores **Sent to Britt** and the follow-up box only if the shared save
+matches the receipt. A newer save needs its own confirmation. **Leave
+session** in either editor clears these local records. If browser data was
+cleared, ask Britt to confirm delivery before sending again.
+
 If processing persists, ask Britt to reconcile the receipt. Check the matching
 proposal, package and workflow history together, including failed and queued
 runs. A successful run with a missing package needs investigation. Never
@@ -411,6 +418,7 @@ Netlify versions:
 | Review an older saved look and restore it | An explicit restore onto the current shared revision creates a new save; later history remains | A stale revision is still rejected; refresh latest before applying recovered choices |
 | Interrupt the network while saving | Pending, failed, and successful saves are distinguished; backup remains usable | Keep the page open, download a backup, reconnect, and verify the latest shared save |
 | Send the current saved design | Processing persists until a matching draft proposal pull request is confirmed | Keep the tab open and check status before a retry |
+| Confirm delivery, let the editing session expire, then sign back in | The same team and unchanged save show the original confirmation and follow-up box without a second Send | Check the saved version and confirm the existing receipt with Britt before retrying |
 | Send one approved synthetic revision simultaneously from independent devices and interrupt one reply | One workflow, one matching package and the same receipt after refresh | Stop sends and reconcile the reservation before any retry |
 | Keep the previous release open, leave in the updated editor and attempt a stale save | Save is refused, a fresh tab requires the code and another device sees the original revision | Close all tabs, verify server sign-out, preserve backups and pause the rollout on any stale write |
 | Change local choices without saving, then send | The service does not silently submit a different saved or unsaved design | Save deliberately and send the matching current shared revision |

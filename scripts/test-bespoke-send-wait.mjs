@@ -27,7 +27,7 @@ const server = await createDevServer({port: 0});
 
 async function storeReply(body, replies) {
   if (body.action === 'open') return {json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-30T14:00:00Z', selection,
-    ...(body.startSession ? {sessionToken: 'c'.repeat(64), ownerId: 'b'.repeat(64)} : {})}};
+    ...(body.startSession ? {sessionToken: 'c'.repeat(64), ownerId: 'b'.repeat(64), ...replies.reopen} : {})}};
   if ((body.action === 'history' || body.action === 'openRevision') && replies[body.action]) return replies[body.action](body);
   if (body.action === 'save' && replies.save) {
     const reply = await replies.save(body);
@@ -151,6 +151,56 @@ try {
     await page.locator('#openEditCode').fill('TEST-2468');
     await page.locator('#openConfirm').click();
     await page.locator('#openDialog').waitFor({state: 'hidden'});
+  }
+  for (const reason of ['browser expiry', 'server refusal']) {
+    let sends = 0;
+    const key = 'bespoke-team-session-v3';
+    await scenario(`a confirmed review survives ${reason} without another Send`, {
+      send: () => { sends++; return received(); },
+      history: () => expired
+    }, async page => {
+      await send(page);
+      await page.locator('#sentHeading').waitFor();
+      const when = await page.evaluate(k => JSON.parse(localStorage.getItem(k)).lastReceipt.receivedAt, key);
+      if (reason === 'browser expiry') {
+        await page.evaluate(k => {
+          const saved = JSON.parse(localStorage.getItem(k));
+          // Older editors kept the confirmation only inside the expiring session.
+          for (const name of Object.keys(localStorage)) if (name.startsWith('bespoke-confirmed-review-')) localStorage.removeItem(name);
+          localStorage.setItem(k, JSON.stringify({...saved, expiresAt: Date.now() - 1}));
+        }, key);
+        await page.reload();
+      } else await clickMenuItem(page, '#btnHistory');
+      await page.locator('#openDialog').waitFor();
+      assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null);
+      assert.equal(await page.locator('#sentView, #sentNote, #lastReviewReceipt:visible').count(), 0);
+      await signInAgain(page);
+      await page.locator('#stage-review').click();
+      await page.locator('#sentHeading').waitFor();
+      assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).lastReceipt.receivedAt, key), when);
+      await page.locator('#sentNote').fill('Please check the heading.');
+      assert.equal(await page.locator('#btnSendNote').isEnabled(), true);
+      assert.equal(sends, 1);
+    });
+  }
+  for (const [change, reopen] of [
+    ['another owner', {ownerId: 'd'.repeat(64)}],
+    ['a newer save', {revision: 'e'.repeat(40), selection: {...selection, unspoken: 'New note after delivery'}}]
+  ]) {
+    await scenario(`a previous receipt never confirms ${change} after sign-in`, {
+      send: received, history: () => expired, reopen
+    }, async page => {
+      await send(page);
+      await page.locator('#sentHeading').waitFor();
+      await clickMenuItem(page, '#btnHistory');
+      await signInAgain(page);
+      await page.locator('#stage-review').click();
+      await page.locator('#coordinatorAgree').waitFor();
+      assert.equal(await page.locator('#sentView, #sentNote').count(), 0);
+      const line = page.locator('#lastReviewReceipt');
+      if (reopen.ownerId) assert.ok(await line.isHidden());
+      else assert.match(await line.innerText(), /earlier submission/);
+    });
   }
   {
     let attempts = 0, checks = 0;

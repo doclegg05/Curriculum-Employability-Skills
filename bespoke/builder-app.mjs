@@ -18,7 +18,7 @@ import { scopeLineParts, startingFrom, renderStartingFrom, markRail, pulseRail }
 import { createTeamView, isShareHash, isSnapshotHash, viewSelection } from './team-view.mjs';
 import {
   forgetStored, pendingForSession, legacyKeys, migrateEditor, retireWizardCodes, wizardCodeWritten,
-  clearBrowserEditors, revokeEditorSessions, LEAVE_PROMPT, CODE_CLEANUP_WARNING
+  clearBrowserEditors, revokeEditorSessions, confirmedReview, keepConfirmedReview, LEAVE_PROMPT, CODE_CLEANUP_WARNING
 } from './team-session.mjs';
 import { guideMark, indexForMark, keepsGuide } from './guide/questions.mjs';
 import { buildQuestions, normalizeGuide } from './guide/questions.mjs';
@@ -373,6 +373,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       : {lessonId: session.lessonId, sessionToken: session.sessionToken};
   }
 
+  function retireExpiredSession(session) {
+    // Earlier sessions kept the confirmation only alongside the token.
+    if (session.lastReceipt && !confirmedReview(window, session)) keepConfirmedReview(window, session);
+    try { forgetStored(localStorage, TEAM_SESSION_KEY); } catch { /* locked in memory */ }
+  }
+
   function storedTeamSession() {
     try {
       const saved = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
@@ -381,7 +387,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (ui.localPreview && saved.editCode === "bespoke-local-preview-synthetic") return saved;
       if (!validSession(saved) || saved.editCode) {
         // Never exchange a credential left by an older release automatically.
-        forgetStored(localStorage, TEAM_SESSION_KEY);
+        retireExpiredSession(saved);
         return null;
       }
       return saved;
@@ -436,7 +442,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       ? {editCode: access} : {sessionToken: access.sessionToken, ownerId: access.ownerId, expiresAt: access.expiresAt};
     const next = sameLesson ? {...ui.teamSession, ...credentials}
       : {lessonId, ...credentials, revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null};
-    if (credentials.sessionToken) delete next.editCode;
+    if (credentials.sessionToken) {
+      delete next.editCode;
+      if (!sameLesson || ui.teamSession.ownerId !== next.ownerId || !next.lastReceipt) {
+        next.lastReceipt = confirmedReview(window, next);
+      }
+    }
     if (ui.teamSession && !currentTeam()) return false;
     try {
       localStorage.setItem(TEAM_SESSION_KEY, JSON.stringify(next));
@@ -1336,7 +1347,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (data.error === "session" && action !== "leave" && fields.sessionToken &&
           ui.teamSession?.sessionToken === fields.sessionToken && currentTeam()) {
         if (hasUnsavedTeamWork()) suspendedDraft = {lessonId: state.lessonId, raw: serializeDraft()};
-        try { forgetStored(localStorage, TEAM_SESSION_KEY); } catch { /* locked in memory */ }
+        retireExpiredSession(ui.teamSession);
         ++linkVersion;
         ++draftGeneration;
         ui.ended = "expired";
@@ -1858,6 +1869,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       designKey: receipt.designKey, detailsKey: receipt.detailsKey, notes: receipt.notes ?? ""
     };
     ui.teamSession.lastReceipt = lastReceipt;
+    keepConfirmedReview(window, ui.teamSession);
     // A receipt may arrive in a tab whose draft is out of date. Record only
     // the receipt, leaving the latest save, pending edits and baseline intact.
     try {
@@ -2048,8 +2060,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   async function resumePendingSubmission() {
     const session = ui.teamSession;
     if (ui.localPreview || !currentTeam(session)) return;
-    // Older confirmations identified only the visible design. Upgrade one
-    // only if the actual shared save still has the confirmed receipt ID.
+    // Restore details after sign-in (or upgrade an older confirmation) only
+    // when the actual shared save still has the confirmed receipt ID.
     const prior = session.lastReceipt, selection = sharedSelections.get(session)?.selection;
     if (prior?.submissionId && !prior.detailsKey && selection) {
       let id;

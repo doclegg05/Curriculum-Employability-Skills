@@ -26,9 +26,37 @@ const wizardPending = 'bespoke-pending-submission-v1';
 const wizardKeys = [wizardSession, 'bespoke-draft-v1', 'bespoke-previous-draft-v1', wizardPending];
 const builderKeys = legacyKeys.map(key => key.replace(/v2$/, 'v3'));
 const migrationMarker = 'bespoke-editor-migrated-v3';
-const receiptKeys = storage => Object.keys(storage).filter(key => key.startsWith(wizardPending + ':'));
-export const LEAVE_PROMPT = 'Leave both BeSpoke editors on this browser? This clears remembered access, drafts, recovery copies and pending review checks in the builder and original wizard. Shared designs stay saved. Download any backups you need first.';
+const confirmedPrefix = 'bespoke-confirmed-review-v3:';
+const receiptKeys = (storage, ...prefixes) => Object.keys(storage).filter(key => prefixes.some(prefix => key.startsWith(prefix)));
+export const LEAVE_PROMPT = 'Leave both BeSpoke editors on this browser? This clears remembered access, drafts, recovery copies, local receipts and pending review checks in the builder and original wizard. Shared designs stay saved. Download any backups you need first.';
 export const CODE_CLEANUP_WARNING = 'This browser could not check for an earlier team code. Keep your work private and clear site data before sharing the computer.';
+
+// A confirmation can outlive its token. Keep only a reference, never a copy
+// of the design, review notes or contact information in this separate record.
+function confirmationKey(session) {
+  if (typeof session?.lessonId !== 'string' || !session.lessonId ||
+      typeof session.ownerId !== 'string' || !/^[0-9a-f]{64}$/.test(session.ownerId)) return null;
+  return confirmedPrefix + session.lessonId + ':' + session.ownerId;
+}
+
+function reviewReference(receipt) {
+  if (typeof receipt?.submissionId !== 'string' || !/^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$/.test(receipt.submissionId) ||
+      typeof receipt.receivedAt !== 'string' || !Number.isFinite(Date.parse(receipt.receivedAt))) return null;
+  return {submissionId: receipt.submissionId, receivedAt: receipt.receivedAt};
+}
+
+export function confirmedReview(browser, session) {
+  const key = confirmationKey(session);
+  try { return key && reviewReference(JSON.parse(browser.localStorage.getItem(key))); }
+  catch { return null; }
+}
+
+export function keepConfirmedReview(browser, session) {
+  const key = confirmationKey(session), receipt = reviewReference(session?.lastReceipt);
+  if (!key || !receipt) return;
+  try { browser.localStorage.setItem(key, JSON.stringify(receipt)); }
+  catch { /* A blocked store must never prevent session removal. */ }
+}
 
 // A previous release can still be writing in another tab.
 export function wizardCodeWritten(event) {
@@ -43,7 +71,7 @@ export function retireWizardCodes(browser) {
   try {
     const storage = browser.localStorage;
     const keys = [...wizardKeys];
-    try { keys.push(...receiptKeys(storage)); } catch { clean = false; }
+    try { keys.push(...receiptKeys(storage, wizardPending + ':')); } catch { clean = false; }
     for (const key of keys) {
       try {
         const raw = storage.getItem(key);
@@ -86,7 +114,8 @@ export function clearBrowserEditors(browser, active) {
       catch { cleared = false; }
     }
     const keys = [...wizardKeys, ...legacyKeys, ...builderKeys];
-    try { keys.push(...receiptKeys(storage)); } catch { cleared = false; }
+    try { keys.push(...receiptKeys(storage, wizardPending + ':', confirmedPrefix)); }
+    catch { cleared = false; }
     // A refused removal must not prevent clearing the remaining private data.
     for (const key of keys) if (!forgetStored(storage, key)) cleared = false;
     storage.setItem(migrationMarker, '1');
