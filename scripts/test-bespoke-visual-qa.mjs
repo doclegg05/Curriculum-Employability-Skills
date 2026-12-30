@@ -115,7 +115,7 @@ try {
     await builderDestination(page, 'Text boxes');
     for(const layout of ['columns','grid','rows']) {
       await surface(page,'design');await page.getByRole('group',{name:/Arrangement/}).locator(`[data-choice="${layout}"]`).click();
-      const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')).design);
+      const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')).design);
       assert.deepEqual(current,{...fixture,slides:{...fixture.slides,cards:{...fixture.slides.cards,layout}}},'Reflow must not change chosen layout, count, colors, fonts or sample text');
       await surface(page,'preview');await geometry(page,`${view.width}/${view.textScale||1}/cards/${layout}/actual-editor-maxcopy`);
     }

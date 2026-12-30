@@ -32,8 +32,8 @@ async function scenario(name, { reachable }) {
     const session = { lessonId: LESSON.id, editCode: LOCAL_PREVIEW_CODE, revision: seeded.revision, savedAt: seeded.savedAt, baseSelectionKey: keyOf(retired), pendingSave: null };
     await context.addInitScript(({ draft, session }) => {
       window.__bespokeAutosave = { enabled: true, idleMs: 300, stepMs: 300 };
-      if (!localStorage.getItem('bespoke-draft-v2')) localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
-      if (!localStorage.getItem('bespoke-team-session-v2')) localStorage.setItem('bespoke-team-session-v2', JSON.stringify(session));
+      if (!localStorage.getItem('bespoke-draft-v3')) localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
+      if (!localStorage.getItem('bespoke-team-session-v3')) localStorage.setItem('bespoke-team-session-v3', JSON.stringify(session));
     }, { draft, session });
     if (!reachable) await context.route('**/api/bespoke', route => route.abort());
     const page = await context.newPage(), requests = [], dialogs = [];

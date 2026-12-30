@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import catalog from '../bespoke/builder-catalog.json' with { type: 'json' };
 import * as Model from '../bespoke/builder-model.mjs';
-import { MOODS, MOOD_ORDER, MOOD_LABELS, moodOf, displayTitle, slideOptions, lookDetail, designChanges, sharedParts, changedKinds, designKey, receiptStatus, sentState, withSampleWords } from '../bespoke/showcase-model.mjs';
+import { MOODS, MOOD_ORDER, MOOD_LABELS, moodOf, displayTitle, slideOptions, lookDetail, designChanges, sharedParts, changedKinds, designKey, receiptStatus, reviewDetailsKey, sentState, withSampleWords } from '../bespoke/showcase-model.mjs';
 
 let failed = false;
 const test = (name, fn) => {
@@ -121,6 +121,21 @@ test('withSampleWords keeps the team\'s typed words on the default design and no
   assert.deepEqual(typed, before, 'the team design is not changed');
   assert.deepEqual(base, baseBefore, 'the default design is not changed');
   assert.equal(Object.hasOwn(withSampleWords(catalog, Model, base, def), 'roleStyles'), false, 'no typed words adds no roleStyles');
+});
+
+test('confirmation follows the team, notes and alternative as well as the main design', () => {
+  const base = {lesson: {id: 'money-management'}, team: {spokesperson: {name: 'Staff'}}, design: d};
+  const receipt = {designKey: designKey(d), detailsKey: reviewDetailsKey(base)};
+  const state = proposal => sentState(receipt, designKey(proposal.design), reviewDetailsKey(proposal));
+  assert.equal(state({...base, date: '2026-12-30', unspoken: '', team: {...base.team, name: ''}}), 'sent');
+  for (const team of [
+    {...base.team, name: 'Team'}, {...base.team, builder: {name: 'Editor'}},
+    {spokesperson: {name: 'Another speaker'}}, {spokesperson: {name: 'Staff', email: 'staff@example.org'}}
+  ]) assert.equal(state({...base, team}), 'changed');
+  assert.equal(state({...base, unspoken: 'New note'}), 'changed');
+  assert.equal(state({...base, alternatives: {active: 'A', otherDesign: e}}), 'changed');
+  assert.equal(state({...base, design: e}), 'changed');
+  assert.equal(sentState({designKey: designKey(d)}, designKey(d), receipt.detailsKey), 'earlier');
 });
 
 test('the status band says where the sent design stands, in plain words', () => {

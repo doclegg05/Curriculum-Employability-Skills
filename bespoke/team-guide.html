@@ -1,86 +1,130 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BeSpoke team meeting guide</title>
 <style>
-@font-face{font-family:Outfit;src:url('../fonts/outfit-latin.woff2');font-display:swap}@font-face{font-family:'DM Serif Display';src:url('../fonts/dm-serif-display-latin.woff2');font-display:swap}
-*{box-sizing:border-box}body{margin:0;color:#00133f;background:#edf3f7;font:1.1rem/1.6 Outfit,Arial,sans-serif}main{max-width:780px;margin:2rem auto;background:#fff;padding:clamp(1.2rem,5vw,3rem)}h1,h2{font-family:'DM Serif Display',Georgia,serif;font-weight:400;line-height:1.2}h1{font-size:2.5rem}h2{margin-top:2rem;font-size:1.7rem}a{color:#004071;text-underline-offset:3px}li{margin-bottom:.65rem}.brand{display:flex;gap:1rem;align-items:center}nav{display:flex;flex-wrap:wrap;gap:1rem}nav a{padding:.6rem 0;min-height:44px}strong{font-weight:600}aside{background:#edf3f7;padding:1rem}footer{margin-top:2rem;font-size:.9rem}button{font:inherit;min-height:44px;padding:.5rem 1rem;background:#004071;color:#fff;border:0;cursor:pointer}a:focus-visible,button:focus-visible{outline:3px solid #a7253f;outline-offset:4px}@media print{body{background:#fff;font-size:11pt}main{margin:0;padding:0;max-width:none}nav,button{display:none}h2{break-after:avoid}li{break-inside:avoid}}
+@font-face{font-family:Outfit;src:url('../fonts/outfit-latin.woff2');font-display:swap}
+@font-face{font-family:'DM Serif Display';src:url('../fonts/dm-serif-display-latin.woff2');font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:#edf3f7;color:#00133f;font:1.1rem/1.5 Outfit,Arial,sans-serif;overflow-wrap:anywhere}
+main{max-width:51rem;margin:1.5rem auto;background:white;padding:clamp(1rem,4vw,3rem);border-top:5px solid #d4b158}
+header,.brand,nav{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem 1rem}
+header{justify-content:space-between}
+.brand{flex-wrap:nowrap;gap:.6rem;font-weight:600}
+.brand img{width:3.6rem;max-width:24%;height:auto}
+h1,h2{font:400 2rem/1.15 'DM Serif Display',Georgia,serif;margin:.55em 0 .25em}
+h1{font-size:clamp(2rem,5.2vw,2.65rem)}
+h3,#start{font:600 1.25rem/1.25 Outfit,Arial,sans-serif;margin:1.25em 0 .3em;color:#004071}
+p,ol,ul{margin:.45em 0 .85em}
+ol,ul{padding-left:1.45em}
+li{margin-block:.52em;padding-left:.25em}
+li::marker,strong{font-weight:600}
+li::marker{color:#004071}
+a,button{color:#004071;text-underline-offset:.18em}
+a:focus-visible,button:focus-visible{outline:3px solid #a7253f;outline-offset:3px}
+nav a,button{font:inherit;font-size:1rem;font-weight:600;display:inline-flex;align-items:center;min-height:44px}
+button{background:none;border:0;padding:.4em 0;text-decoration:underline;cursor:pointer}
+.open{background:#004071;color:white;padding:.55em 1em;border-radius:.35em;text-decoration:none}
+.open:hover{background:#00133f}
+.contents{margin:.75em 0;border-block:1px solid #c5d3de}
+aside{background:#edf3f7;padding:.65em .85em;border-left:4px solid #004071;margin:.8em 0}
+section+section{border-top:3px solid #d4b158;margin-top:2rem;padding-top:.25rem}
+[id]{scroll-margin-top:.75rem}
+@media(max-width:48rem){
+ main{margin:0}header{gap:.6rem}.contents{gap:0 .9rem}
+}
+@media print{
+ @page{margin:.55in}
+ body{background:white;font-size:11.5pt;line-height:1.34}
+ main{margin:0;max-width:none;padding:0;border:0}
+ header{border-bottom:2px solid #004071;padding-bottom:4pt}
+ .brand img{width:34pt}
+ nav,button,.screen{display:none}
+ h1{font-size:23pt}h2{font-size:21pt;margin-top:0}
+ h3,#start{font-size:13pt;margin:10pt 0 3pt}
+ p,ol,ul,li{margin-block:4pt}
+ aside{padding:4pt 8pt;margin:7pt 0;background:transparent}
+ section+section{border:0;margin:0;padding:0;break-before:page}
+ h1,h2,h3{break-after:avoid}
+ li,aside{break-inside:avoid}
+}
 </style>
 </head>
-<body><main>
-<div class="brand"><img src="../SPOKES-Logo.png" width="64" alt="SPOKES"><span>Adult education instructor teams</span></div>
-<h1>Choose your lesson look together</h1>
-<p>BeSpoke helps your team choose the look of five reusable slide types: Title, Chapter divider, Text boxes, Video, and Activity. Share the preview during a Teams call and agree on the design together. The words and slides are samples. You do not need a completed lesson, a separate form, or any coding skills.</p>
-<p><strong>Your design is a suggestion.</strong> Final design choices are made in collaboration with the SPOKES Coordinator. Some parts of your design may not appear in the final lesson. BeSpoke shows this note on Pick a look and again on Send. Before you send, your team ticks a box on Send to say you have read and understand this note.</p>
-<nav aria-label="Guide links"><a href="./">Open BeSpoke</a><button type="button" onclick="window.print()">Print this guide</button></nav>
-<aside aria-label="Local preview and team saving"><strong>Using a local review preview?</strong> <strong>Save test design</strong> and <strong>Open test design</strong> use this computer’s test service. They do not share work online or send anything to Britt. The team-link, shared-save, and review-receipt instructions below apply to the connected team service.</aside>
-<h2>Start with your team code</h2>
-<p>Britt puts your lesson’s 8-character team code in your team’s OneDrive folder. Choose Open team design, pick your lesson and type the code. It works on any computer. Keep it within your team: anyone with the code can change the team’s design.</p>
-<p>Your team also has a team view link, pinned in your team’s private Teams channel. It opens your team’s latest saved design read-only, so anyone on the team can look at it without the code.</p>
-<p>You do not choose a password or create an account. BeSpoke remembers the team on this browser when it can. On another computer, or if BeSpoke forgets, type the code from the OneDrive folder again. Lost it? Ask Britt for a new code.</p>
-<h2>At the start of a meeting</h2>
+<body>
+<main>
+<header id="top">
+ <div class="brand"><img src="../SPOKES-Logo.png" width="64" alt="SPOKES"><span>BeSpoke team meeting guide</span></div>
+ <nav aria-label="Guide actions">
+  <a class="open" href="./" target="_blank" rel="noopener" aria-describedby="new-tab">Open BeSpoke<span aria-hidden="true">&nbsp;↗</span></a>
+  <button type="button" onclick="window.print()">Print this guide</button>
+ </nav>
+</header>
+<section aria-labelledby="meeting">
+<h1 id="meeting">Choose your lesson look together</h1>
+<p>Your team will design five sample slides during a Teams call. You can start without lesson content, a form or a new account.</p>
+<nav class="contents" aria-label="Find help">
+ <a href="#start">Run the meeting</a><a href="#editing">Editing tips</a><a href="#recovery">Save and recover</a><a href="#receipt">Check a review</a>
+</nav>
+<h2 id="start">Before sharing your screen</h2>
+<p>Choose <strong>one spokesperson</strong> to edit, save and send from one tab on one computer. Find the 8&#8209;character team code in your team’s private OneDrive folder. Anyone with it can edit. Keep the folder and code off the shared screen.</p>
+<p class="screen" id="new-tab"><strong>Open BeSpoke</strong> starts a new tab. Already editing? Return to the tab you have open.</p>
 <ol>
-<li>Choose one person to build. They edit BeSpoke and share that browser window in Teams.</li>
-<li>Open the private team link. Check the lesson name and the last shared save. BeSpoke opens the latest saved design when there is no unsaved browser work to protect.</li>
-<li>If BeSpoke finds unsaved work, pause and read the message. Use <strong>Download backup</strong> before replacing work you may want to keep. Then choose whether to load the latest shared design or keep working on the browser draft.</li>
+ <li><strong>Lesson &amp; team.</strong> Choose <strong>Enter team code</strong>. Select your lesson, type the code and choose <strong>Open</strong>. Check the lesson and last save. Enter the spokesperson’s name for sending. Team name, work email and a separate editor’s name are optional. You can leave the team name blank even if the gold dot stays on. Choose <strong>Continue to Pick a look</strong>.</li>
+ <li><strong>Pick a look.</strong> Share just the BeSpoke window. Browse the twelve looks below the preview. Point to preview, click or tap to apply. Look for the check mark and gold outline. Choose <strong>Make it ours</strong> to edit freely, or <strong>Guide me</strong> for one question at a time.</li>
+ <li><strong>Make it yours.</strong> Select the title and type in <strong>Sample text</strong>. Try a <strong>Text color</strong>. Check which slides changed. Use <strong>Undo</strong> to go back. Choose <strong>Present</strong> and then <strong>Next</strong> to show the Title, Chapter divider, Text boxes, Video and Activity slides. Choose <strong>Back to editing</strong>.</li>
+ <li><strong>Send.</strong> Check all five slides and the chosen option. Open <strong>See every setting</strong> for the full list. Read the SPOKES Coordinator note together and tick the box. Add an optional note. Choose <strong>Save for the team</strong> and wait for <strong>Saved</strong>.</li>
 </ol>
-<h2>Choose your look in four stages</h2>
-<ol>
-<li><strong>Lesson &amp; team.</strong> BeSpoke opens here. Enter your team code first; you cannot move on until BeSpoke accepts it. Then choose your lesson, name your team and enter the spokesperson's name and email. If someone else will make the edits, add their name under <strong>Who is building the design?</strong> The stage stays marked until your team is identified. One spokesperson saves the team's decisions.</li>
-<li><strong>Pick a look.</strong> Twelve looks sit in a strip under a large stage, grouped by mood: Calm, Bold, Bright and Classic. Each one shows your lesson's name. Point at a look to see it on the stage without choosing it. With the keyboard, Tab reaches the strip and the arrow keys move from look to look, showing each one on the stage. Click it to apply it; <strong>Undo</strong> takes it back. When the team agrees, choose <strong>Make it ours</strong>. <strong>Build my own</strong> starts from the plain builder design instead.</li>
-<li><strong>Make it yours.</strong> Click any part of the slide to edit it. Its options appear in the toolbar just above the slide, and <strong>More options</strong> opens the Slide options drawer for the rest. You can click text, the navigation sidebar, boxes, buttons, the logo, the accent rule, the video frame, the activity panel or the watermark. For example, the navigation sidebar offers its own background color, text color and font. Click visible text and edit it in the <strong>Sample text</strong> field. Choose its color, size, horizontal alignment and <strong>Position</strong> within the text area. <strong>Add text</strong> adds an extra editable area. Select the background for <strong>Solid</strong> with one color or <strong>Gradient</strong> with start and end colors. The preset supplies the direction. A color you pick applies to every slide that shares it, so the Title and Chapter divider backgrounds match. The line under the toolbar names the other slides a color change reaches, and their thumbnails get a small <strong>changed</strong> tag. To keep a color on one slide, choose <strong>Change only this slide…</strong> on that line. It opens Slide options at the <strong>Only this slide</strong> switch, and you turn the switch on there. Undo stays beside the stages. Other slide types and <strong>More options</strong> remain available when you need them. To close Slide options, choose <strong>Hide options</strong> or press Escape. The slide keeps the shape you saw on Pick a look with the drawer open or closed. On a small screen with the drawer open, it fits itself to the space left.</li>
-<li><strong>Send.</strong> Your five slides appear on one sheet beside a short summary of the look, its fonts and your changes. Read the note about the SPOKES Coordinator and tick the box under it. Add anything Britt should know, then let the spokesperson choose <strong>Save for the team</strong> and <strong>Send to Britt</strong>. <strong>See every setting</strong> opens the full list for all five slide types, including custom exceptions to the shared theme and readability advice.</li>
-</ol>
-<p><strong>Returning to a design?</strong> Your saved design opens where you left it, and you do not need to pick a look again. To start from a different look, choose <strong>Swap starting look</strong> on Make it yours. If your design is not one of the twelve looks, it stays first in the strip as the <strong>Your design</strong> card. Picking another look keeps your sample words but replaces the visual choices. <strong>Undo</strong> takes it back.</p>
-<h2>Let BeSpoke guide you</h2>
-<p>If you would rather be asked one question at a time, choose <strong>Guide me</strong> at the right end of the mood row in Pick a look. The guide goes slide by slide: your starting look, the shared look (fonts, background detail, sidebar, accent and button colors), then the title slide, chapter divider, text boxes, video slide and activity.</p>
+<aside><strong>Before you send, check what will be public.</strong> The review includes both design options if you made two, sample words, notes, names and any email you entered. Use work contact details and fictional examples. Leave out private information and student details.</aside>
+<p>When everyone agrees, the spokesperson chooses <strong>Send to Britt</strong> once. <strong>Wait for Sent to Britt.</strong> The pop-up confirms your click. Only the receipt confirms delivery. If it takes longer than expected, use <strong>Check review status</strong> and keep this tab open.</p>
+<p><strong>Joining as a viewer?</strong> Open the team view link in your private Teams channel and choose <strong>Refresh</strong> after a shared save. Keep the link within your team.</p>
+<p><strong>Seeing Local test?</strong> Save test design and Open test design use this computer’s test space. Use the connected site for team work and review.</p>
+</section>
+<section aria-labelledby="editing">
+<h2 id="editing">Edit and compare your slides</h2>
+<p>Start with the look your group likes. You can change every starting look, switch between guided and free editing, and keep your choices.</p>
+<h3>Find a starting point</h3>
+<p>On a phone, choose <strong>Browse 12 looks</strong>. Use <strong>Previous looks</strong> and <strong>Next looks</strong>, or try Calm, Bold, Bright or Classic. <strong>All 12</strong> brings everything back. With a keyboard, Tab to a look, press the arrow keys to preview and Enter to apply. Escape ends a preview.</p>
+<p><strong>Build my own</strong> starts with the plain design. To change an existing design, use <strong>Swap starting look</strong> on Make it yours. A custom look appears first as <strong>Your design</strong>. Applying a look keeps sample wording and replaces visual choices. Undo takes it back.</p>
+<h3>Follow Guide me</h3>
+<p>Start on Pick a look. Choose a picture to apply it, or press <strong>Next</strong> to keep the current choice. <strong>More colors</strong> shows all eleven colors. The guide suggests readable combinations. You can keep a color even when it carries a warning.</p>
+<p>Use <strong>Skip this slide type</strong> to move ahead. Choose <strong>Change</strong> on a recap to revisit an answer. <strong>Exit guide</strong> returns to free editing. On Pick a look, <strong>Continue guide</strong> resumes your question. <strong>Finish and review</strong> takes you to Send. You can still choose Make it yours to edit.</p>
+<h3>Change one detail or several slides</h3>
+<p>Select words, a box, the sidebar, logo, button or background. Look for the toolbar beside the preview. Try <strong>Add text</strong>, change a font or move the words with <strong>Position</strong>. Choose Solid for one background color or Gradient for two. The starting look sets the direction.</p>
 <ul>
-<li>Each question shows small pictures of the choices. Point at one to see it on the preview without choosing it. Click it to choose.</li>
-<li>Color questions suggest the four colors that are easiest to read on the current background, and <strong>More colors</strong> shows the rest. A color that may be hard to read is marked, with how far it falls short. You can still keep it.</li>
-<li>Press <strong>Next</strong> to keep what you have. Use <strong>Skip this slide type</strong> to move on and <strong>Exit guide</strong> to leave at any point. <strong>Continue guide</strong> beside Guide me in Pick a look brings you back to the same question.</li>
-<li>After each slide type a recap lists your choices. Choose <strong>Change</strong> beside one to go back to that question. The text boxes recap also lets you try your own sample lines.</li>
-<li><strong>Undo</strong> takes you back to the question where you made the change.</li>
+ <li><strong>Toolbar colors.</strong> On a phone, pick from the list below the slide. On a laptop, open a color control. Use arrow keys to browse and Enter or Space to apply. Escape or Tab leaves the color unchanged. The line below names the slides that share the color. Check the <strong>changed</strong> tags on their thumbnails.</li>
+ <li><strong>One slide.</strong> Choose <strong>Change only this slide…</strong>, then turn on <strong>Only this slide</strong>. For more controls choose <strong>More options</strong>. Use <strong>Hide options</strong> or Escape to close the drawer.</li>
+ <li><strong>Shared theme.</strong> In Slide options, Paint colors and <strong>Fonts &amp; background detail</strong> start with <strong>This slide</strong>. Select <strong>Shared default</strong> to change slides that follow that setting. A <strong>Custom</strong> field keeps its choice until you select <strong>Use shared theme</strong>. A customized feature has <strong>Use shared defaults</strong>.</li>
 </ul>
-<p>The guide and the slide editors make the same design, so you can switch between them whenever you like.</p>
-<h2>Shared theme or a custom slide choice?</h2>
-<p><strong>Shared theme</strong> is optional and stays available as you work. It groups the lesson’s shared colors, heading and body fonts, and background detail. It also supplies default Sidebar, Accent, and Button colors. Navigation and buttons inherit the body font until you customize them directly in the preview. Their own font and text color do not change slide text. Shared Content background also colors the lesson canvas and the area outside a Band divider.</p>
-<p>Under <strong>Paint colors</strong>, choose an element, then check <strong>Apply color to</strong>. It starts with <strong>This slide</strong>: the swatch shows the preview’s effective color, and painting changes only that field on that slide, including an existing custom choice. Choose <strong>Shared default</strong> deliberately to change the default for slides that follow it. These shared defaults apply across the design; feature overrides keep their own choices. Click a customized feature and choose <strong>Use shared defaults</strong> to clear its overrides. Undo restores them. Changing a background color keeps its other gradient color, direction, background detail, text, fonts, and watermark.</p>
-<p><strong>Fonts &amp; background detail</strong> has its own <strong>Apply fonts &amp; background detail to</strong> choice, also starting with <strong>This slide</strong>. The fonts and selected background detail match the preview. Choose a font or background detail to change just that setting on the current slide. Background detail thumbnails use its colors, gradient, and saved detail size. <strong>Plain</strong> removes only the detail; choosing one again uses the same size. Select <strong>Shared default</strong> when you want to change a shared font or background detail. A font for hidden text stays saved until you show that text in the slide editor.</p>
-<p>Background detail offers <strong>Plain</strong>, <strong>Color block</strong>, <strong>Edge rail</strong> and <strong>Frame</strong>. Each is a flat shape that stays in the slide's outer margin, away from the words. When you open a design saved before this standard, BeSpoke changes any removed background detail to Plain and any other font to the heading font or the body font, then lists each change in a notice. Review the notice before you save.</p>
-<p>A field marked <strong>Shared</strong> follows its shared theme setting. A field marked <strong>Custom</strong> uses that slide type’s own choice and stays the same when you change the shared default. For example, a custom Title heading color stays in place when you change the shared heading color; slide headings still marked Shared follow the new color. A font set to the heading font or the body font follows that lesson font, so changing the lesson font changes it too.</p>
-<p>To make a field follow the shared theme again, choose <strong>Use shared theme</strong> in that field. This changes only that field on that slide type. It keeps the slide’s other choices and the other slide designs.</p>
-<p>All eleven SPOKES colors remain available for every text and background role, and you can choose the lesson's heading font and body font independently from twelve font families. Every design uses those two fonts: a slide's text, a watermark, the sidebar and the buttons each pick the heading font or the body font. Contrast advice explains when text may be harder to read; it does not block your choice or silently change it.</p>
-<h2>Use the preview to agree</h2>
-<p>Switch preview tabs to compare the five designs. Your edits accumulate across them. While customizing on a small screen, selecting a feature brings its controls below the preview into view. The sample navigation menu opens its sidebar and selects it for editing. You may change sample words to see how they fit; writing lesson content is a separate task.</p>
-<p>On Send, one line says how many supported design choices you share with six existing lessons. <strong>See the comparison</strong> shows the matches, differences, and unknowns. It is advice, not a guarantee that your design is unique, and it does not compare other teams’ private designs.</p>
-<h2>Check which design you are looking at</h2>
-<p>A card above the slides tells you which design is on screen. It says when your team's saved design is showing and when it was saved, or that your team has not saved one yet. Choose <strong>See all choices</strong> to list what the team saved and what you changed. The badge in the top bar shows the same state in one or two words: <strong>Saved</strong>, <strong>Saving…</strong>, <strong>Changes not saved</strong>, <strong>Save failed</strong> or <strong>Couldn't check</strong>. To change a slide, choose <strong>Make it yours</strong>, then select text on a slide to change it.</p>
-<p>If this browser has changes the team has not saved, and someone else saved a newer version, the card shows both. Choose <strong>Use the team's saved design</strong> or <strong>Keep these changes</strong>. Nothing is replaced until you answer <strong>Replace it?</strong> with a click. On the team view link the card only shows what is saved.</p>
-<h2>Saving is automatic</h2>
-<p>With team access open and the shared service available, BeSpoke saves shortly after you move between stages, and after about 30 seconds without a change. Wait for <strong>Saved to the shared design automatically</strong> or a confirmed manual save before treating the changes as shared. Your team can then open that version on another computer.</p>
-<p>You can still choose <strong>Save for the team</strong> at any time, for example before you end the call. If the browser warns that your latest changes are not shared when you try to close BeSpoke, stay on the page and check the save status. A failed or pending save is not a confirmed save; download a backup if necessary.</p>
-<p>At the next meeting, use the original team link again. <strong>Open team design</strong> also reloads the shared design when you need it. If another person saved a newer version, BeSpoke will tell you rather than overwrite their work.</p>
-<h2>Send the agreed look to Britt</h2>
-<p>Check that the spokesperson’s name is filled in, save the design, then choose <strong>Send to Britt</strong>. A pop-up tells you the click worked. Sending can take a minute or two, so there is no need to click again. Choose <strong>OK</strong> to close the pop-up; sending carries on. While the request is being handled, Send shows <strong>Sending to Britt…</strong>. When Britt's receipt arrives, Send shows <strong>Sent to Britt</strong> with your slides. If you sent from another stage, a short <strong>Sent to Britt.</strong> message appears at the top of the window instead. Treat the design as delivered only after one of these appears. If it fails or remains pending, keep your saved design and follow the retry message.</p>
-<p>Thought of one more thing after sending? Type it in <strong>Add a note for Britt</strong> on the Sent to Britt screen and choose <strong>Send note to Britt</strong>. BeSpoke saves the note with your design, then sends both again. <strong>Note sent.</strong> appears under the button when Britt's receipt arrives. The note goes into the same public review proposal as the design, so the advice under Before sending applies to it too.</p>
-<p>Britt gives final approval to every design before it is used in a lesson. Until then, your design is a suggestion that is waiting for Britt's approval. Britt reviews the visual choices. Sending or receiving a design does not build or publish a lesson. When a lesson is built later, the team checks that its approved choices appear correctly.</p>
-<p><strong>Before sending:</strong> use work contact details and non-sensitive sample text. The review proposal is stored in a public repository and can be read by others. Your private team link protects editing access; it does not make the submitted proposal private.</p>
-<h2>Keep a backup when you need one</h2>
-<p><strong>Download backup</strong> saves a copy on your computer, usually in Downloads. You can place that file in the team’s OneDrive folder. You do not need to open or edit the file yourself. In BeSpoke, choose <strong>Open backup</strong> to bring its choices back.</p>
-<p>A backup contains the design choices, not your team code. Shared saving still needs the code from your OneDrive folder. Opening a backup does not share it with the team. Review it and choose <strong>Save for the team</strong> when you are ready. Automatic saving starts again after that.</p>
-<h2>If something goes wrong</h2>
+<p>Choose heading and body fonts from twelve families. All text uses one of those two. Background detail offers Plain, Color block, Edge rail or Frame. Check any conversion notice on an older design before saving.</p>
+<h3>Keep two versions</h3>
+<p>On Make it yours choose <strong>Try another version</strong>. BeSpoke keeps Option A and starts you on a copy, Option B. Make a change, then choose <strong>Compare A &amp; B</strong>. Step through the five slides. Choose or keep an option. Both stay in your save and public review. Your chosen option leads the review.</p>
+<p class="screen">On Send, <strong>See the comparison</strong> compares supported choices with six existing lessons. Other teams’ private designs stay out of the comparison.</p>
+<nav aria-label="Return from editing tips"><a href="#top">Back to meeting steps</a></nav>
+</section>
+<section aria-labelledby="recovery">
+<h2 id="recovery">Save, recover and check delivery</h2>
+<h3>Which copy is this?</h3>
+<p>OneDrive holds your code and optional backup files. BeSpoke holds the shared design. A browser draft stays on this computer. <strong>See all choices</strong> shows saved choices and any changes on screen.</p>
 <ul>
-<li><strong>No internet or saving unavailable:</strong> if the page is already open, keep it open and download a backup before leaving. Shared saving and sending need a connection. A page opened fresh offline may not load the design tools. Return through your team link once service is available.</li>
-<li><strong>Someone saved a newer version:</strong> download a backup of your changes. Load the latest shared design, discuss the differences, and make the changes the team still wants. Save again. Do not repeatedly try to replace a newer version with an older draft.</li>
-<li><strong>The previous look was better:</strong> open <strong>Previous versions</strong> to review recent saved looks. Follow the restore steps and choose <strong>Save for the team</strong> when the team agrees; a restored look is not saved automatically. Restoring is a new save, so later history is kept.</li>
-<li><strong>The team link no longer works:</strong> ask Britt for the current private link. Do not invent a new code or create a different team record.</li>
-<li><strong>The browser copy disappeared:</strong> reopen the original team link for the last confirmed shared save. Use your backup for changes that were never saved online.</li>
-<li><strong>A request is still processing:</strong> leave the design intact. BeSpoke checks for the receipt automatically; use <strong>Check review status</strong> if the connection was interrupted or you want to check again. If the request failed, follow the retry message. Only <strong>Sent to Britt</strong> confirms it arrived.</li>
+ <li><strong>Saved</strong> means a colleague can refresh the team view. <strong>Saving…</strong> or <strong>Changes not saved</strong> means wait. BeSpoke normally saves after you change stages or stop editing for about 30 seconds. Before leaving, choose <strong>Save for the team</strong> and check for <strong>Saved</strong>.</li>
+ <li><strong>Save failed</strong> or <strong>Couldn’t check</strong> means keep the tab open. Choose <strong>More actions (⋯)</strong> → <strong>Download backup</strong>. Keep the file private in your team folder. When the connection returns, check the shared save and retry if needed.</li>
+ <li><strong>Someone else saved first?</strong> Download your backup. Compare the choices before you select <strong>Use the team’s saved design</strong> or <strong>Keep these changes</strong>. Choose <strong>Replace it?</strong> only if the team agrees to replace the latest shared save.</li>
 </ul>
-<h2>On a shared computer</h2>
-<p>Save first and wait for confirmation. Keep a backup if you have unsaved changes. Before leaving, choose <strong>Leave session</strong> and close the BeSpoke tabs. This removes remembered access and local draft recovery from that browser; it does not delete the team’s shared design. Remove any private links or backup files you downloaded to the shared computer after moving them to your team’s approved storage.</p>
-<h2>View links and team links are different</h2>
-<p>The team view link always shows your team’s latest saved design, read-only. Choose <strong>Refresh</strong> in its banner to see a newer save. It does not show the spokesperson’s email or the notes for the design review. Use the builder link to edit and save. Share each link only with its intended audience.</p>
-<footer>The builder edits the design during the call. Confirm the shared save before leaving. Wait for Sent to Britt before treating the design as delivered.</footer>
-</main></body></html>
+<h3>Reopen or restore</h3>
+<p>Return with the same team code. If BeSpoke remembers the right team, use <strong>More actions (⋯)</strong> → <strong>Open team design</strong> to check for a newer save. If your code is refused, check the lesson and retype it. Ask Britt for help if it still fails.</p>
+<p>To restore a copy, open More actions. Choose <strong>Previous versions</strong>, check the time, then choose <strong>Use these choices</strong>. For a file choose <strong>Open backup</strong>. For earlier browser work try <strong>Recover previous draft</strong> if available. A backup includes your design and team details and leaves out the code.</p>
+<aside><strong>After restoring, check the slides.</strong> You must choose <strong>Save for the team</strong> to share the restored copy and restart automatic saving. Wait for Saved. Previous versions stay in history.</aside>
+<p>A team view hides email, review notes and archived files. It cannot save, send or open history. If Refresh fails, the copy may be older. Reopen the view link or ask the spokesperson for the current link.</p>
+<h3 id="receipt">Did Britt receive this version?</h3>
+<p><strong>Sending to Britt…</strong> can take a minute or two. <strong>OK</strong> closes the pop-up while work continues. If interrupted, choose <strong>Check review status</strong>. Keep the original tab open. Avoid sending again from another tab or computer. If you still cannot confirm delivery, ask Britt to check before retrying.</p>
+<p><strong>Sent to Britt</strong> confirms receipt. If you edited later, the receipt covers the earlier version. <strong>Send note to Britt</strong> saves and resubmits the design with your public follow-up. Wait for <strong>Note sent.</strong></p>
+<p><strong>Your design is a suggestion.</strong> Final design choices are made in collaboration with the SPOKES Coordinator. Some parts of your design may not appear in the final lesson. Britt approves the design. Building or publishing a lesson requires separate permission.</p>
+<h3>Leaving a shared computer</h3>
+<p>Save work in each open editor and check delivery. Choose <strong>More actions (⋯)</strong> → <strong>Leave session</strong> and close all BeSpoke tabs. This clears access, drafts, recovery copies and pending checks in both editors. Shared saves remain. Move downloads to approved private storage and remove them from this computer.</p>
+<nav aria-label="Return from recovery help"><a href="#top">Back to meeting steps</a></nav>
+</section>
+</main>
+</body>
+</html>

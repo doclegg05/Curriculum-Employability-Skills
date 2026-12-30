@@ -201,13 +201,13 @@ test('browser rejects malformed backups before replacement and retains an editab
     page.on('dialog', async dialog => { dialogCount++; await dialog.dismiss(); });
     await page.goto(app.baseUrl + '/bespoke/');
     await page.locator('#stepList button').first().waitFor();
-    const original = await page.evaluate(() => localStorage.getItem('bespoke-draft-v2'));
+    const original = await page.evaluate(() => localStorage.getItem('bespoke-draft-v3'));
     const preview = await page.locator('#modelStage').innerHTML();
     const cases = malformedCases().filter(item => ['root/__proto__', 'team/constructor', 'lone-surrogate-title', 'lone-surrogate-person', 'invalid-calendar', 'title-over-model-bound', 'hidden-box-too-long', 'blank-lesson-title', 'forged-legacy-reference', 'blank-legacy-title'].includes(item.name));
     for (const item of cases) {
       await page.locator('input[type=file]').first().setInputFiles({ name: item.name.replaceAll('/', '-') + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(item.selection)) });
       await page.waitForFunction(() => document.querySelector('#fileStatus')?.textContent.startsWith('Could not open that team file.'));
-      assert.equal(await page.evaluate(() => localStorage.getItem('bespoke-draft-v2')), original, item.name);
+      assert.equal(await page.evaluate(() => localStorage.getItem('bespoke-draft-v3')), original, item.name);
       assert.equal(await page.locator('#modelStage').innerHTML(), preview, item.name);
       assert.equal(dialogCount, 0, `${item.name}: invalid input reached replacement confirmation`);
     }

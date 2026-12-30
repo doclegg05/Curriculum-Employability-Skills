@@ -27,7 +27,7 @@ let shared = { revision: 'b'.repeat(40), savedAt: '2026-10-22T10:00:00Z', select
 try {
   await context.addInitScript(() => {
     window.__bespokeAutosave = { enabled: true, idleMs: 300, stepMs: 300 };
-    if (!localStorage.getItem('bespoke-team-session-v2')) localStorage.setItem('bespoke-team-session-v2', JSON.stringify({ lessonId: 'money-management', editCode: 'synthetic-converted-send-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null }));
+    if (!localStorage.getItem('bespoke-team-session-v3')) localStorage.setItem('bespoke-team-session-v3', JSON.stringify({ lessonId: 'money-management', sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64), revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null }));
   });
   await context.route('**/*', async route => {
     const u = new URL(route.request().url());
@@ -36,6 +36,7 @@ try {
     if (u.pathname === '/api/bespoke') {
       const body = route.request().postDataJSON();
       calls.push(body.action);
+      if (body.action === 'leave') return route.fulfill({json:{ok:true,left:true}});
       if (body.action === 'open') return route.fulfill({ json: { ok: true, ...shared } });
       if (body.action === 'save') {
         shared = { revision: 'c'.repeat(40), savedAt: '2026-10-22T11:00:00Z', selection: body.selection };

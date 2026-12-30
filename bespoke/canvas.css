@@ -36,11 +36,13 @@
 .more-menu>summary span{font-size:var(--fs-lg);line-height:1}
 .save-chip{position:relative;max-width:clamp(120px,16vw,260px);margin:0;padding-left:14px;overflow:hidden;color:var(--muted);font-size:var(--fs-xs);text-overflow:ellipsis;white-space:nowrap}
 .save-chip:before{content:"";position:absolute;left:0;top:50%;width:8px;height:8px;border-radius:50%;background:#37b550;transform:translateY(-50%)}
+/* A failed local write may leave this tab as the only copy. Keep the backup instruction in view. */
+.save-chip[data-state=warn]{min-width:min(176px,100%);white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 .save-chip[data-state=warn]:before{background:#d3b257}
 .save-chip:empty{display:none}
 
 /* Menu: one place for everything that is not a primary action. */
-.more-menu-list{right:0;left:auto;width:270px;max-height:calc(100dvh - 80px);overflow:auto}
+.more-menu-list{right:0;left:auto;width:270px;max-height:max(56px,calc(100dvh - var(--menu-offset,80px)));overflow:auto}
 .more-menu-list .menu-status{margin:0 0 4px;padding:8px 12px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:var(--fs-xs);line-height:1.45}
 .more-menu-list .menu-status:empty{display:none}
 .more-menu-list .btn{justify-content:flex-start;min-height:44px;padding:12px;border:0;border-radius:0;background:#fff;color:var(--navy);font-size:var(--fs-sm);font-weight:400}
@@ -57,7 +59,15 @@
 .workspace[data-stage=team]{display:block;max-width:760px;margin:0 auto}
 .workspace[data-stage=team] .slide-rail,.workspace[data-stage=team] .preview-pane{display:none}
 .workspace[data-stage=team] .chrome-rail{display:block!important;width:100%;border:0}
-.workspace[data-stage=team] .controls{padding:40px clamp(16px,4vw,32px)}
+.workspace[data-stage=team] .controls{padding:24px clamp(16px,4vw,32px)}
+.workspace[data-stage=team] .panel-nav{margin-top:4px;flex-wrap:wrap;justify-content:flex-end}
+.workspace[data-stage=team] #btnBack:disabled{display:none}
+.team-stage .field{min-width:0}
+.team-stage .field-hint{font-weight:400;color:var(--muted)}
+@media(min-width:640px){
+ .team-stage .field-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+ .team-stage .field:last-child{grid-column:1/-1}
+}
 .workspace[data-stage=team] .stage-count{display:none}
 .surface-navigation:has(+ .workspace[data-stage=team]){display:none}
 
@@ -73,6 +83,14 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
 .team-session:has(#btnCheckStatus:not([hidden]),#historyPanel:not([hidden]),#lastReviewReceipt:not([hidden])){display:flex}
 .team-session[hidden]{display:none}
 .team-session .review-receipt{margin:0}
+.session-actions:not(:has(button:not([hidden]))){display:none}
+.history-panel>p{margin:0;padding:4px 0;font-weight:600;scroll-margin-top:8px}
+.history-panel>p:focus-visible,#fileStatus:focus-visible{outline-offset:-2px}
+.history-list{max-width:52rem;list-style:none;padding:0;margin:8px 0 0}
+.history-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin:0;padding:8px 0;border-top:1px solid #d3b257}
+.history-list span{flex:1 1 19rem;margin:0}
+.history-list .btn{max-width:100%;white-space:normal}
+.history-list .btn[aria-disabled=true]{cursor:wait}
 
 /* ---- Wide editing canvas ---------------------------------------------- */
 .canvas-hint,.drawer-bar{display:none}
@@ -86,14 +104,18 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .workspace[data-editor=true]{grid-template-columns:136px minmax(0,1fr) 280px;grid-template-rows:auto}
  .workspace[data-editor=true][data-options=false]{grid-template-columns:136px minmax(0,1fr)}
  .workspace[data-editor=true] .slide-rail{position:sticky;top:0;grid-column:1;grid-row:1;align-self:start;max-height:100dvh;padding:12px 6px;overflow:auto;border-right:1px solid var(--line);background:#fff}
- .workspace[data-editor=true] #previewTabs{flex-direction:column;overflow:visible}
+ .workspace[data-editor=true] #previewTabs{flex-direction:column;overflow:visible;padding:0}
  .workspace[data-editor=true] #previewTabs button{width:100%}
+ /* Leave the full selection border visible inside a 136px rail. */
+ .workspace[data-editor=true] .slide-thumbnail{width:110px;height:62px;max-width:100%;--rail-scale:.171875}
  .workspace[data-editor=true] .preview-pane{grid-column:2;grid-row:1}
+ /* At 900px with Slide options open, leave 432px for the full canvas at its legible floor. */
+ .workspace[data-editor=true] .preview-frame{padding:6px;margin-top:12px}
  .workspace[data-editor=true] .chrome-rail{position:sticky;top:0;grid-column:3;grid-row:1;align-self:start;max-height:100dvh;overflow:auto}
  .workspace[data-editor=true][data-options=false] .chrome-rail{display:none}
 }
 @media(min-width:1101px){
- html{scrollbar-gutter:stable}
+ html{scrollbar-gutter:stable;scroll-padding-block-start:calc(var(--bar-h) + 10px)}
  .app-bar{position:sticky;top:0;z-index:20;flex-wrap:nowrap}
  .workspace[data-editor=true]{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:start;min-height:calc(100dvh - var(--bar-h));background:#eef1f4}
  .workspace[data-editor=true][data-options=true]{grid-template-columns:150px minmax(0,1fr) 380px}
@@ -105,14 +127,36 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  /* Pinned so Hide options stays reachable however far the drawer is scrolled. */
  .workspace[data-editor=true] .drawer-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 16px 6px 20px;border-bottom:1px solid var(--line);background:#fff}
 
- .workspace[data-editor=true] .preview-heading{margin:0;min-height:44px}
- .workspace[data-editor=true] .preview-heading h2{display:inline;font-size:var(--fs-md)}
- .workspace[data-editor=true] .canvas-hint{display:inline;margin-left:12px;color:var(--muted);font-size:var(--fs-xs)}
+ .workspace[data-editor=true] .canvas-hint{display:block;margin-top:3px;color:var(--muted);font-size:var(--fs-xs)}
  /* The band above the slide holds the docked toolbar; canvas-fit.mjs scales the slide to the room left under it. */
  .workspace[data-editor=true] .preview-frame{margin:12px auto 0;padding:0;background:transparent}
 }
 
+/* With the drawer open on a small laptop, keep enough width for the compact toolbar. */
+@media(min-width:1101px) and (max-width:1179px){
+ .workspace[data-editor=true][data-options=true] .preview-pane{padding-inline:12px}
+}
+
 @media(min-width:761px){
+ /* Let the title, starting look and actions share a row when the preview column has room.
+    The open options drawer can be the difference between a wide column and a narrow one. */
+ .workspace[data-editor=true] .preview-pane{container:editor / inline-size;padding-top:10px}
+ .workspace[data-editor=true] .preview-heading{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;min-height:44px;margin:0 0 4px}
+ .workspace[data-editor=true] .preview-heading h2{font-size:var(--fs-md)}
+ .workspace[data-editor=true] .starting-from{margin:0;justify-content:flex-end}
+ .workspace[data-editor=true] .preview-actions{grid-column:1/-1;justify-content:flex-start}
+ @container editor (min-width:49.375em){
+  .workspace[data-editor=true] .preview-heading{grid-template-columns:auto minmax(0,1fr) auto;margin-bottom:8px}
+  .workspace[data-editor=true] .starting-from{display:grid;grid-template-columns:minmax(0,auto) auto;justify-content:center}
+  .workspace[data-editor=true] .preview-actions{grid-column:auto}
+ }
+ @container editor (max-width:61.25em){
+  .workspace[data-editor=true] .canvas-hint{display:none}
+ }
+ @container editor (max-width:27em){
+  .workspace[data-editor=true] .preview-heading{grid-template-columns:minmax(0,1fr)}
+  .workspace[data-editor=true] .starting-from{justify-content:flex-start}
+ }
  /* The options drawer can hide at every docked width (761px and up), taking the stage's own Continue button with it,
     so the heading row carries one. */
  .workspace[data-editor=true] #btnToSend{display:inline-flex}
@@ -122,13 +166,17 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  /* Rows break on each item's base size, so dropdowns start from 130px and grow back to 170px. Fixed widths
     fitted the compact band's two rows with 5px to spare, and a classic scrollbar (Linux, Windows) made three. */
  .context-toolbar.is-docked label.toolbar-field:has(> select){flex:1 1 130px}
+ /* The Font menu shows both the slot and the family, including “Heading font · DM Serif Display”. */
+ .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:248px;max-width:272px}
  /* builder.css orders .toolbar-copy last for the phone form; docked, DOM order is the visual order. */
  .context-toolbar.is-docked .toolbar-copy{flex:1 1 180px;order:0;max-width:260px;color:var(--muted);font-size:var(--fs-2xs)}
- .context-toolbar.is-docked .toolbar-copy textarea{height:60px;min-height:60px;padding:8px 10px;font-size:var(--fs-sm);line-height:1.35;resize:none}
+ .context-toolbar.is-docked .toolbar-copy textarea{height:52px;min-height:calc(2.7em + 12px);padding:5px 10px;font-size:var(--fs-sm);line-height:1.35;resize:none}
  .context-toolbar.is-docked .btn,.context-toolbar.is-docked .text-link{margin:0}
  /* The selection help stays for screen readers; the band above the slide keeps its room for the toolbar. */
  .workspace[data-editor=true] .selection-help{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  .context-toolbar.is-docked #btnMoreOptions{margin-left:auto}
+ .context-toolbar.is-docked #btnMoreOptions:has(.more-hint){flex-direction:column;gap:2px;padding-block:4px}
+ .more-hint{font-size:var(--fs-2xs);font-weight:400;color:var(--muted)}
 
  /* Make it yours draws the slide on the 960px showcase canvas, at least --show-h tall, as Pick a look and Send do
     (Ruling R26), or at its column's width when the column cannot show 960 at the floor (Ruling R31). canvas-fit.mjs
@@ -154,18 +202,35 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .well:hover:not(:disabled){background:var(--mist)}
  .well[aria-expanded=true]{border-color:var(--blue);box-shadow:0 0 0 2px #dbe9f3}
  .well-chip{flex:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px #00133f40}
- .well-popover{position:absolute;top:calc(100% + 6px);left:0;z-index:8;padding:10px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:#fff;box-shadow:0 10px 28px #00133f33}
+ .well-popover{position:absolute;top:calc(100% + 6px);left:0;z-index:8;width:max-content;max-height:calc(100dvh - var(--bar-h) - 24px);overflow:auto;scroll-margin-block:calc(var(--bar-h) + 12px) 12px;padding:10px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:#fff;box-shadow:0 10px 28px #00133f33}
  /* Each swatch carries its palette name under the dot. */
- .swatch-grid{display:grid;grid-template-columns:repeat(4,72px);gap:2px}
- .swatch{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:72px;min-height:60px;padding:4px 2px;border:2px solid transparent;border-radius:var(--radius-dialog);background:transparent;color:var(--navy)}
+ .swatch-grid{display:grid;grid-template-columns:repeat(4,4.5rem);gap:2px}
+ .swatch{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:4.5rem;min-height:60px;padding:4px 2px;border:2px solid transparent;border-radius:var(--radius-dialog);background:transparent;color:var(--navy)}
  .swatch:hover{background:var(--mist)}
  .swatch[aria-checked=true]{border-color:var(--blue)}
+ .swatch:focus-visible,.segment:focus-visible{outline-offset:-3px}
+ .swatch-help{max-width:calc(18rem + 6px);margin:8px 0 0;font-size:var(--fs-2xs);color:var(--muted);text-align:center}
  .swatch-dot{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px #00133f40}
  .swatch-name{font-size:var(--fs-2xs);line-height:1.2;white-space:nowrap}
 
  .inspector-more{display:flex;flex-direction:column;gap:16px}
  .inspector-more:empty{display:none}
  .inspector-more .toolbar-field{flex:none;max-width:none;font-size:var(--fs-sm)}
+ /* A narrow drawer can leave 553px at a 1024px laptop width with a classic scrollbar.
+    Keep the complete font name and the two toolbar rows without shrinking the targets. */
+ @container editor (max-width:650px){
+  .context-toolbar.is-docked{gap:8px 6px;padding-inline:8px}
+  .context-toolbar.is-docked label.toolbar-field:has(> #selectedElement){flex-basis:124px}
+  .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:226px}
+  .context-toolbar.is-docked .toolbar-field select{font-size:var(--fs-xs);padding-inline:8px 26px;background-position:right 8px center}
+  .context-toolbar.is-docked .segment{padding-inline:4px;min-width:44px}
+  /* Equal columns triple any extra width in the longest Size label, pushing the group onto another row. */
+  .context-toolbar.is-docked .toolbar-segmented:has(> #context-size) .segmented{grid-auto-columns:auto}
+ }
+ @container editor (max-width:552px){
+  .context-toolbar.is-docked{gap:8px 5px;padding-inline:6px}
+  .context-toolbar.is-docked .segment{padding-inline:2px}
+ }
 }
 
 @media(min-width:1101px){
@@ -182,6 +247,8 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
 }
 
 @media(max-width:760px){
+ .selection-inspector .toolbar-field:has(> #context-font,> #selectedElement){grid-column:1 / -1}
+ .selection-inspector .toolbar-copy{order:0}
  .app-bar{position:relative;padding:6px 12px}
  /* The stage number and check are hidden only at 760px and narrower; wider windows always show them. */
  .app-bar .step-num{display:none}
@@ -191,6 +258,39 @@ body:has(.workspace[data-editor=true]) #btnMenuOptions{display:flex}
  .more-menu{position:static}
  .more-menu-list{left:12px;right:12px;width:auto}
  /* Touch targets: the project contract is 44px on phones. */
- .app-bar .brand{min-height:44px}
+ .app-bar .brand{min-height:44px;margin:0}
+ .bar-end{flex:1 1 290px;max-width:100%}
  .app-bar #stepList button{min-height:44px}
 }
+
+/* Text-only zoom keeps the desktop viewport. Let the header take another
+   line and scroll with the page instead of covering the editor or drawer. */
+html[data-large-text]{--bar-h:0px}
+[data-large-text] .app-bar{position:relative;flex-wrap:wrap}
+[data-large-text] .app-bar #stepList,[data-large-text] .bar-end{flex-wrap:wrap}
+[data-large-text] .app-bar .stepper{max-width:100%}
+[data-large-text] .app-bar #stepList button{white-space:normal;text-align:left}
+[data-large-text] .choice{overflow-wrap:anywhere}
+.toolbar-field select{min-width:0;max-width:100%}
+[data-large-text] .selection-inspector .context-toolbar{grid-template-columns:minmax(0,1fr)}
+@media(min-width:761px){
+ .workspace[data-editor=true] .chrome-rail{scroll-padding-top:68px}
+ [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> select){flex:1 1 9rem;max-width:min(100%,12rem)}
+ [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> #selectedElement){flex-basis:10rem}
+ [data-large-text] .context-toolbar.is-docked label.toolbar-field:has(> #context-font){flex-basis:15rem;max-width:min(100%,17rem)}
+ [data-large-text] .workspace[data-editor=true] .chrome-rail{scroll-padding-top:4rem}
+}
+
+/* A skip link or keyboard selection must clear the pinned bar. */
+#stepPanel,#startingFrom,#selectedElement,#lookStageHeading,#sendHeading,#sendDeckHeading,#sentHeading{scroll-margin-block-start:12px}
+@media(max-width:760px){
+ .workspace[data-editor=true][data-options=true] #chromeRail :is(select,input,textarea,button,summary){scroll-margin-block-start:max(68px,4rem)}
+}
+
+/* Native select values are single-line even when the whole width of a
+   phone cannot hold a font name. Let the text wrap over just that part
+   of the select. Its native arrow, outline and keyboard behavior remain. */
+.current-font{display:none}
+[data-large-text] .toolbar-field:has(> #context-font){display:grid;grid-template-columns:minmax(0,1fr)}
+[data-large-text] #context-font{grid-area:2/1;height:100%;overflow:hidden;text-overflow:ellipsis}
+[data-large-text] .current-font{display:flex;align-items:center;grid-area:2/1;z-index:1;margin:2px 26px 2px 2px;padding:6px 4px 6px 8px;overflow-wrap:anywhere;background:#fff;color:var(--navy);font-size:var(--fs-sm);line-height:1.4;pointer-events:none}

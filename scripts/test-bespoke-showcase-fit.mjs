@@ -97,6 +97,78 @@ try {
       await context.close();
     }
   });
+  await check('at twice the text size the steps, editing controls and full font name stay readable', async () => {
+    for (const width of [1366, 768, 320]) {
+      const {context, page} = await open(width, 768);
+      try {
+        await page.addStyleTag({content: 'html{font-size:200%!important}'});
+        await page.locator('#stage-start').click();
+        await page.locator('#preset-plaque').click();
+        await page.locator('#btnMakeItOurs').click();
+        await settle(page);
+        const steps = await rect(page, '#stage-review'), actions = await rect(page, '.bar-end');
+        // Phone steps come below the actions. Both orders must have zero overlap.
+        const overlapX = Math.min(steps.right, actions.right) - Math.max(steps.left, actions.left);
+        const overlapY = Math.min(steps.bottom, actions.bottom) - Math.max(steps.top, actions.top);
+        assert.ok(overlapX <= 0 || overlapY <= 0, `${width}: Send clears the Save and Undo controls`);
+        const editing = await page.locator('#selectedElement').evaluate(async el => {
+          await document.fonts.ready;
+          const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+          return ctx.measureText(el.selectedOptions[0].label).width <= el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        });
+        assert.ok(editing, `${width}: the selected part fits before the arrow`);
+        await page.locator('#modelStage .slide-title-text').first().click();
+        const font = page.locator('#context-font');
+        for (const family of ['dm-serif-display', 'outfit']) {
+          await font.selectOption('lesson:' + family);
+          assert.equal(await font.inputValue(), 'heading', 'choosing a lesson typeface keeps the heading slot, even for no change');
+          const label = await font.locator('option:checked').textContent();
+          const visible = page.locator('.current-font:visible');
+          assert.equal(await visible.textContent(), label, `${width}: the visible name matches the native control`);
+          assert.ok(await visible.evaluate(el => el.clientHeight >= el.scrollHeight && el.clientWidth >= el.scrollWidth));
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth > 1), false, `${width}: no horizontal scroll`);
+        }
+      } finally { await context.close(); }
+    }
+  });
+  await check('the selected family, starting look and slide borders are readable while editing', async () => {
+    for (const [width, height] of [[1366, 768], [1280, 720], [1024, 768], [1009, 768], [390, 844]]) {
+      const {context, page} = await open(width, height);
+      try {
+        await page.locator('#stage-start').click();
+        await page.locator('#preset-plaque').click();
+        await page.locator('#btnMakeItOurs').click();
+        await page.locator('#modelStage .slide-title-text').first().click();
+        for (const drawer of width > 760 ? ['closed', 'open'] : ['closed']) {
+          if (drawer === 'open') await page.locator('#btnMoreOptions').click();
+          await settle(page);
+          const where = `${width}x${height}, drawer ${drawer}`;
+          const font = await page.locator('#context-font').evaluate(async el => {
+            await document.fonts.ready;
+            const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
+            ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+            const label = el.selectedOptions[0].label;
+            return {label, need: ctx.measureText(label).width,
+              room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)};
+          });
+          assert.match(font.label, /Heading font.*DM Serif Display/);
+          assert.ok(font.room >= font.need, `${where}: the whole family fits before the arrow, ${JSON.stringify(font)}`);
+          if (width > 760) assert.ok(await toolbarRows(page) <= 2, `${where}: at most two toolbar rows`);
+          if (width >= 1280 && drawer === 'closed') {
+            const look = await rect(page, '#startingFrom'), present = await rect(page, '#btnPresent');
+            assert.ok(look.top < present.bottom && look.bottom > present.top, `${where}: the starting look shares the action row`);
+          }
+        }
+        const insets = await page.locator('#previewTabs button .slide-thumbnail').evaluateAll(nodes => nodes.map(el => {
+          const thumb = el.getBoundingClientRect(), tab = el.parentElement.getBoundingClientRect();
+          return Math.min(thumb.left - tab.left, tab.right - thumb.right);
+        }));
+        assert.equal(insets.length, 5);
+        assert.ok(insets.every(px => px >= 2), `${width}: thumbnails leave the selection border visible: ${insets}`);
+      } finally { await context.close(); }
+    }
+  });
   await check('the compact band keeps two rows when a classic scrollbar takes 15px at 1024 (Ruling R21)', async () => {
     // macOS overlay scrollbars hide this; on Linux and Windows the band loses the scrollbar's width.
     const {context, page} = await open(1009, 768);
@@ -105,8 +177,17 @@ try {
       await page.locator(`#previewTabs [data-view=${view}]`).click();
       await page.locator(target).first().click();
       if (await page.locator('#workspace').getAttribute('data-options') !== 'true') await page.locator('#btnMoreOptions').click();
+      await page.evaluate(() => document.fonts.ready);
       await settle(page);
       assert.ok(await toolbarRows(page) <= 2, `1009x768, drawer open, ${view}: the toolbar takes at most two rows, got ${await toolbarRows(page)}`);
+      // Leave room for differences in glyph widths between browsers and platforms.
+      const wider = await page.addStyleTag({content: '#contextToolbar .segment { letter-spacing: 0.025em }'});
+      const sizes = page.getByRole('radiogroup', {name: 'Size', exact: true}).getByRole('radio');
+      const targets = await sizes.evaluateAll(buttons => buttons.map(button =>
+        button.offsetWidth >= 44 && button.offsetHeight >= 44 && button.scrollWidth <= button.clientWidth));
+      assert.deepEqual(targets, [true, true, true], `${view}: each Size label fits its 44px or larger target`);
+      assert.ok(await toolbarRows(page) <= 2, `${view}: slightly wider labels still fit in two rows`);
+      await wider.evaluate(el => el.remove());
     }
     await context.close();
   });

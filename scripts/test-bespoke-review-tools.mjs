@@ -6,7 +6,41 @@ import {browserType} from './bespoke-test-browser.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type:'json'};
 import * as Model from '../bespoke/builder-model.mjs';
 import {readabilitySuggestions} from '../bespoke/readability.mjs';
-const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')));
+async function checkLaptopPresentation(page){
+ await page.setViewportSize({width:1280,height:720});
+ await page.locator('#stage-start').click();
+ await page.locator('#preset-columns').click();
+ await page.locator('#btnMakeItOurs').click();
+ const before=await current(page);
+ await page.locator('#btnPresent').click();
+ for(const kind of ['title','divider','cards','video','activity']){
+  await page.locator('#reviewSlide').selectOption(kind);
+  const slide=page.frameLocator('#designReviewDialog iframe').locator('.bespoke-slide[data-kind='+kind+']');
+  await slide.waitFor();
+  const size=await slide.evaluate(async el=>{
+   const doc=el.ownerDocument;
+   await doc.fonts.ready;
+   const root=doc.documentElement;
+   return [root.scrollWidth-root.clientWidth,root.scrollHeight-root.clientHeight];
+  });
+  assert.ok(size[0]<=1&&size[1]<=2, kind+' needs no inner scrolling with the sample text at 1280×720, got '+size);
+  const frame=await page.locator('#designReviewDialog iframe').boundingBox();
+  assert.ok(frame.width>=960&&frame.y+frame.height<=720, kind+' fits without shrinking the canvas');
+ }
+ await page.keyboard.press('Escape');
+ assert.deepEqual(await current(page),before);
+ const enlarged=await page.addStyleTag({content:'html{font-size:200%!important}'});
+ await page.locator('#btnCompareVersions').click();
+ const buttons=page.locator('#designReviewDialog .review-version button');
+ assert.equal(await buttons.count(),2);
+ assert.ok(await buttons.evaluateAll(items=>items.every(b=>
+  b.getBoundingClientRect().bottom<=document.getElementById('reviewHint').getBoundingClientRect().top
+ )), 'the comparison instructions do not cover either choice at 200% text');
+ await page.locator('#chooseOption'+before.alternatives.active).click();
+ assert.deepEqual(await current(page),before);
+ await enlarged.evaluate(tag=>tag.remove());
+}
 const browser=await browserType.launch({headless:true}),errors=[];
 try{
  for(const width of [1440,390]){
@@ -17,6 +51,7 @@ try{
    await page.goto(server.baseUrl+'/bespoke/');await page.locator('#stage-slides').click();
    const a=(await current(page)).design;
    await page.locator('#btnTryVersion').click();assert.deepEqual((await current(page)).alternatives,{active:'B',otherDesign:a});
+   assert.equal(await page.evaluate(()=>document.activeElement.id), 'btnCompareVersions', 'the new control takes focus when Try another version disappears');
    await page.locator('#modelStage .slide-title-text').click();await page.locator('#context-text').fill('Option B has its own words');await page.locator('#context-text').press('Tab');
    const b=(await current(page)).design;assert.notDeepEqual(a,b);assert.deepEqual((await current(page)).alternatives.otherDesign,a);
    await page.locator('#btnCompareVersions').click();await page.locator('#designReviewDialog iframe').first().waitFor();assert.equal(await page.locator('#designReviewDialog iframe').count(),2);
@@ -40,6 +75,25 @@ try{
    if(process.env.BESPOKE_REVIEW_DIR){await fs.mkdir(process.env.BESPOKE_REVIEW_DIR,{recursive:true});await page.screenshot({path:process.env.BESPOKE_REVIEW_DIR+`/presentation-${width}.png`});}
    await page.frameLocator('#designReviewDialog iframe').locator('.slide-button').click();
    await page.keyboard.press('Escape');assert.equal(await page.locator('#designReviewDialog').isVisible(),false);assert.equal(await page.evaluate(()=>document.activeElement.id),'btnPresent');assert.deepEqual(await current(page),before);
+   // Move to Present before the previous dialog's queued close event fires.
+   await page.evaluate(async () => {
+    const byId = id => document.getElementById(id);
+    byId('btnCompareVersions').click();
+    const closed = new Promise(resolve => byId('designReviewDialog').addEventListener('close', resolve, {once:true}));
+    byId('btnExitReview').click();
+    byId('btnPresent').click();
+    await closed;
+   });
+   assert.equal(await page.evaluate(()=>document.activeElement.id), 'btnExitReview');
+   await page.locator('#reviewSlide').selectOption('activity');
+   await presentation.locator('.slide-button').click();
+   for (const expected of ['title', 'divider']) {
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#reviewSlide').inputValue(), expected, 'arrow keys keep working after replacing a focused iframe');
+   }
+   await page.keyboard.press('Escape');
+   assert.equal(await page.evaluate(()=>document.activeElement.id), 'btnPresent');
+   assert.deepEqual(await current(page), before, 'leaving and reopening a preview preserves editor history');
    // Use a deliberately unreadable solid; preview is transient and application is undoable.
    await page.locator('#selectedElement').selectOption('background');await page.locator('#context-background').selectOption('light');
    if(await page.locator('#context-finish').count())await page.locator('#context-finish').selectOption('solid');
@@ -57,9 +111,10 @@ try{
    // Real local service round trip, then a fresh context with no browser draft.
    await page.locator('#stage-team').click();await page.locator('#teamName').fill('Review tools test');await page.locator('#spokespersonName').fill('Sample');await page.locator('#spokespersonEmail').fill('sample@example.org');
    const final=await current(page),response=page.waitForResponse(r=>r.url().endsWith('/api/bespoke')&&r.request().postDataJSON()?.action==='save');await page.locator('#btnSave').click();assert.equal((await (await response).json()).ok,true);
-   const storage=await context.storageState();for(const origin of storage.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v2','bespoke-previous-draft-v2'].includes(item.name));
+   const storage=await context.storageState();for(const origin of storage.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v3','bespoke-previous-draft-v3'].includes(item.name));
    const fresh=await browser.newContext({storageState:storage});await fresh.addInitScript(()=>window.__bespokeAutosave={enabled:false});const reopened=await fresh.newPage();await reopened.goto(server.baseUrl+'/bespoke/');await reopened.locator('#stage-slides').click();await reopened.locator('#btnCompareVersions').waitFor();const restored=await current(reopened);assert.deepEqual(restored.design,final.design);assert.deepEqual(restored.alternatives,final.alternatives);await fresh.close();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   if(width===1440)await checkLaptopPresentation(page);
    console.log('PASS A/B history, fresh reopen, presentation, suggestion preview/Undo and scope at '+width);
   }finally{await context.close();await server.close();}
  }

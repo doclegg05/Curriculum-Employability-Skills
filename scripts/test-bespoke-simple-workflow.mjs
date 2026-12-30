@@ -10,7 +10,7 @@ import * as Model from '../bespoke/builder-model.mjs';
 const browser=await browserType.launch({headless:true});
 const server=await createDevServer({port:0});
 const errors=[];
-const draft=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const current=async p=>(await draft(p)).design;
 const screenshots=process.env.BESPOKE_REVIEW_DIR;
 try {
@@ -83,8 +83,8 @@ try {
   assert.deepEqual(contract.errors,[]);assert.match(contract.css,/align-content:end/);assert.match(contract.markup.title,/Team note &lt;script&gt;/);assert.match(contract.markup.cards,/A custom box heading/);assert.match(contract.markup.cards,/A custom box body/);
   const python=JSON.parse(execFileSync('python3',['-c',"import json,sys;sys.path.insert(0,'scripts');from bespoke_design import build_design;css,contract=build_design(json.load(sys.stdin));print(json.dumps(contract))"],{input:JSON.stringify(selection),encoding:'utf8'}));
   assert.deepEqual(python.design,saved);assert.match(python.componentMarkup.title,/Team note &lt;script&gt;/);assert.match(python.componentMarkup.cards,/A custom box heading/);
-  const state=await context.storageState();for(const origin of state.origins)origin.localStorage=origin.localStorage.filter(x=>!['bespoke-draft-v2','bespoke-previous-draft-v2'].includes(x.name));
-  const restored=await browser.newContext({storageState:state});await restored.addInitScript(()=>window.__bespokeAutosave={enabled:false});const reopened=await restored.newPage();await reopened.goto(server.baseUrl+'/bespoke/');await reopened.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2'))?.design.roleStyles?.title?.extraText==='Team note <script>');assert.deepEqual(await current(reopened),saved);
+  const state=await context.storageState();for(const origin of state.origins)origin.localStorage=origin.localStorage.filter(x=>!['bespoke-draft-v3','bespoke-previous-draft-v3'].includes(x.name));
+  const restored=await browser.newContext({storageState:state});await restored.addInitScript(()=>window.__bespokeAutosave={enabled:false});const reopened=await restored.newPage();await reopened.goto(server.baseUrl+'/bespoke/');await reopened.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3'))?.design.roleStyles?.title?.extraText==='Team note <script>');assert.deepEqual(await current(reopened),saved);
   await restored.close();await context.close();console.log('PASS layouts, editing, gradients, axes, history, save/restore and handoff at '+width);
  }
  assert.deepEqual(errors,[]);

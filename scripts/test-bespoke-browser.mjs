@@ -4,10 +4,12 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { proxyPageFile } from "./bespoke-test-proxy.mjs";
+import { memoryStore } from './bespoke-test-store.mjs';
 import { handleRequest, hashEditCode } from "../netlify/functions/bespoke-handoff.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const types = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".json":"application/json", ".png":"image/png", ".woff2":"font/woff2" };
+const types = { ".html":"text/html", ".js":"text/javascript", ".mjs":"text/javascript", ".css":"text/css", ".json":"application/json", ".png":"image/png", ".woff2":"font/woff2" };
 const accessCode = "team-access-code-1234567890";
 const env = {
   BESPOKE_GITHUB_TOKEN: "test-token-not-a-real-secret",
@@ -55,7 +57,7 @@ function createMemoryGitHub() {
   };
 }
 
-const github = createMemoryGitHub();
+const github = createMemoryGitHub(), store = memoryStore();
 const seenMutations = new Map();
 const stalledMutations = new Set();
 const apiActions = [];
@@ -80,7 +82,7 @@ const apiServer = http.createServer(async (req, res) => {
     return;
   }
   const request = new Request(apiBase + req.url, { method:req.method, headers:req.headers, ...(raw.length ? { body:raw } : {}) });
-  const response = await handleRequest(request, env, { github });
+  const response = await handleRequest(request, env, { github, store });
   const bytes = Buffer.from(await response.arrayBuffer());
   if (body?.action === "save" && body?.selection?.team?.name === "Lost response version" && seenMutations.get(mutationId) <= 2) {
     req.socket.destroy();
@@ -221,7 +223,76 @@ async function assertPanelControlReachable(page, selector, minPanelHeight) {
   );
 }
 
+// Serve both editors on one intercepted origin with independent real test sessions.
+async function leaveBothEditors(fromWizard) {
+  const context = await newContext({reducedMotion:"reduce"});
+  const origin = "https://bespoke.test";
+  const request = body => handleRequest(new Request(apiBase, {method:"POST", body:JSON.stringify(body)}), env, {github, store});
+  await context.route(origin + "/**", async route => {
+    const {pathname} = new URL(route.request().url());
+    if (pathname === "/bespoke/handoff-config.json") return route.fulfill({json:{apiBase:origin + "/api/bespoke"}});
+    if (pathname === "/api/bespoke") {
+      const result = await request(route.request().postDataJSON());
+      return route.fulfill({status:result.status, json:await result.json()});
+    }
+    return proxyPageFile(route, {baseUrl:new URL(staticBase).origin});
+  });
+  try {
+    const wizard = await ready(await context.newPage(), origin + "/bespoke/legacy.html#team=goal-setting.K7QX-M3PD");
+    await wizard.locator("#fileStatus").filter({hasText:"no shared design yet"}).waitFor();
+    const builder = await context.newPage();
+    builder.on("dialog", dialog => dialog.accept());
+    builder.on("pageerror", error => errors.push(error.message));
+    await builder.goto(origin + "/bespoke/#team=money-management." + accessCode);
+    await builder.waitForFunction(() => JSON.parse(localStorage.getItem("bespoke-team-session-v3"))?.sessionToken);
+    // A previous release can write a receipt even after both editors loaded.
+    const oldTab = fromWizard ? builder : wizard;
+    await oldTab.evaluate(code => localStorage.setItem("bespoke-pending-submission-v1",
+      JSON.stringify({lessonId:"workplace-ethics", stage:"receipt", runId:81, editCode:code})), accessCode);
+    await oldTab.waitForFunction(() => {
+      const pending = JSON.parse(localStorage.getItem("bespoke-pending-submission-v1"));
+      return pending?.runId === 81 && !Object.hasOwn(pending, "editCode");
+    }, null, {timeout:5000});
+    const sessions = await builder.evaluate(() => {
+      localStorage.setItem("bespoke-pending-submission-v1:goal-setting", JSON.stringify({lessonId:"goal-setting",stage:"failed"}));
+      localStorage.setItem("bespoke-confirmed-review-v3:money-management:" + "d".repeat(64),
+        JSON.stringify({submissionId:"2026-12-30-0123456789abcdef", receivedAt:"2026-12-30T14:00:00Z"}));
+      localStorage.setItem("bespoke-previous-draft-v1", localStorage.getItem("bespoke-draft-v1"));
+      return [1,3].map(v => {
+        const {lessonId, sessionToken} = JSON.parse(localStorage.getItem("bespoke-team-session-v" + v));
+        return {lessonId, sessionToken};
+      });
+    });
+    for (const session of sessions) assert.equal((await request({action:"open", ...session})).status, 200);
+    const leaving = fromWizard ? wizard : builder;
+    if (!fromWizard) await builder.locator("#filesRecovery > summary").click();
+    const otherLocked = fromWizard ? builder.locator("#openDialog[open]").waitFor() : wizard.waitForEvent("load");
+    await Promise.all([otherLocked, leaving.waitForEvent("load"), leaving.locator("#btnLeaveSession").click()]);
+    for (const session of sessions) assert.equal((await request({action:"open", ...session})).status, 403, "Leave must revoke both editor sessions");
+    assert.deepEqual(await leaving.evaluate(() => Object.keys(localStorage).filter(key =>
+      /^bespoke-(team-session|pending-submission|confirmed-review|previous-draft|draft)-v/.test(key) && localStorage.getItem(key)
+    )), []);
+    if (fromWizard) assert.equal(await builder.locator("#btnSave").isDisabled(), true);
+    else assert.equal(await wizard.locator("#teamSessionBar").isHidden(), true);
+    ok("Leave in the " + (fromWizard ? "original wizard" : "builder") + " clears both editors and revokes both sessions");
+  } finally { await context.close(); }
+}
+
 try {
+  await leaveBothEditors(false);
+  await leaveBothEditors(true);
+  const clearContext = await newContext({ reducedMotion:"reduce" });
+  const fresh = await ready(await clearContext.newPage());
+  await setTeamName(fresh, "Local draft to clear");
+  await fresh.waitForFunction(() => JSON.parse(localStorage.getItem("bespoke-draft-v1"))?.teamName === "Local draft to clear");
+  await fresh.locator(".more-menu summary").click();
+  await Promise.all([fresh.waitForEvent("load"), fresh.locator("#btnClear").click()]);
+  await gotoTeam(fresh);
+  assert.equal(await fresh.locator("#teamName").inputValue(), "");
+  assert.equal(github.writes.length, 0);
+  await clearContext.close();
+  ok("Clear draft starts over locally without writing to the shared design");
+
   const firstContext = await newContext({
     viewport:{width:1280,height:900},
     reducedMotion:"reduce",
@@ -242,6 +313,59 @@ try {
   await first.waitForTimeout(50);
   const validSessionBefore = await first.evaluate(() => localStorage.getItem("bespoke-team-session-v1"));
   const validDraftBefore = await first.evaluate(() => localStorage.getItem("bespoke-draft-v1"));
+  const upgradeContext = await newContext({ reducedMotion:"reduce" });
+  const upgrade = await upgradeContext.newPage();
+  await upgrade.addInitScript(({session, draft, code}) => {
+    const prior = JSON.parse(session);
+    delete prior.sessionToken;
+    localStorage.setItem("bespoke-team-session-v1", JSON.stringify({...prior, editCode:code}));
+    const saved = {...JSON.parse(draft), editCode:code};
+    localStorage.setItem("bespoke-draft-v1", JSON.stringify(saved));
+    localStorage.setItem("bespoke-previous-draft-v1", JSON.stringify({...saved, teamName:"Earlier local choices"}));
+    localStorage.setItem("bespoke-pending-submission-v1", JSON.stringify({editCode:code, lessonId:"goal-setting", stage:"receipt", runId:81}));
+    localStorage.setItem("bespoke-pending-submission-v1:workplace-ethics", JSON.stringify({editCode:code, lessonId:"workplace-ethics", stage:"failed"}));
+  }, {session:validSessionBefore, draft:validDraftBefore, code:accessCode});
+  const beforeUpgrade = apiActions.length;
+  await ready(upgrade);
+  assert.equal(apiActions.length, beforeUpgrade, "a retired credential cannot sign in automatically");
+  const cleaned = await upgrade.evaluate(code => ({
+    sessionGone:localStorage.getItem("bespoke-team-session-v1") === null,
+    codeGone:!JSON.stringify(localStorage).includes(code),
+    draft:JSON.parse(localStorage.getItem("bespoke-draft-v1")).teamName,
+    backup:JSON.parse(localStorage.getItem("bespoke-previous-draft-v1")).teamName,
+    runId:JSON.parse(localStorage.getItem("bespoke-pending-submission-v1")).runId,
+    stage:JSON.parse(localStorage.getItem("bespoke-pending-submission-v1:workplace-ethics")).stage
+  }), accessCode);
+  assert.deepEqual(cleaned, {sessionGone:true, codeGone:true, draft:"First shared version", backup:"Earlier local choices", runId:81, stage:"failed"});
+  await upgrade.close();
+  async function reopenLink(context) {
+    const page = await ready(await context.newPage(), teamUrl);
+    await page.locator("#fileStatus").filter({hasText:/Opened the latest|unsaved changes|newer shared version/i}).waitFor();
+    return page;
+  }
+  const upgraded = await reopenLink(upgradeContext);
+  assert.match(await upgraded.locator("#fileStatus").textContent(), /Opened the latest/);
+  assert.ok(await upgraded.evaluate(code => !JSON.stringify(localStorage).includes(code), accessCode));
+  await upgradeContext.close();
+  ok("upgrading removes reusable team codes from session, draft and recovery records without losing choices");
+
+  const linkContext = await newContext({ reducedMotion:"reduce", storageState:await firstContext.storageState() });
+  const linked = await reopenLink(linkContext);
+  const refreshed = await linked.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")));
+  assert.ok(refreshed.sessionToken !== JSON.parse(validSessionBefore).sessionToken);
+  assert.equal(refreshed.revision, github.writes[0].sha);
+  assert.ok(await linked.locator("#btnLoadLatest").isHidden());
+  await saveShared(linked);
+  assert.equal(github.writes.length, 1, "saving the unchanged design makes no new revision");
+  await setTeamName(linked, "Local changes before reopening");
+  await linked.close();
+  const linkedDirty = await reopenLink(linkContext);
+  assert.match(await linkedDirty.locator("#fileStatus").textContent(), /unsaved changes/i);
+  await gotoTeam(linkedDirty);
+  assert.equal(await linkedDirty.locator("#teamName").inputValue(), "Local changes before reopening");
+  await linkedDirty.close();
+  ok("a fresh token from the same team link preserves the saved baseline and unshared edits");
+
   await first.evaluate(() => {
     const select = document.querySelector("#openLesson");
     select.add(new Option("Money Management", "money-management", true, true));
@@ -310,6 +434,42 @@ try {
   await shortContext.close();
   ok("an 8-character team code opens when typed in lowercase with a space");
 
+  const switchContext = await newContext({ reducedMotion:"reduce" });
+  const switching = await switchContext.newPage();
+  await switching.clock.install();
+  await switching.addInitScript(() => {
+    localStorage.setItem("bespoke-pending-submission-v1", JSON.stringify({
+      lessonId:"money-management", stage:"receipt", submissionId:"2026-12-01-0000000000000000", runId:81
+    }));
+  });
+  await ready(switching, teamUrl);
+  const processing = switching.locator("#fileStatus").filter({hasText:"request is processing"});
+  await processing.waitFor();
+  const checks = () => apiActions.filter(action => action === "status").length;
+  const previousChecks = checks();
+  async function switchLesson(id, code) {
+    await switching.evaluate(lesson => {
+      const select = document.querySelector("#openLesson");
+      select.replaceChildren(new Option(lesson, lesson, true, true));
+      document.querySelector("#openDialog").showModal();
+    }, id);
+    await switching.locator("#openEditCode").fill(code);
+    await switching.locator("#openConfirm").click();
+    await switching.locator("#openDialog").waitFor({state:"hidden"});
+  }
+  await switchLesson("goal-setting", "K7QX-M3PD");
+  await switching.clock.fastForward(11000);
+  await switching.locator("#btnOpen").click({timeout:3000});
+  await switching.locator("#fileStatus").filter({hasText:"no shared design yet"}).waitFor({timeout:3000});
+  assert.equal(checks(), previousChecks, "a timer cannot check a receipt with a different team's token");
+  assert.ok(await switching.locator("#btnCheckStatus").isHidden());
+  assert.equal(await switching.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1"))?.lessonId), "goal-setting");
+  await switchLesson("money-management", accessCode);
+  await processing.waitFor();
+  assert.equal(checks(), previousChecks + 1);
+  await switchContext.close();
+  ok("switching teams parks a pending receipt and checks it again only with the original team");
+
   const manualContext = await newContext({ reducedMotion:"reduce" });
   const manual = await ready(await manualContext.newPage());
   await manual.locator("#btnOpen").click();
@@ -319,8 +479,53 @@ try {
   await manual.locator("#fileStatus").filter({ hasText:"Opened the latest shared design" }).waitFor();
   await gotoTeam(manual);
   assert.equal(await manual.locator("#lessonSelect").isDisabled(), true);
-  await manual.locator("#btnLeaveSession").click();
-  await manual.waitForLoadState("load");
+  async function renewAccess(control, expectedName, reopenedName = expectedName) {
+    const writesBeforeExpiry = github.writes.length;
+    const token = await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken);
+    const revoked = await handleRequest(new Request(apiBase, {method:"POST", body:JSON.stringify({
+      action:"leave", lessonId:"money-management", sessionToken:token
+    })}), env, {github, store});
+    assert.equal(revoked.status, 200);
+    await manual.locator(control).click();
+    await manual.locator("#openDialog").waitFor({timeout:4000});
+    assert.match(await manual.locator("#openError").textContent(), /team code/i);
+    assert.equal(await manual.evaluate(() => localStorage.getItem("bespoke-team-session-v1")), null);
+    assert.equal(await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-draft-v1")).teamName), expectedName);
+    await manual.locator("#openEditCode").fill(accessCode);
+    await manual.locator("#openConfirm").click();
+    await manual.locator("#openDialog").waitFor({state:"hidden"});
+    await gotoTeam(manual);
+    assert.equal(await manual.locator("#teamName").inputValue(), reopenedName);
+    assert.equal(github.writes.length, writesBeforeExpiry);
+    assert.notEqual(await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken), token);
+  }
+  const earlier = await manual.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem("bespoke-draft-v1"));
+    const copy = JSON.stringify({...draft, teamName:"Earlier local work"});
+    localStorage.setItem("bespoke-previous-draft-v1", copy);
+    return copy;
+  });
+  const recovery = () => manual.evaluate(() => localStorage.getItem("bespoke-previous-draft-v1"));
+  await renewAccess("#btnOpen", "First shared version");
+  assert.equal(await recovery(), earlier);
+  await manual.reload();
+  await manual.locator("#fileStatus").filter({hasText:"Opened the latest shared design"}).waitFor();
+  assert.equal(await recovery(), earlier);
+  ok("re-entering the code and reloading a shared design preserve the previous browser draft");
+
+  await first.locator("#teamName").fill("Newer remote version");
+  await saveShared(first);
+  await renewAccess("#btnOpen", "First shared version", "Newer remote version");
+  assert.equal(await recovery(), earlier);
+  ok("a newer save from another browser never displaces unshared recovery work on re-entry");
+
+  await setTeamName(manual, "Unshared work during expiry");
+  for (const control of ["#btnSave", "#btnHistory", "#btnOpen"]) {
+    await renewAccess(control, "Unshared work during expiry");
+  }
+  assert.equal(await recovery(), earlier);
+  ok("an ended session prompts for access on Save, History and Open without losing or publishing browser changes");
+  await Promise.all([manual.waitForEvent("load"), manual.locator("#btnLeaveSession").click()]);
   assert.deepEqual(await manual.evaluate(() => ({
     session:localStorage.getItem("bespoke-team-session-v1"),
     draft:localStorage.getItem("bespoke-draft-v1"),
@@ -329,8 +534,13 @@ try {
   ok("manual Open accepts administrator access and Leave removes local access and recovery data");
   await manualContext.close();
 
-  await first.locator("#teamName").fill("Newer remote version");
-  await saveShared(first);
+  const linkedConflict = await reopenLink(linkContext);
+  assert.match(await linkedConflict.locator("#fileStatus").textContent(), /newer shared version/i);
+  await gotoTeam(linkedConflict);
+  assert.equal(await linkedConflict.locator("#teamName").inputValue(), "Local changes before reopening");
+  assert.ok(await linkedConflict.locator("#btnLoadLatest").isVisible());
+  await linkContext.close();
+  ok("the same team link still detects a genuinely newer save and protects local changes");
   await second.locator("#teamName").fill("Stale local version");
   await second.locator("#btnSave").click();
   await second.locator("#fileStatus").filter({ hasText:"newer shared version" }).waitFor();
@@ -430,14 +640,20 @@ try {
   ok("a view snapshot is not replaced by the remembered team session at startup");
 
   const timeoutContext = await newContext({ reducedMotion:"reduce" });
-  await timeoutContext.addInitScript(() => {
-    const nativeSetTimeout = window.setTimeout.bind(window);
-    window.setTimeout = (callback, delay, ...args) => nativeSetTimeout(callback, delay === 20000 ? 80 : delay, ...args);
-  });
   const timeoutPage = await ready(await timeoutContext.newPage(), teamUrl);
   await timeoutPage.locator("#fileStatus").filter({ hasText:"Opened the latest shared design" }).waitFor();
   await setTeamName(timeoutPage, "Stalled request version");
   const writesBeforeTimeout = github.writes.length;
+  // Shorten only the deliberately stalled Save. Opening the session and
+  // retrying the mutation both need the normal service timeout under load.
+  await timeoutPage.evaluate(() => {
+    const nativeSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 20000) return nativeSetTimeout(callback, delay, ...args);
+      window.setTimeout = nativeSetTimeout;
+      return nativeSetTimeout(callback, 500, ...args);
+    };
+  });
   await timeoutPage.locator("#btnSave").click();
   await timeoutPage.locator("#fileStatus").filter({ hasText:"took too long" }).waitFor({ timeout:3000 });
   const timedOutMutation = await timeoutPage.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).pendingSave.mutationId);

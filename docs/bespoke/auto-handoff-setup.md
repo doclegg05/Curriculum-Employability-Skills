@@ -1,7 +1,7 @@
 # BeSpoke shared design service setup
 
-This is the administrator guide. Teachers use a private team link, choose a look,
-and save it. They do not create accounts, choose passwords, edit files, or run
+This is the administrator guide. Teachers use the assigned lesson and
+8-character code in their private team folder, choose a look and save it. They do not create accounts, choose passwords, edit files, or run
 commands. Their [meeting guide](../../bespoke/team-guide.html) explains those steps.
 
 The connected deployment uses GitHub Pages. Its Save, Open, history, and Send controls call
@@ -22,7 +22,7 @@ service, workflow, access, or hosting changes.
 
 ```mermaid
 flowchart TD
-    A[Private team link] --> B[Verify team access]
+    A[Private team code] --> B[Verify access and issue edit session]
     B --> C{Unsaved browser work}
     C -->|None| D[Restore latest shared design]
     C -->|Present| E[Keep or download draft before choosing]
@@ -36,7 +36,8 @@ flowchart TD
     I --> K[Confirmed shared save]
     K --> D
     K --> L[Send canonical saved revision]
-    L --> M[Spoke Signals Action]
+    L --> T[Reserve this lesson and receipt once]
+    T --> M[Spoke Signals Action]
     M --> N[Immutable design proposal]
     N --> O[Matching pull request receipt]
     O --> P[Received shown to teacher]
@@ -198,14 +199,19 @@ Stage the small service package before deploying:
 
 ```sh
 node scripts/bespoke-stage-service.mjs "/absolute/path/to/new-service-stage"
+cd "/absolute/path/to/new-service-stage"
+npm ci --omit=dev --ignore-scripts
 ```
 
-Choose a new staging directory outside this repository. Run the authorized
+Choose a new staging directory outside this repository and Node 22.12 or later in the 22.x series. Run the authorized
 Netlify CLI or connector deployment from that staging directory, not from the
 full curriculum checkout. The stage contains only `netlify.toml`, the function
 and its shared module, the landing note, the two selection schemas, the builder
 model and catalog, the older catalog, the library catalog, and a minimal Node
-package manifest. It excludes lesson media, private setup
+package manifest and lockfile. The install supplies the pinned Netlify Blobs
+client for the function bundle. Verify the site has working strong reads
+and conditional writes in the same store across invocations and deploys.
+The deployment excludes lesson media, private setup
 files, and credentials. The repository remains the source of truth; create a
 fresh stage after code or catalog changes, and do not edit the staged copy.
 Publish `netlify/site`, use functions in `netlify/functions`, and leave the build
@@ -243,6 +249,63 @@ pending processing must be distinguished. Retrying the same design must find or
 reuse its existing proposal rather than create duplicates. Design review is
 separate from permission to build a lesson.
 
+## Sessions and review recovery
+
+The December 30 candidate needs a coordinated rollout. Pause editing, secure
+backups of unsaved work and finish checking open submissions. After approval,
+release the function first and the Pages editor immediately afterward. Require
+a full reload and fresh code entry. Keep writes paused if either release fails.
+Recover the matching pair together. Reverting to code-only access removes
+revocation and duplicate protection, so keep groups out during rollback.
+
+An explicit editor Open exchanges the provisioned code for a random 12-hour
+session. The service checks its lesson, current team and expiration.
+Leave in either editor clears the builder and original wizard on this browser.
+It requests revocation of both remembered editing sessions, even when they
+belong to different lessons. Other devices keep their independent sessions.
+Save or download any work you need from both editors before confirming.
+If sign-out cannot be confirmed, follow the warning and close all BeSpoke tabs.
+The editor uses a new browser storage version, preserves the earlier draft
+for recovery and never uses the old code for automatic sign-in. A team view
+cannot issue an editor token. Keep the same site and store across releases.
+Session entries in `bespoke-handoff-v1` hold a non-authorizing owner identifier
+and deadline. Their keys use a hash of the token. Time limits end access
+without automatically deleting unused records. Keep tokens out of logs.
+
+One spokesperson sends once. For an uncertain reply use **Check review
+status** and keep that tab open. Only a validated matching proposal is a
+receipt. The service conditionally creates one reservation per lesson and
+canonical submission. The reservation survives cold starts, delayed job
+listings and lost acknowledgements. A confirmed failed job or an explicit
+dispatch refusal permits one replacement using the prior record’s version.
+Check workflow access before retrying a refused request. Timeouts and
+uncertain replies keep the reservation. A changed design has its own receipt.
+Storage failure stops dispatch. A status check can also find that an
+interrupted Send never made a reservation. Only offer another Send after
+checking for a proposal and workflow run and confirming the reservation
+is still absent. Checking status never dispatches a job.
+
+If a session ends, enter the team code again in the same tab. A Send refused
+for an ended session can be tried again after sign-in. If the session ended
+while checking an earlier submission, check the existing receipt first.
+
+After confirmed delivery, the builder keeps the receipt ID and confirmation
+time separately for that lesson and team in this browser. After sign-in it
+restores **Sent to Britt** and the follow-up box only if the shared save
+matches the receipt. A newer save needs its own confirmation. **Leave
+session** in either editor clears these local records. If browser data was
+cleared, ask Britt to confirm delivery before sending again.
+
+If processing persists, ask Britt to reconcile the receipt. Check the matching
+proposal, package and workflow history together, including failed and queued
+runs. A successful run with a missing package needs investigation. Never
+clear a reservation on a timeout or a missing listing alone. If a crash
+prevented dispatch, pause sends, preserve the exact reservation and confirm
+from service and workflow evidence that no job or proposal exists. Only
+then may an authorized administrator remove that single orphaned record
+under `reviews/<lesson>/<receipt>` and supervise one retry. If uncertain,
+leave it pending. Never reset the whole store.
+
 Do not merge `bespoke-drafts` into `main`. It contains encrypted team records, not
 publishable curriculum. Its commits provide saved-version history; the interface lists the newest ten
 saves. Do not prune
@@ -251,7 +314,8 @@ or rewrite that branch without an agreed retention and recovery plan.
 The function is configured to limit requests to 120 per IP address per minute.
 Several teams may share a school network address. Include concurrent team use in
 the hosted check and confirm a limit response is shown as retryable, never as a
-successful save or receipt.
+successful save or receipt. After a 429 on Save the editor delays automatic
+retries for a minute, including when the spokesperson changes stages.
 
 ## Rotation and recovery
 
@@ -353,11 +417,14 @@ Netlify versions:
 | Save concurrently from two computers | The older revision produces a conflict and cannot overwrite the newer save | Download backup, load the latest design, discuss/reapply agreed differences, save anew |
 | Review an older saved look and restore it | An explicit restore onto the current shared revision creates a new save; later history remains | A stale revision is still rejected; refresh latest before applying recovered choices |
 | Interrupt the network while saving | Pending, failed, and successful saves are distinguished; backup remains usable | Keep the page open, download a backup, reconnect, and verify the latest shared save |
-| Send the current saved design | Processing persists until a matching draft proposal pull request is confirmed | Surface failure or pending status; retry the same request without unrelated duplicates |
+| Send the current saved design | Processing persists until a matching draft proposal pull request is confirmed | Keep the tab open and check status before a retry |
+| Confirm delivery, let the editing session expire, then sign back in | The same team and unchanged save show the original confirmation and follow-up box without a second Send | Check the saved version and confirm the existing receipt with Britt before retrying |
+| Send one approved synthetic revision simultaneously from independent devices and interrupt one reply | One workflow, one matching package and the same receipt after refresh | Stop sends and reconcile the reservation before any retry |
+| Keep the previous release open, leave in the updated editor and attempt a stale save | Save is refused, a fresh tab requires the code and another device sees the original revision | Close all tabs, verify server sign-out, preserve backups and pause the rollout on any stale write |
 | Change local choices without saving, then send | The service does not silently submit a different saved or unsaved design | Save deliberately and send the matching current shared revision |
 | Use several teams behind one network address | Normal concurrent use completes; a rate-limit response remains a visible retryable failure | Preserve drafts and backups, wait before retrying, and review service limits if ordinary meetings are affected |
 | Rotate the PAT while keeping the draft key | Existing revisions still decrypt and Save/Open work | Restore valid repository permissions; never regenerate the draft key to fix token access |
-| Leave a shared-browser session | After save/backup confirmation, remembered access and local recovery data are removed; shared record remains | Close all team tabs and remove private downloaded material after securing needed work |
+| Open both editors in one browser, then choose Leave in either one | Both sessions are refused, local drafts and pending checks are gone, and a separate device can still open the shared save | Close all team tabs and remove private downloaded material after securing needed work |
 
 Record the deployed commit, dates, devices/browsers, revision IDs, and a synthetic
 proposal receipt. Redact access links and secrets. The process is not accepted
@@ -371,8 +438,11 @@ The v2 builder passed hosted Save, Open and Send on October 30, 2026, against
 service deploy `6ae4a32718993eaabe906eaf`; its test proposal was closed without
 merging. On November 4, 2026 all six team view codes opened their lesson with
 view access on that deploy, and history and status requests made with a view
-code were refused. The checks across two devices, the view banner and Leave
-session in a real browser are still to run.
-The initial GitHub token expires December 21, 2026. Replace it before that date
-with a token set to **No expiration** (see [Configure the service](#configure-the-service)),
-without changing the draft encryption key. After that there is no renewal date to track.
+code were refused.
+
+The December 15, 2026 handoff records service renewal and a successful
+synthetic Save, independent reopen and matching proposal receipt. This
+supersedes the reminder about the original December 21 renewal date.
+For the December 30 service and client, hosted verification remains open.
+Verify two devices, the read-only banner, recovery, revocation across versions
+and one matching review package for simultaneous sends.

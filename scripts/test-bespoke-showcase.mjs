@@ -6,16 +6,16 @@ import {createDevServer, LOCAL_PREVIEW_VIEW_CODE} from './bespoke-dev-server.mjs
 import {defaultDesign} from '../bespoke/builder-model.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type: 'json'};
 import {COORDINATOR_NOTE, COORDINATOR_AGREE} from '../bespoke/coordinator-note.mjs';
-import {browserType} from './bespoke-test-browser.mjs';
+import {browserType, tabKey} from './bespoke-test-browser.mjs';
 import {clickMenuItem} from './bespoke-test-navigation.mjs';
-import {chromeControls, chromeFontSizes, recordMotion, motionSeen, motionTour} from './bespoke-test-chrome.mjs';
+import {chromeControls, chromeFontSizes, recordMotion, motionSeen, motionTour, settle} from './bespoke-test-chrome.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
 
 const server = await createDevServer({port: 0});
 const browser = await browserType.launch({headless: true});
 const errors = [];
-const open = async (width, height = 900, reducedMotion = 'reduce', baseUrl = server.baseUrl) => {
-  const context = await browser.newContext({viewport: {width, height}, reducedMotion});
+const open = async (width, height = 900, reducedMotion = 'reduce', baseUrl = server.baseUrl, mobile = false) => {
+  const context = await browser.newContext({viewport: {width, height}, reducedMotion, ...(mobile && {isMobile: true, hasTouch: true})});
   await context.addInitScript(() => { window.__bespokeAutosave = {enabled: false}; });
   await recordMotion(context);
   const page = await context.newPage();
@@ -50,7 +50,7 @@ const chooseColor = async (page, name) => {
   await page.locator('#context-color-popover').getByRole('radio', {name, exact: true}).click();
 };
 // The browser draft holds the design with its sample words; the recovery copy beside it can hold an older one.
-const savedDraft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const savedDraft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const lookNameOf = id => catalog.presets.find(preset => preset.id === id).colorLabel;
 const textOf = (page, selector) => page.locator(selector).textContent().then(t => t.replace(/\s+/g, ' ').trim());
 // Slide renders carry their own data-look (the text box style), so look cards are read from the strip itself.
@@ -67,13 +67,18 @@ const openHosted = async (width, height, save = () => ({status: 409, json: {ok: 
   const context = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
   await context.addInitScript(() => {
     window.__bespokeAutosave = {enabled: false};
-    if (!localStorage.getItem('bespoke-team-session-v2')) localStorage.setItem('bespoke-team-session-v2', JSON.stringify({lessonId: 'money-management', editCode: 'synthetic-send-test-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
+    if (!localStorage.getItem('bespoke-team-session-v3')) localStorage.setItem('bespoke-team-session-v3', JSON.stringify({lessonId: 'money-management', sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64), revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
   });
-  await context.route(HOST + '/**', async route => {
+  await context.route('**/*', async route => {
     const url = new URL(route.request().url());
+    if (url.origin !== HOST) {
+      errors.push('Unexpected request outside the intercepted showcase origin');
+      return route.abort();
+    }
     if (url.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: HOST + '/api/bespoke'}});
     if (url.pathname === '/api/bespoke') {
       const body = route.request().postDataJSON();
+      if (body.action === 'leave') return route.fulfill({json:{ok:true,left:true}});
       if (body.action === 'open') return route.fulfill({json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-19T16:00:00Z', selection: hostedSelection}});
       if (body.action === 'save') return route.fulfill(save(body));
       throw new Error('Unexpected synthetic action: ' + body.action);
@@ -187,21 +192,10 @@ try {
   }
   {
     // A host that is not localhost renders the shared-save wording; the local preview renders "Save test design".
-    const context = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
-    await context.route('http://bespoke.example.test/**', async route => {
-      // The dev server only answers its own origin, so forward the request without the browser's Origin.
-      const {origin, referer, ...headers} = route.request().headers();
-      await proxyPageFile(route, server, {headers});
-    });
-    // A hosted page stays on Lesson & team until it has a team code, so this page already has one.
-    await context.addInitScript(() => {
-      window.__bespokeAutosave = {enabled: false};
-      localStorage.setItem('bespoke-team-session-v2', JSON.stringify({lessonId: 'money-management', editCode: 'synthetic-review-test-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
-    });
-    const page = await context.newPage();
-    page.on('pageerror', e => errors.push(e.message));
-    await page.goto('http://bespoke.example.test/bespoke/');
+    // Intercept the configuration too. The dev server's loopback API rejects a synthetic site's origin.
+    const {context, page} = await openHosted(1440, 900);
     await page.locator('#stage-team').waitFor();
+    await page.locator('#saveBadge').filter({hasText: /^Saved$/}).waitFor();
     assert.equal(await page.locator('#localPreviewNotice').isVisible(), false, 'this host is not the local preview');
     assert.equal((await page.locator('#btnSave').textContent()).trim(), 'Save for the team');
     await page.locator('#stage-review').click();
@@ -217,6 +211,31 @@ try {
     for (const gone of ['Color &amp; layout', 'Color & layout', 'Customize', 'Review &amp; save', 'Review & save', 'Save shared design'])
       assert.ok(!guide.includes(gone), `team-guide no longer says ${gone}`);
     pass('the team guide uses the new stage names');
+  }
+  {
+    const {context, page} = await open(1280, 720);
+    await clickMenuItem(page, '#btnHelp');
+    const guideLink = page.getByRole('link', {name: 'Open the team meeting guide'});
+    assert.equal(await guideLink.getAttribute('rel'), 'noopener');
+    const [guide] = await Promise.all([page.waitForEvent('popup'), guideLink.click()]);
+    const firstStep = guide.getByText('Enter team code', {exact: true});
+    await firstStep.waitFor();
+    await guide.evaluate(() => document.fonts.ready);
+    assert.ok(await firstStep.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight), 'code entry fits the first laptop screen');
+    const instructions = await guide.locator('main').innerText();
+    for (const name of ['Try another version', 'Compare A & B', 'Present', 'Use these choices', 'Recover previous draft', 'Check review status'])
+      assert.ok(instructions.includes(name), 'meeting guide explains ' + name);
+    assert.ok(instructions.indexOf('what will be public') >= 0 && instructions.indexOf('what will be public') < instructions.indexOf('Send to Britt'));
+    for (const link of await guide.locator('nav a[href^="#"]').all()) {
+      const destination = await link.getAttribute('href');
+      await link.click();
+      assert.ok(await guide.locator(destination).evaluate(el => el.getBoundingClientRect().top < innerHeight), destination + ' is reachable');
+    }
+    const [editor] = await Promise.all([guide.waitForEvent('popup'), guide.getByRole('link', {name: 'Open BeSpoke', exact: true}).click()]);
+    await editor.locator('#localPreviewNotice').waitFor({state: 'visible'});
+    assert.equal(await editor.evaluate(() => window.opener), null);
+    await context.close();
+    pass('help opens the printable guide, meeting steps and recovery links while keeping the original editor open');
   }
   {
     const {context, page} = await open(1440, 900);
@@ -334,6 +353,76 @@ try {
     await context.close();
     pass('moods filter the strip');
   }
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    // No “Your design” snapshot ahead of the first look when Home is pressed.
+    const empty = await createDevServer({port: 0});
+    const {context, page} = await open(width, height, 'reduce', empty.baseUrl);
+    await page.locator('#stage-start').click();
+    const strip = page.locator('#lookStrip');
+    const fullyShown = () => strip.evaluate(row => {
+      const box = row.getBoundingClientRect();
+      return [...row.querySelectorAll('[data-look]:not([hidden])')].filter(card => {
+        const r = card.getBoundingClientRect();
+        return r.left >= box.left - 1 && r.right <= box.right + 1;
+      }).map(card => card.dataset.look);
+    });
+    if (width === 390) {
+      await page.locator('#btnBrowseLooks').click();
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.mood), 'all');
+      assert.ok((await rect(page, '#lookStrip')).bottom <= height + 1, 'Browse reaches the choices');
+    }
+    const before = (await savedDraft(page)).design;
+    const seen = new Set(await fullyShown()), ids = await visibleLooks(page);
+    const next = page.getByRole('button', {name: 'Next looks'});
+    for (let step = 0; step < ids.length && !seen.has(ids.at(-1)); step++) {
+      await next.click();
+      for (const id of await fullyShown()) seen.add(id);
+    }
+    assert.equal(seen.size, 12, 'the arrows bring every starting look fully into view');
+    assert.match(await textOf(page, '#lookRange'), /12 of 12$/);
+    assert.equal(await next.getAttribute('aria-disabled'), 'true');
+    assert.deepEqual((await savedDraft(page)).design, before, 'paging does not apply a look');
+    const last = page.locator('#preset-' + ids.at(-1));
+    await last.click();
+    assert.equal(await last.getAttribute('aria-selected'), 'true');
+    assert.ok((await fullyShown()).includes(ids.at(-1)), 'selection stays visible after rebuilding the strip');
+    const clicked = await rect(page, '#preset-' + ids.at(-1));
+    assert.ok(clicked.top >= 0 && clicked.bottom <= height, `${width}: the clicked card and its label stay in the window, ${JSON.stringify(clicked)}`);
+    await last.focus();
+    for (const [key, id] of [['Home', ids[0]], ['End', ids.at(-1)]]) {
+      await page.keyboard.press(key);
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.look), id);
+      assert.ok((await fullyShown()).includes(id), 'focused selection remains on screen');
+      const box = await rect(page, '#preset-' + id);
+      assert.ok(box.top >= -1 && box.bottom <= height + 1, `${width}: the applied look stays visible vertically after ${key} and Enter, ${JSON.stringify(box)}`);
+      const ring = await page.evaluate(() => {
+        const style = getComputedStyle(document.activeElement);
+        return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      });
+      assert.ok(ring >= 3, 'the replacement card has a visible focus outline after Enter');
+      assert.ok(box.top >= ring && box.bottom <= height - ring, `${width}: the whole focus outline fits`);
+    }
+    if (width === 1280) {
+      await page.setViewportSize({width: 768, height: 1024});
+      await page.waitForFunction(() => {
+        const card = document.activeElement.getBoundingClientRect();
+        const row = document.getElementById('lookStrip').getBoundingClientRect();
+        return card.left >= row.left - 1 && card.right <= row.right + 1;
+      });
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.look), ids.at(-1));
+    }
+    assert.equal(await page.locator('.look-card-name').evaluateAll(labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)), true);
+    await page.getByRole('button', {name: 'Previous looks'}).click();
+    assert.ok(!(await fullyShown()).includes(ids.at(-1)));
+    await page.locator('[data-mood="bold"]').click();
+    assert.match(await textOf(page, '#lookRange'), /of 2$/);
+    await page.locator('[data-mood="all"]').click();
+    assert.equal(await strip.locator('[tabindex="0"]').getAttribute('aria-selected'), 'true', 'Tab returns to the applied look when the filter clears');
+    await context.close();
+    await empty.close();
+    pass('browse all 12 without changing the design, then keep the chosen look in view at ' + width);
+  }
   {
     const {context, page} = await open(1440, 900);
     await page.locator('#stage-start').click();
@@ -434,6 +523,21 @@ try {
     pass('phone width stacks');
   }
   {
+    const {context, page} = await open(390, 844, 'reduce', server.baseUrl, true);
+    await page.locator('#stage-start').tap();
+    await page.locator('#btnBrowseLooks').tap();
+    const next = page.locator('#btnNextLooks');
+    for (let step = 0; step < 12 && await next.getAttribute('aria-disabled') === 'false'; step++) await next.tap();
+    const last = page.locator('#lookStrip > [data-look]').last();
+    await last.tap();
+    await settle(page);
+    assert.equal(await last.getAttribute('aria-selected'), 'true');
+    const box = await last.boundingBox();
+    assert.ok(box && box.y >= 5 && box.y + box.height <= 844 - 5, 'the tapped card, label and focus ring stay in view');
+    await context.close();
+    pass('touch selection keeps the last look on screen');
+  }
+  {
     for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768]]) {
       const {context, page} = await open(width, height);
       await page.locator('#stage-slides').click();
@@ -468,9 +572,10 @@ try {
     const stops = [];
     while (await page.evaluate(() => document.getElementById('contextToolbar').contains(document.activeElement))) {
       stops.push(await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return {id: document.activeElement.id, left: r.left, right: r.right, top: r.top, bottom: r.bottom}; }));
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
     }
     assert.ok(stops.length >= 7, `Tab visits the toolbar fields, got ${stops.map(s => s.id).join(', ')}`);
+    assert.ok(stops.some(stop => stop.id === 'context-color-well'), 'Tab reaches the Text color button');
     for (let i = 1; i < stops.length; i++) {
       const [a, b] = [stops[i - 1], stops[i]];
       const sameRow = b.top < a.bottom && a.top < b.bottom;
@@ -562,9 +667,9 @@ try {
     assert.equal(await ownText(page, '#startingFrom'), 'Starting from Midnight, berry & gold', 'no count before any change');
     assert.equal(await textOf(page, '#btnSwapLook'), 'Swap starting look');
     await page.evaluate(() => {
-      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
       delete draft.appliedLook;
-      localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
     });
     await page.reload();
     await page.locator('#localPreviewNotice').waitFor({state: 'visible'});
@@ -614,6 +719,92 @@ try {
     assert.equal(await page.locator('#sendComparison li').count(), 6, 'the comparison lists the six released lessons');
     await context.close();
     pass('send shows the deck and a plain summary');
+  }
+  {
+    const {context, page} = await open(1280, 720);
+    await makeItOurs(page, 'plaque');
+    await page.locator('#modelStage .slide-title-text').click();
+    await page.locator('#context-text').fill('Our first option');
+    const first = (await savedDraft(page)).design;
+    await page.locator('#btnTryVersion').click();
+    await page.locator('#btnSwapLook').click();
+    await page.locator('#preset-professional').click();
+    await page.locator('#btnMakeItOurs').click();
+    const second = (await savedDraft(page)).design;
+    await page.reload();
+    await page.locator('#btnCompareVersions').click();
+    await page.locator('#chooseOptionA').click();
+    assert.ok((await textOf(page, '#startingFromText')).includes(lookNameOf('plaque')));
+    await page.locator('#stage-review').click();
+    const check = async (letter, id, design, otherDesign) => {
+      const current = await savedDraft(page);
+      assert.deepEqual(current.design, design);
+      assert.deepEqual(current.alternatives, {active: letter, otherDesign});
+      assert.equal(await textOf(page, '#sendHeading'), lookNameOf(id) + ', made yours');
+      assert.equal(await page.locator('#sendChanges').count(), 0, 'the other option never counts as a change to this look');
+    };
+    await check('A', 'plaque', first, second);
+    await page.locator('#btnUndo').click();
+    await check('B', 'professional', second, first);
+    await page.locator('#btnRedo').click();
+    await check('A', 'plaque', first, second);
+    // An older draft with two options records only the last look applied. It
+    // cannot tell us which option it belonged to.
+    await page.evaluate(() => {
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
+      delete draft.otherLook;
+      draft.appliedLook = 'professional';
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
+    });
+    await page.reload();
+    await page.locator('#sendHeading').waitFor();
+    assert.equal(await textOf(page, '#sendHeading'), 'Your design');
+    assert.deepEqual((await savedDraft(page)).design, first);
+    await context.close();
+    pass('A and B each keep their starting look through edits, reload, choice, Undo and Redo');
+  }
+  for (const [width, height] of [[1280, 720], [390, 844], [320, 680]]) {
+    const {context, page} = await openHosted(width, height);
+    await makeItOurs(page, 'plaque');
+    await page.locator('#btnTryVersion').click();
+    await page.locator('#stage-review').click();
+    await page.evaluate(() => document.fonts.ready);
+    const visibleFocus = id => page.evaluate(id => {
+      const el = document.activeElement, r = el.getBoundingClientRect();
+      return el.id === id && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }, id);
+    const summary = page.locator('#allSettings > summary');
+    assert.match(await page.locator('#sendPanel').innerText(), /Option B selected/i);
+    assert.match(await textOf(page, '#sendPrivacy'), /both options.*public/i);
+    if (width === 1280) {
+      for (const id of ['#btnSendSave', '#btnSendToBritt', '#allSettings > summary']) {
+        const r = await rect(page, id);
+        assert.ok(r.top >= 0 && r.bottom <= height, id + ' fits a school laptop');
+      }
+    } else {
+      assert.ok(await visibleFocus('sendDeckHeading'), 'focus starts above the deck');
+      await page.keyboard.press(tabKey);
+      assert.ok(await visibleFocus('btnSendSummary'));
+      await page.keyboard.press('Enter');
+      assert.ok(await visibleFocus('sendHeading'));
+    }
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => {
+      const first = document.getElementById('review-title-title'), r = first.getBoundingClientRect();
+      return r.height > 0 && first.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    assert.ok(await page.locator('.review-role dd').evaluateAll(rows => rows.every(el => el.clientWidth >= 112)),
+      'the longest label cannot squeeze a value into a column one letter wide');
+    await page.locator('#btnBackToSummary').click();
+    assert.equal(await page.locator('#allSettings').evaluate(el => el.open), false);
+    assert.ok(await visibleFocus('sendHeading'));
+    await summary.click();
+    await page.locator('#review-edit-title').press('Enter');
+    await settle(page);
+    assert.ok(await visibleFocus('role-title-primary'), 'the first editable setting is visible on arrival');
+    await context.close();
+    pass('the chosen option and first settings are easy to find at ' + width);
   }
   {
     const {context, page} = await open(1280, 800);
@@ -676,6 +867,7 @@ try {
     assert.ok(box.height >= 44, 'Save is at least 44px tall');
     assert.equal(await textOf(page, '#btnSendSave'), 'Save test design', 'the local preview keeps its local label');
     assert.equal(await page.locator('#btnSendToBritt').isVisible(), false, 'the local preview cannot send');
+    assert.equal(await page.locator('#sendPrivacy').count(), 0, 'local saving does not publish anything');
     await page.evaluate(() => {
       window.stripShown = 0;
       new MutationObserver(() => { if (!document.getElementById('fileStatus').hidden) window.stripShown++; })
@@ -702,9 +894,9 @@ try {
     const {context, page} = await open(1440, 900);
     await makeItOurs(page, 'fun');
     await page.evaluate(() => {
-      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
       delete draft.appliedLook;
-      localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
     });
     await page.reload();
     await page.locator('#localPreviewNotice').waitFor({state: 'visible'});

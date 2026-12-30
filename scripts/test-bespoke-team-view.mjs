@@ -157,6 +157,23 @@ test('an answer the Open dialog already has is used without a second request', a
 const SELECTION = { schema: 'bespoke-selection/v2', lesson: { id: 'money-management' }, design: defaultDesign(catalog) };
 const viewHost = (overrides = {}) => fakeHost({ catalog: () => catalog, design: () => SELECTION.design, request: async () => ({ ok: true, savedAt: SAVED_AT, selection: SELECTION }), ...overrides });
 
+test('a viewer never applies contact details, review notes or an archived design', async () => {
+  const host = viewHost(), view = createTeamView(host);
+  const selection = {...SELECTION, team: {name: 'Sample team', spokesperson: {name: 'Sample lead', email: 'lead@example.org'}},
+    unspoken: 'Review note', legacySelection: {original: true}};
+  await view.open(LINK, {ok: true, access: 'view', selection});
+  assert.deepEqual(host.applied, [{...SELECTION, team: {name: 'Sample team', spokesperson: {name: 'Sample lead'}}}]);
+  assert.equal(selection.team.spokesperson.email, 'lead@example.org', 'the editing copy is unchanged');
+});
+
+test('a view link that proves to be an editing code is never remembered or shown', async () => {
+  const host = viewHost(), view = createTeamView(host);
+  assert.equal(await view.open(LINK, {ok: true, access: 'edit', selection: SELECTION}), false);
+  assert.equal(view.stored(), '');
+  assert.deepEqual(host.applied, []);
+  assert.match(host.notes.at(-1), /team view link/i);
+});
+
 test('a view open shows the saved card with no badge and no edit line', async () => {
   const view = createTeamView(viewHost());
   await view.open(LINK);
@@ -229,4 +246,44 @@ test('a view with an unreadable save time shows the saved card without a time in
   const { card } = view.status();
   assert.equal(card.kind, 'saved');
   assert.equal(card.lines.some(line => line.startsWith('Saved ')), false);
+});
+
+test('a missing or unreadable time cannot make an existing save look absent in the banner', () => {
+  for (const savedAt of [null, 'not a time']) {
+    const text = viewBannerText({lesson: 'Money Management', savedAt, builder: 'Sample lead', opened: true, hasSave: true});
+    assert.match(text, /Saved design · Built by Sample lead/);
+    assert.doesNotMatch(text, /Nothing saved|Invalid Date/);
+  }
+});
+
+test('a later refresh owns the screen even if the earlier reply arrives first', async () => {
+  const host = viewHost(), view = createTeamView(host);
+  await view.open(LINK);
+  const release = deferredRequest(host);
+  const first = view.refresh(), next = view.refresh();
+  release({ok: true, selection: {...SELECTION, team: {name: 'Earlier'}}});
+  await first;
+  assert.equal(host.applied.length, 1);
+  release({ok: true, selection: {...SELECTION, team: {name: 'Latest'}}});
+  await next;
+  assert.equal(host.applied.length, 2);
+  assert.equal(host.applied.at(-1).team.name, 'Latest');
+});
+
+test('refreshing an empty view after the first save opens the slides and a failed check flags the last copy', async () => {
+  const host = viewHost(), view = createTeamView(host);
+  await view.open(LINK, {ok: true, selection: null, revision: null});
+  await view.refresh();
+  assert.equal(host.landed, 1);
+  const working = host.request;
+  host.request = async () => ({ok: false, error: 'network'});
+  await view.refresh();
+  assert.equal(view.status().card.kind, 'failed');
+  assert.match(host.notes.at(-1), /out of date/);
+  assert.equal(view.stored(), LINK);
+  host.request = working;
+  await view.refresh();
+  assert.equal(view.status().card.kind, 'saved');
+  assert.doesNotMatch(host.notes.at(-1), /out of date/);
+  assert.equal(host.landed, 1);
 });

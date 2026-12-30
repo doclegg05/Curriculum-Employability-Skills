@@ -2,7 +2,8 @@ import {isQuickField} from './canvas-toolbar.mjs';
 import {SHARED_LINE_END, renderScopeParts} from './make-it-yours.mjs';
 import {colorWell,segmentedControl,SEGMENTED_FIELDS,MAX_SEGMENTS} from './canvas-controls.mjs';
 import {fontControl,FONT_SLOTS,lessonFontChoices,lessonFontPick} from './font-slots.mjs';
-import {fitCanvas} from './canvas-fit.mjs';
+import {fitCanvas,layoutObserver} from './canvas-fit.mjs';
+import {holdBand} from './toolbar-band.mjs';
 // Narrower than this, the docked band sends Sample text and Position to the drawer so it keeps two rows.
 const FULL_BAND_MIN=1000;
 /** Selection is transient UI state; every edit goes through the existing history/model. */
@@ -10,6 +11,7 @@ export function createPreviewEditor(host) {
  // Above phone width the toolbar docks above the slide; phones keep the stacked inspector form.
  const wide=matchMedia('(min-width:761px)'),narrow=matchMedia('(max-width:1100px)');
  const mount=document.getElementById('previewToolbarMount');
+ const measureBand=holdBand(mount);
  // Below 1101px, or when the open drawer squeezes the band, the band is compact.
  const compactBand=()=>narrow.matches||mount.clientWidth<FULL_BAND_MIN;
  let compact=false;
@@ -35,6 +37,8 @@ export function createPreviewEditor(host) {
   const picker=document.getElementById('selectedElement');if(picker)picker.value=selected;
   document.getElementById('editScope').textContent=scope(kind,selected);
   renderToolbar();
+  // A quick Escape can change the selection again before the next resize notification.
+  measureBand();
   fitCanvas();
  }
  function scope(kind,id){
@@ -60,7 +64,13 @@ export function createPreviewEditor(host) {
   for(const option of options){const el=document.createElement('option');el.value=String(option.id);el.textContent=option.label;select.append(el);}
   const editable=host.context().editable;
   select.value=String(value);select.disabled=!editable;
-  select.onchange=()=>{if(!host.context().editable)return;onChange(select.value);document.getElementById(select.id)?.focus({preventScroll:true});};
+  select.onchange=()=>{
+   if(!host.context().editable)return;
+   onChange(select.value);
+   const current=document.getElementById(select.id);
+   current?.focus({preventScroll:true});
+   if(!wide.matches&&current?.matches(':focus-visible'))current.scrollIntoView({block:'nearest'});
+  };
   const dest=place(id),rich=richControls&&dest===toolbar;
   if(rich&&color)return void dest.append(colorWell({id,title,select,swatches:host.catalog.palette,value,editable,onChoose:onChange}));
   if(rich&&SEGMENTED_FIELDS.includes(id)&&options.length>=2&&options.length<=MAX_SEGMENTS)return void dest.append(segmentedControl({id,title,select,options,value,editable,onChoose:onChange}));
@@ -98,6 +108,8 @@ export function createPreviewEditor(host) {
   document.getElementById('inspectorTitle').textContent=label(selected);
 
   for(const id of ['editScope','selectionHelp'])document.getElementById(id).hidden=mode!=='edit';
+  document.getElementById('selectionDirections').textContent=phone?'Tap a part of the slide to see its controls below.':
+   compact?'Choose More options for Sample text and Position.':'Choose a part of the slide to see its controls above. Edit the words in Sample text.';
   if(mode!=='edit')renderScopeLine(kind,null);
   if(mode==='guide')return;
   if(mode==='browse'){
@@ -121,9 +133,15 @@ export function createPreviewEditor(host) {
    field('font','Font',f.value,f.options,value=>{
     const font=lessonFontPick(host.catalog,value);
     if(!font)return callback(value);
+    // The group changes the lesson typeface. Keep the slot selected even if
+    // the team picked the current family and no edit will redraw the field.
+    select.value=f.value;
     host.change(`Lesson ${onSlot} font: ${host.catalog.fonts.find(item=>item.id===font).label}`,d=>{d.fonts[onSlot]=font;});
    });
    const select=document.getElementById('context-font');if(!select)return;
+   const current=document.createElement('span');current.className='current-font';
+   current.setAttribute('aria-hidden','true');current.textContent=select.selectedOptions[0]?.label||'';
+   select.after(current);
    const group=document.createElement('optgroup');group.label=lesson.label;
    for(const option of lesson.options){const el=document.createElement('option');el.value=option.id;el.textContent=option.label;group.append(el);}
    select.append(group);
@@ -195,6 +213,10 @@ export function createPreviewEditor(host) {
   if(design.featureStyles?.[featureId]){const reset=document.createElement('button');reset.type='button';reset.className='btn btn-secondary';reset.id='btnResetFeature';reset.textContent='Use shared defaults';reset.disabled=!editable;reset.onclick=()=>host.change(label(selected)+': shared defaults',d=>{delete d.featureStyles[featureId];if(!Object.keys(d.featureStyles).length)delete d.featureStyles;});toolbar.append(reset);}
   // More options sits at the right end of the toolbar; the drawer's pinned Hide options closes it.
   const more=document.createElement('button');more.id='btnMoreOptions';more.type='button';more.className='btn btn-secondary';more.textContent='More options';more.setAttribute('aria-expanded',String(optionsOpen));more.setAttribute('aria-controls','detailControls');more.onclick=()=>host.more(selected);
+  if(compact&&moreBox.querySelector('#context-text')&&!optionsOpen){
+   const hint=document.createElement('span');hint.className='more-hint';hint.textContent='Sample text';
+   more.append(hint);
+  }
   toolbar.append(more);
   if(!editable){const note=document.createElement('span');note.className='toolbar-readonly';note.textContent='View only · open your team design to edit.';toolbar.append(note);}
   if(activeId)document.getElementById(activeId)?.focus({preventScroll:true});
@@ -213,7 +235,12 @@ export function createPreviewEditor(host) {
   const titleHeading=kind==='title'&&copyKey==='headingText'&&boxIndex<0;
   input.value=boxIndex>=0?(type==='heading'?(saved.boxHeadings?.[boxIndex]??`Step ${boxIndex+1}`):design.samples.boxes[boxIndex]):titleHeading?host.displayTitle():effective[copyKey]??'';
   input.disabled=!editable;let checkpoint=true;
-  input.onfocus=()=>{editingText=true;checkpoint=true;};input.onblur=()=>{editingText=false;};
+  input.onfocus=()=>{
+   editingText=true;checkpoint=true;
+   // On a narrow screen, the previous field can be the last thing in view.
+   if(!wide.matches)input.scrollIntoView({block:'nearest'});
+  };
+  input.onblur=()=>{editingText=false;};
   // Nothing is written until the team types.
   input.oninput=()=>{if(!editable)return;host.textChange('Edit sample text',d=>{
    if(boxIndex>=0&&type==='body')d.samples.boxes[boxIndex]=input.value;
@@ -257,7 +284,7 @@ export function createPreviewEditor(host) {
   if(!thumbnails)return;
   for(const button of document.querySelectorAll('#previewTabs [data-view]')){
    let thumb=button.querySelector('.slide-thumbnail');if(!thumb){const text=button.textContent;button.replaceChildren();thumb=document.createElement('span');thumb.className='slide-thumbnail';thumb.setAttribute('aria-hidden','true');thumb.inert=true;thumbnailRoots.set(thumb,thumb.attachShadow({mode:'closed'}));button.append(thumb);const name=document.createElement('span');name.textContent=text;button.append(name);}
-   thumbnailRoots.get(thumb).innerHTML='<style>'+document.getElementById('designStyle').textContent+'.bespoke-slide{width:640px!important;max-width:none!important;min-height:360px;transform:scale(.19);transform-origin:top left;box-shadow:none}@media(max-width:760px){.bespoke-slide{transform:scale(.153)}}</style>'+host.thumbnail(button.dataset.view);
+   thumbnailRoots.get(thumb).innerHTML='<style>'+document.getElementById('designStyle').textContent+'.bespoke-slide{width:640px!important;max-width:none!important;min-height:360px;transform:scale(var(--rail-scale,.19));transform-origin:top left;box-shadow:none}@media(max-width:760px){.bespoke-slide{transform:scale(.153)}}</style>'+host.thumbnail(button.dataset.view);
   }
  }
  stage.addEventListener('click',event=>{
@@ -273,6 +300,12 @@ export function createPreviewEditor(host) {
  });
  matchMedia('(max-width:760px)').addEventListener('change',()=>refresh());
  wide.addEventListener('change',()=>refresh());
- new ResizeObserver(()=>{if(toolbar.classList.contains('is-docked')&&compactBand()!==compact)renderToolbar();}).observe(mount);
+ layoutObserver(()=>{if(toolbar.classList.contains('is-docked')&&compactBand()!==compact)refreshSelection();}).observe(mount);
+ // A phone preview can grow by several lines after the input event, when
+ // the slide's font finishes loading. Keep the text being edited in view.
+ layoutObserver(()=>{
+  const active=document.activeElement;
+  if(!wide.matches&&active?.id==='context-text')active.scrollIntoView({block:'nearest'});
+ }).observe(stage);
  return {refresh,select};
 }

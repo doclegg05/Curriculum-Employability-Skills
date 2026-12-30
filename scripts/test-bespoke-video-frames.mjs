@@ -44,7 +44,7 @@ async function editor(width) {
   await page.goto(server.baseUrl+'/bespoke/');await page.locator('#localPreviewNotice').waitFor();
   await page.locator('#btnSave').filter({hasText:'Save test design'}).waitFor({state:'attached'});return page;
 }
-const saved = page=>page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')).design);
+const saved = page=>page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')).design);
 async function designSurface(page) {if(await page.locator('#surface-design').isVisible())await page.locator('#surface-design').click();}
 const go = builderDestination;
 async function choose(page,label,value) {await designSurface(page);await page.getByRole('group',{name:new RegExp(label)}).locator(`[data-choice="${value}"]`).click();}

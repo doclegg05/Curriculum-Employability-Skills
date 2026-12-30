@@ -11,7 +11,7 @@ let server;
 const browser=await browserType.launch({headless:true});
 const errors=[];
 const axeSource=await fs.readFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../node_modules/axe-core/axe.min.js'),'utf8');
-const draft=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const current=async page=>(await draft(page)).design;
 try{
  // BESPOKE_PREVIEW_WIDTHS='' skips the per-width journey to run only the scenarios after it.
@@ -92,11 +92,11 @@ try{
   await page.locator('#teamName').fill('Preview editor test');await page.locator('#spokespersonName').fill('Sample Instructor');await page.locator('#spokespersonEmail').fill('sample@example.org');
   const save=page.waitForResponse(r=>r.url().endsWith('/api/bespoke')&&r.request().postDataJSON()?.action==='save');await page.locator('#btnSave').click();assert.equal((await (await save).json()).ok,true);
   const session=await context.storageState();
-  for(const origin of session.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v2','bespoke-previous-draft-v2'].includes(item.name));
+  for(const origin of session.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v3','bespoke-previous-draft-v3'].includes(item.name));
   const reopenedContext=await browser.newContext({storageState:session,viewport:{width,height:1000}});
   await reopenedContext.addInitScript(()=>{window.__bespokeAutosave={enabled:false};});
   const reopened=await reopenedContext.newPage();await reopened.goto(server.baseUrl+'/bespoke/');
-  await reopened.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2'))?.design.roleStyles?.title?.headingSize==='large');assert.deepEqual(await current(reopened),saved);await reopenedContext.close();
+  await reopened.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3'))?.design.roleStyles?.title?.headingSize==='large');assert.deepEqual(await current(reopened),saved);await reopenedContext.close();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'page overflow at '+width);
   await page.locator('#stage-slides').click();await page.locator('#previewTabs [data-view=title]').click();await page.locator('#modelStage .slide-title-text').click();
   if(process.env.BESPOKE_REVIEW_DIR){await fs.mkdir(process.env.BESPOKE_REVIEW_DIR,{recursive:true});await page.screenshot({path:process.env.BESPOKE_REVIEW_DIR+'/editor-'+width+'.png',fullPage:true});}
@@ -194,7 +194,7 @@ try{
  for(const control of await view.locator('#contextToolbar select').all())assert(await control.isDisabled(),'View snapshots cannot mutate through the toolbar');
  assert.match(await view.locator('.toolbar-readonly').textContent(),/View only/);
  await view.keyboard.press('Control+z');assert.equal(await view.locator('#designStyle').textContent(),styleBefore);
- assert.equal(await view.evaluate(()=>localStorage.getItem('bespoke-draft-v2')),null,'Inspecting a view snapshot cannot replace a browser draft');
+ assert.equal(await view.evaluate(()=>localStorage.getItem('bespoke-draft-v3')),null,'Inspecting a view snapshot cannot replace a browser draft');
  await viewContext.close();await server.close();server=null;console.log('PASS read-only snapshot selection and mutation boundaries');
  assert.deepEqual(errors,[]);
 }finally{await browser.close();if(server)await server.close();}

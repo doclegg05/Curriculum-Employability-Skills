@@ -5,24 +5,40 @@ choices and a cumulative preview. It configures reusable title, chapter-divider,
 text-box, video and activity designs with sample copy. It does not write curriculum,
 build a complete deck, or publish lessons.
 
-**November 4, 2026 status:** live on GitHub Pages with the Netlify service
-deployed on October 30. Hosted Save, Open and Send passed on October 30 with a
-synthetic Money Management design. All six team view codes opened read-only on
-the deployed service on November 4. The checks across two devices and the
-Money Management pilot are still to come.
+**December 30, 2026 release candidate.** The earlier hosted rehearsal on
+December 15 confirmed Save, an independent reopen and a matching review receipt
+after service renewal. This revision changes the Pages client, guide and Netlify
+service. The service now issues revocable 12-hour sessions and reserves a
+review before dispatch. Release the compatible service and editor together
+after approval, then repeat hosted checks with two devices. The workflow and
+shared selection format are unchanged.
+See the [handoff](../docs/bespoke/builder-handoff.md) for the release boundary.
+
+## Instructor walkthrough
+
+[Watch Your team’s slide design](training/BeSpoke.mp4) (5 min 26 sec) or
+[read the transcript by chapter](training/BeSpoke-transcript.md). Follow one
+practice team from entering its code to checking the submission receipt and
+leaving a shared computer. The example uses simulated saves and submissions.
+The video includes captions and a [separate WebVTT file](training/BeSpoke.vtt).
 
 ## Name the team, pick a look, make it yours, send
 
-BeSpoke opens on **Lesson & team**. Choose the lesson, name the team and enter the
-spokesperson's name and email. The stage pill stays marked until the team is
-identified. A team enters its code before it can leave this stage, and Send to Britt needs the
-spokesperson's name.
+Start with the [team guide](team-guide.html). One spokesperson operates one tab
+while the team decides together. Before sharing the window, choose **Enter team
+code** on **Lesson & team**, select the lesson and enter the 8-character code
+from the team's private OneDrive folder. Check the lesson and last save. Only
+the spokesperson's name is required for Send. Team name, work email and a
+separate editor's name are optional. The gold dot stays until both team and
+spokesperson names are present. It does not block the next stage.
 
 1. **Pick a look:** a large stage shows the current look, with its name, layout,
    fonts and colors beside it. Under it, a filmstrip holds the twelve looks, filtered
    by mood chips (All 12, Calm, Bold, Bright, Classic). Every render uses the lesson's
    name as its title until the team types their own. Hovering or focusing a look
-   previews it on the stage; clicking it or pressing Enter applies it as one Undo step.
+   previews it on the stage. **Previous looks** and **Next looks** move along the
+   strip. Click a look or press Enter to apply it as one Undo step. The selected
+   look stays in view with a check mark and a gold outline.
    **Make it ours** moves on to Make it yours. **Build my own** and **Guide me** sit at
    the end of the mood row, and a **Your design** card brings back the team's own design.
 2. **Make it yours:** click visible text in the large slide, or pick it from **Editing**.
@@ -166,20 +182,26 @@ browser draft only. The code is in `guide/`; `test-bespoke-guide.mjs` and
 
 ## Drafts, recovery and shared work
 
-Forward/back navigation and switching preview roles keep the design. Undo/redo
-tracks recent design changes in the browser draft. Refresh restores that draft;
-downloaded backups preserve the selection and its hidden sample strings. A browser
-copy or downloaded backup is not a confirmed shared save.
+Changing stages and preview roles keeps the design. The browser draft holds
+recent Undo/Redo steps and each option's starting look. Downloads include both
+options and hidden sample strings. A successful shared save is the point at which
+a teammate can use **Refresh** in the team view to see those choices.
+
+Keep this tab open if storage fails. Download a backup from **More actions** and
+keep it private. **Recover previous draft** can hold one earlier browser copy.
+Files, history and recovery copies require a deliberate **Save for the team**
+after checking the slides. If a browser loses its remembered session but keeps
+a marked private draft, re-enter the original lesson's code to recover it.
+Older browser drafts can lack this marker. Check the team before sharing them.
 
 The connected workflow retains private team access, shared Save/Open, revision
 checks, history, retry protection and receipt-confirmed Send. One builder operates
 the design during a team call while the team decides together. When the builder is
-not the spokesperson, the saved design names them in `team.builder.name`. Shared autosave runs shortly after stage
-changes and after 30 seconds without a change; immediate Save is available. A failed, stale or
-pending save remains visible. Restored backups and earlier versions require explicit
-Save before shared autosave resumes. A stale revision is rejected rather than
-replacing another computer's newer design. Keep a backup, open the latest shared
-version, and recover the choices the team agrees to keep.
+different from the spokesperson, the saved design can name them in `team.builder.name`.
+Shared autosave normally runs shortly after stage changes and after 30 seconds
+without a change. A school network limit delays automatic retries for one minute.
+If another computer saved first, keep a backup and compare the latest shared
+version before choosing which changes to keep.
 
 A v1 backup opens as an **explained conversion**, not a promise of identical
 appearance. The exact source selection remains in `legacySelection` in every v2
@@ -190,43 +212,48 @@ original wizard remains at `bespoke/legacy.html`; its storage keys are separate.
 
 For the deployed workflow, each team has a private team code and a team view link.
 The code, kept in the team's OneDrive folder, grants real edit access; the one
-builder types it in **Open your team design**. The team view link is pinned in the team's channel and always opens the latest saved design
-read-only. It leaves out the spokesperson's email, the review notes and any older
-wizard design kept for recovery. **Leave session** removes
-remembered access and local drafts, not shared work. A snapshot link made by the
+builder types it in **Open your team design**. Use the private channel's team view
+link for read-only access to the latest shared save. A failed refresh can leave
+an older copy on screen. Reopen the view link if prompted after browser navigation.
+The view leaves out email, review notes and archived wizard designs. After checking
+the save and any pending review, use **Leave session** and close all tabs on a
+shared computer. This clears remembered access, drafts and pending checks in
+that browser and ends the current editing session on the server. Other devices
+can still edit. If sign-out cannot be confirmed, close all tabs and tell Britt.
+Older tabs can still display loaded material. Enter the code again after an
+upgrade or session expiration. Shared work remains saved. A snapshot link made by the
 original wizard still opens read-only, does not follow later saves, and can
 contain readable sample text and contact details. Review proposals are public
 repository artifacts; use work contact details and non-sensitive sample copy.
 
-**Send to Britt** uses the confirmed saved selection. It saves unsaved changes first,
-and waits for a save already running; a save that fails stops the send. Processing is not delivery;
-only the matching proposal receipt establishes that Britt received the review
-request. Then Send shows the **Sent to Britt** view, or another stage shows the toast
-**Sent to Britt.** Local preview disables Send and receipt-status requests completely.
+On **Send**, check both options, public notes and contact details, read the
+SPOKES Coordinator note and tick its box. **Send to Britt** waits for a current
+save and stops if it fails or the choices change. A single click starts the
+request. Wait for **Sent to Britt** or use **Check review status** in the same
+tab. Only a matching receipt confirms delivery. A receipt for an earlier version
+does not cover later edits. If the result is uncertain, keep the tab open and
+ask Britt to check before trying another device. Local preview disables delivery
+and receipt checks. Design approval never authorizes a lesson build.
 
 ## Local review
 
-For this simplified-workflow worktree, use port **8778** and runtime directory
-`~/Library/Application Support/Codex/local-previews/bespoke-simple-layouts`.
-
-Use HTTP so catalogs and fonts load. A `file://` preview cannot load the wizard's
-catalogs. From this isolated worktree:
+Use a fresh test origin and in-memory test data for a release rehearsal.
+From the checkout you are reviewing, start the local server.
 
 ```sh
-node scripts/bespoke-dev-server.mjs --port 8778 \
-  --runtime-dir "/Users/brittlegg/Library/Application Support/Codex/local-previews/bespoke-simple-layouts"
+node scripts/bespoke-dev-server.mjs --port 0
 ```
 
-Open [the local builder](http://127.0.0.1:8778/bespoke/). The server binds only to
+Open the printed address in a private window. Check for **Local test** before
+using fictional team details. The server binds only to
 loopback and overrides the handoff configuration with its own synthetic draft
 service. **Save test design**, Open and history use only local test data, with the
 same revision and retry handler. No real team code or hosted-service connection is
-needed. The external runtime directory keeps these drafts across server restarts;
-omitting `--runtime-dir` keeps them only in memory. Do not place runtime data in
-MacDev or another Git checkout. Stop the foreground server with Ctrl-C.
+needed. Close the private window and stop this server with Ctrl-C when finished.
 
-Port 8778 is separate from the earlier previews at 8765, 8766 and 8767.
-Keep those servers and browser drafts intact while reviewing this workflow.
+For a test that must survive server restarts, supply a dedicated
+`--runtime-dir` outside MacDev and every Git checkout. Leave existing
+preview servers, runtime directories and browser drafts intact.
 Local testing does not establish online multi-device or hosted delivery acceptance.
 
 ## Sources and integration
@@ -243,6 +270,7 @@ Local testing does not establish online multi-device or hosted delivery acceptan
 | `bespoke/selection-v2.schema.json` | Closed generated schema for the complete v2 selection |
 | `bespoke/lesson-fingerprints.json` | Measurements and evidence from six actual reference lessons |
 | `bespoke/similarity.mjs` | Advisory exact-choice comparison with explicit unknowns |
+| `netlify/functions/_shared/coordination.mjs` | Session verification and conditional review reservations in Netlify Blobs |
 | `netlify/functions/_shared/selection.mjs` | v1/v2 service authority; the existing handler retains access/revision/receipt protection |
 | `scripts/bespoke-model-bridge.mjs` | Node bridge sharing that authority and model with Python proposal tools |
 | `bespoke/selection.schema.json`, `bespoke/legacy.html` | Preserved v1 schema and original wizard |
@@ -271,7 +299,7 @@ a deployment or change production configuration.
 node scripts/test-bespoke-simple-workflow.mjs
 node scripts/generate-selection-v2-schema.mjs --check
 python3 -m unittest discover -s scripts -p 'test_bespoke*.py' -v
-node --test scripts/test-bespoke-handoff.mjs scripts/test-bespoke-v2-contracts.mjs scripts/test-bespoke-dev-server.mjs
+node --test scripts/test-bespoke-coordination.mjs scripts/test-bespoke-handoff.mjs scripts/test-bespoke-v2-contracts.mjs scripts/test-bespoke-dev-server.mjs
 bash scripts/quality.sh
 ```
 

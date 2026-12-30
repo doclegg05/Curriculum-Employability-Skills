@@ -110,17 +110,28 @@ function buildCoordinator(host, send) {
   box.setAttribute('aria-describedby', note.id);
   box.onchange = () => {
     host.agree(box.checked);
-    send.disabled = !host.editable() || !box.checked;
+    send.disabled = !host.canSend() || !box.checked;
   };
   label.append(box, ' ', COORDINATOR_AGREE);
   block.append(note, label);
   return block;
 }
 
-function buildNotes(host) {
+function publicNotice(text) {
+  const notice = make('p', 'send-privacy', text);
+  notice.id = 'sendPrivacy';
+  return notice;
+}
+
+function buildNotes(host, send) {
   const label = make('label', 'send-notes', 'Anything Britt should know?');
-  label.append(host.notesField());
-  return label;
+  const notes = host.notesField();
+  label.append(notes);
+  if (host.localPreview || !host.editable()) return [label];
+  const notice = publicNotice(`Sending makes ${host.activeOption() ? 'both options' : 'this design'}, sample text, notes, names and email public.`);
+  notes.setAttribute('aria-describedby', notice.id);
+  send.setAttribute('aria-describedby', notice.id);
+  return [label, notice];
 }
 
 function buildActions(host) {
@@ -129,7 +140,7 @@ function buildActions(host) {
   const send = button('btnSendToBritt', 'btn btn-primary', 'Send to Britt →', () => host.send());
   send.hidden = host.localPreview;
   save.disabled = !host.editable();
-  send.disabled = !host.editable() || !host.agreed();
+  send.disabled = !host.canSend() || !host.agreed();
   actions.append(save, send);
   const feedback = make('p', 'send-feedback', host.feedback());
   feedback.id = 'sendFeedback';
@@ -160,15 +171,45 @@ function buildSimilarity(host) {
   return [line, details];
 }
 
+function showSummary() {
+  const heading = document.getElementById('sendHeading');
+  const panel = heading.closest('.send-panel');
+  heading.focus({preventScroll: true});
+  panel.scrollTop = 0;
+  panel.scrollIntoView({block: 'start'});
+}
+
+// The deck can fill more than the whole screen above the summary on a tablet or phone.
+function buildOverview() {
+  const row = make('div', 'send-overview');
+  const heading = make('h2', '', 'Your five slides');
+  heading.id = 'sendDeckHeading';
+  heading.tabIndex = -1;
+  row.append(heading, button('btnSendSummary', 'text-link', 'Jump to summary', showSummary));
+  return row;
+}
+
 function buildAllSettings(host) {
   const all = make('details', 'send-all');
   all.id = 'allSettings';
   all.open = settingsOpen;
-  all.append(make('summary', '', 'See every setting'));
+  const summary = make('summary', '', 'See every setting');
+  all.append(summary);
   const body = make('div', 'send-all-body');
   all.append(body);
   host.fillAllSettings(body);
-  all.addEventListener('toggle', () => { if (all.isConnected) settingsOpen = all.open; });
+  const back = button('btnBackToSummary', 'btn btn-secondary', 'Back to summary', () => {
+    all.open = false;
+    showSummary();
+  });
+  body.append(back);
+  all.addEventListener('toggle', () => {
+    if (!all.isConnected || settingsOpen === all.open) return;
+    settingsOpen = all.open;
+    // On a laptop the panel scrolls independently. On a phone it is part of
+    // the page. Either way, opening it should show the first settings.
+    if (all.open) summary.scrollIntoView({block: 'start'});
+  });
   return all;
 }
 
@@ -180,9 +221,11 @@ function buildPanel(host) {
   const note = host.sentNote();
   if (note) panel.append(sentNote(note));
   const [actions, feedback] = buildActions(host);
-  const coordinator = buildCoordinator(host, actions.querySelector('#btnSendToBritt'));
-  panel.append(make('p', 'send-kicker', 'Your suggestion'), buildHeading(look), summaryRows(host, look), coordinator, buildNotes(host),
-    actions, feedback, ...buildSimilarity(host), make('p', 'send-fine', SMALL_PRINT), buildAllSettings(host));
+  const send = actions.querySelector('#btnSendToBritt');
+  const kicker = make('p', 'send-kicker', 'Your suggestion');
+  if (host.activeOption()) kicker.append(` · Option ${host.activeOption()} selected`);
+  panel.append(kicker, buildHeading(look), summaryRows(host, look), buildCoordinator(host, send), ...buildNotes(host, send),
+    actions, feedback, buildAllSettings(host), ...buildSimilarity(host), make('p', 'send-fine', SMALL_PRINT));
   return panel;
 }
 
@@ -195,7 +238,7 @@ function sentNote(receivedAt) {
 /** Draws Send into root. Redrawing replaces everything inside root. */
 export function renderSendStage(root, host) {
   const body = make('div', 'send-body');
-  body.append(buildDeck(host), buildPanel(host));
+  body.append(buildOverview(), buildDeck(host), buildPanel(host));
   forget(root);
   fanSettled = false;
   root.replaceChildren(body);
@@ -238,7 +281,8 @@ function buildFollowUp(host) {
   field.id = 'sentNote';
   field.rows = 3;
   field.value = host.notes();
-  field.setAttribute('aria-describedby', 'sendFeedback');
+  const notice = publicNotice('Sending this note shares the updated design and notes in a public review.');
+  field.setAttribute('aria-describedby', 'sendPrivacy sendFeedback');
   label.append(field);
   const feedback = make('p', 'send-feedback', host.feedback() || (host.noteSent() ? NOTE_SENT : ''));
   feedback.id = 'sendFeedback';
@@ -249,12 +293,13 @@ function buildFollowUp(host) {
     if (send.isConnected) send.disabled = !host.noteReady(field.value);
   });
   send.disabled = !host.noteReady(field.value);
+  send.setAttribute('aria-describedby', notice.id);
   field.oninput = () => {
     host.editNote(field.value);
     if (feedback.textContent === NOTE_SENT) feedback.textContent = '';
     send.disabled = !host.noteReady(field.value);
   };
-  area.append(label, send, feedback);
+  area.append(label, notice, send, feedback);
   return area;
 }
 

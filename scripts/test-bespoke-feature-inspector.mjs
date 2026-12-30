@@ -8,7 +8,7 @@ import {browserType} from './bespoke-test-browser.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type:'json'};
 import * as Model from '../bespoke/builder-model.mjs';
 const browser=await browserType.launch({headless:true}),errors=[];
-const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')).design);
+const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')).design);
 const ink={gold:'rgb(211, 178, 87)',royal:'rgb(0, 19, 63)',mauve:'rgb(167, 37, 63)',light:'rgb(255, 255, 255)',accent:'rgb(55, 181, 80)'};
 const computed=(p,selector)=>p.locator(selector).first().evaluate(n=>{const s=getComputedStyle(n);return {fill:s.backgroundColor,color:s.color,font:s.fontFamily,border:s.borderTopColor};});
 try{
@@ -63,8 +63,8 @@ try{
    if(width>760){const boxes=await page.evaluate(()=>['previewPane','selectionInspector'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,right:r.right,top:r.top,bottom:r.bottom};}));assert(boxes[0].right<=boxes[1].x+1);assert(boxes[0].top<boxes[1].bottom&&boxes[1].top<boxes[0].bottom);}
    await page.locator('#stage-team').click();await page.locator('#teamName').fill('Feature inspector test');await page.locator('#spokespersonName').fill('Sample');await page.locator('#spokespersonEmail').fill('sample@example.org');
    const response=page.waitForResponse(r=>r.url().endsWith('/api/bespoke')&&r.request().postDataJSON()?.action==='save');await page.locator('#btnSave').click();assert.equal((await (await response).json()).ok,true);
-   const state=await context.storageState();for(const origin of state.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v2','bespoke-previous-draft-v2'].includes(item.name));
-   const reopened=await browser.newContext({storageState:state});await reopened.addInitScript(()=>window.__bespokeAutosave={enabled:false});const restore=await reopened.newPage();await restore.goto(server.baseUrl+'/bespoke/');await restore.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2'))?.design.featureStyles?.sidebar?.font==='heading');assert.deepEqual(await current(restore),saved);await reopened.close();
+   const state=await context.storageState();for(const origin of state.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v3','bespoke-previous-draft-v3'].includes(item.name));
+   const reopened=await browser.newContext({storageState:state});await reopened.addInitScript(()=>window.__bespokeAutosave={enabled:false});const restore=await reopened.newPage();await restore.goto(server.baseUrl+'/bespoke/');await restore.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3'))?.design.featureStyles?.sidebar?.font==='heading');assert.deepEqual(await current(restore),saved);await reopened.close();
    if(width===1440){
     const selection={schema:'bespoke-selection/v2',date:'2026-10-07',lesson:{id:'money-management',title:'Synthetic',displayTitle:'Synthetic',subtitle:''},team:{name:'Synthetic',spokesperson:{name:'Sample',email:'sample@example.org'}},design:saved};
     const contract=JSON.parse(execFileSync('python3',['-c',"import json,sys;sys.path.insert(0,'scripts');from bespoke_design import build_design;css,c=build_design(json.load(sys.stdin));print(json.dumps({'contract':c,'css':css}))"],{input:JSON.stringify(selection),encoding:'utf8'}));

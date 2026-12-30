@@ -19,7 +19,7 @@ const kinds = ['title', 'divider', 'cards', 'video', 'activity'];
 const evidence = [], failures = [], errors = [], external = [], requests = [];
 const browser = await browserType.launch({ headless: true });
 let passed = 0;
-const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const design = async page => (await draft(page)).design;
 // A slide's font select offers the two lesson fonts. Picking the other slot always changes the font.
 const OTHER_SLOT = { heading: 'body', body: 'heading' };

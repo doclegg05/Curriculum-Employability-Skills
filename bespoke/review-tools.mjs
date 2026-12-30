@@ -9,7 +9,9 @@ export function createReviewTools(host){
  let returnFocus,kind,mode,fix,applyFix;
  const restoreFocus=()=>{const target=returnFocus?.isConnected?returnFocus:document.getElementById('selectedElement')||document.getElementById('btnPresent');target?.focus({preventScroll:true});};
  const close=()=>{if(document.fullscreenElement===dialog)document.exitFullscreen?.().catch(()=>{});dialog.close();restoreFocus();};
- dialog.addEventListener('close',()=>{dialog.replaceChildren();restoreFocus();});
+ // Native close is queued. A new comparison or presentation can be open by
+ // then, and the editor may already have moved focus on to another control.
+ dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren();});
  dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
  function reviewKey(event){
   if(!dialog.open)return;
@@ -40,7 +42,7 @@ export function createReviewTools(host){
   });close();
  }
  function draw(){
-  const focused=document.activeElement?.id;
+  const focused=dialog.contains(document.activeElement)?document.activeElement.id:'';
   dialog.replaceChildren();dialog.dataset.mode=mode;
   const header=node('div',null,'review-dialog-heading'),title=node('h2',mode==='compare'?'Compare your versions':mode==='fix'?'Preview readability change':'Presentation preview');title.id='designReviewTitle';dialog.setAttribute('aria-labelledby',title.id);
   header.append(title,button('Back to editing',close,'btnExitReview'));dialog.append(header);
@@ -55,7 +57,9 @@ export function createReviewTools(host){
    const current=slide(design,'Current design'),suggested=slide(fix.design,fix.label);current.prepend(node('h3','Current design'));suggested.prepend(node('h3',fix.label));content.append(current,suggested);const apply=button('Use this change',()=>{applyFix();close();},'btnApplyReadability');apply.disabled=!editable;nav.append(apply);
   }else content.append(slide(design,'Current design'));
   dialog.append(content);const hint=node('p',mode==='compare'?'Both versions stay in your saved design. The chosen option is used for review and submission.':mode==='fix'?'Nothing changes until you use this suggestion. Undo can restore your previous colors.':'Use Previous / Next or the arrow keys. Escape returns to editing; in full screen, press Escape again after leaving full screen.','helper');hint.id='reviewHint';dialog.append(hint);
-  if(focused)document.getElementById(focused)?.focus({preventScroll:true});
+  // A slide can own keyboard focus. Its old iframe no longer exists after
+  // a change, so hand the next arrow key to a visible control in the dialog.
+  if(dialog.open)(document.getElementById(focused)||document.getElementById('btnExitReview')).focus({preventScroll:true});
  }
  function open(next,trigger){returnFocus=trigger||document.activeElement;kind=host.context().kind;mode=next;draw();dialog.showModal();document.getElementById('btnExitReview').focus();}
  document.getElementById('btnPresent').onclick=event=>open('present',event.currentTarget);
@@ -63,6 +67,7 @@ export function createReviewTools(host){
  document.getElementById('btnTryVersion').onclick=()=>{
   if(host.context().alternatives){open('compare');return;}
   host.change('Started Option B; kept Option A',state=>{state.alternatives={active:'B',otherDesign:clone(state.design)};});
+  document.getElementById('btnCompareVersions').focus();
  };
  function refresh(){
   const {alternatives,editable}=host.context(),status=document.getElementById('versionStatus');

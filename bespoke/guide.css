@@ -27,3 +27,16 @@
 .guide-recap { list-style: none; padding: 0; margin: 14px 0 }
 .guide-recap li { padding: 8px 0; border-bottom: 1px solid var(--line) }
 .guide-samples-text { margin-top: 18px }
+
+/* The sample choices can be much taller than the slide. Keep the team’s
+   preview beside them, or its switch within reach on a phone. */
+@media(min-width:761px) {
+  .workspace[data-stage=slides][data-editor=false] .preview-pane { position: sticky; top: 0 }
+}
+@media(min-width:1101px) {
+  .workspace[data-stage=slides][data-editor=false] .preview-pane { top: var(--bar-h) }
+}
+@media(max-width:760px) {
+  .guide-section { min-height: 44px }
+  .surface-navigation:has(+ .workspace[data-stage=slides][data-editor=false]) { position: sticky; top: 0; z-index: 5; background: #fff }
+}

@@ -5,6 +5,7 @@
   const BACKUP_KEY = "bespoke-previous-draft-v1";
   const TEAM_SESSION_KEY = "bespoke-team-session-v1";
   const PENDING_SUBMISSION_STORAGE = "bespoke-pending-submission-v1";
+  const pendingKey = lessonId => PENDING_SUBMISSION_STORAGE + ":" + lessonId;
   const MAX_FILE_BYTES = 256000;
   let lastSavedRaw = null;
   let storageConflict = false;
@@ -21,8 +22,6 @@
   const EDIT_CODE_MIN = 8;
   const EDIT_CODE_MAX = 128;
   const HANDOFF_TIMEOUT_MS = 20000;
-  const UNLOCK_HASH_KEY = "bespoke-lead-ok";
-  const UNLOCK_CODE_KEY = "bespoke-lead-code";
   const REPO = "doclegg05/Curriculum-Employability-Skills";
   const HANDOFF_CONFIG_URL = "./handoff-config.json";
   let handoffApiBase = "";
@@ -88,8 +87,6 @@
     unspoken: "",
     /** Design brief answers. Browser draft only; the shared payload keeps the resulting choices. */
     ...Brief.DEFAULT_BRIEF,
-    /** Administrator-provisioned team access code. Saved on this computer only. */
-    editCode: "",
     previewView: "title"
   };
 
@@ -116,6 +113,7 @@
     /** "view" until init grants a lead session, or the lead unlocks a view link. */
     mode: "view",
     teamSession: null,
+    expiredDraft: null,
     cloudConflict: null,
     cloudBusy: false,
     skipNextLocalSave: false,
@@ -240,13 +238,10 @@
   }
 
   function forgetTeamSession() {
+    clearTimeout(submissionPollTimer);
     ui.teamSession = null;
+    ui.expiredDraft = null;
     ui.cloudConflict = null;
-    state.editCode = "";
-    try {
-      localStorage.removeItem(TEAM_SESSION_KEY);
-      localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
-    } catch { /* private mode */ }
   }
 
   function restoreTeamSession() {
@@ -254,24 +249,25 @@
       const saved = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
       if (!saved || typeof saved !== "object") return null;
       if (!findMeta(state.meta.lessons, saved.lessonId)) return null;
-      if (typeof saved.editCode !== "string" || saved.editCode.length < EDIT_CODE_MIN) return null;
+      if (Object.hasOwn(saved, "editCode") || !/^[0-9a-f]{64}$/.test(saved.sessionToken || "")) return null;
       ui.teamSession = saved;
-      state.editCode = saved.editCode;
       return saved;
     } catch { return null; }
   }
 
-  function installTeamSession(lessonId, editCode) {
-    const same = ui.teamSession && ui.teamSession.lessonId === lessonId && ui.teamSession.editCode === editCode;
-    ui.teamSession = same ? ui.teamSession : {
+  function installTeamSession(lessonId, sessionToken) {
+    clearTimeout(submissionPollTimer);
+    ui.expiredDraft = null;
+    // Each private link issues a fresh token. The saved revision and any
+    // unconfirmed mutation still belong to the same lesson.
+    ui.teamSession = ui.teamSession?.lessonId === lessonId ? { ...ui.teamSession, sessionToken } : {
       lessonId,
-      editCode,
+      sessionToken,
       revision: null,
       savedAt: null,
       baseSelectionKey: null,
       pendingSave: null
     };
-    state.editCode = editCode;
     persistTeamSession();
   }
 
@@ -1887,10 +1883,7 @@
       if (!prepareDraftReplacement()) return;
       applySelectionPayload(payload);
       ui.autosavePaused = Boolean(ui.teamSession);
-      if (!ui.teamSession) {
-        ui.mode = "edit";
-        state.editCode = "";
-      }
+      if (!ui.teamSession) ui.mode = "edit";
       state.step = stepIndex("review");
       ui.restoredFromLink = false;
       ui.editCodeHash = "";
@@ -2046,27 +2039,6 @@
     return { url: href, message: "Snapshot link copied. Copy a new link after changes. Choose Save for the next meeting." };
   }
 
-  function rememberUnlock(code) {
-    try {
-      sessionStorage.setItem(UNLOCK_HASH_KEY, ui.editCodeHash);
-      sessionStorage.setItem(UNLOCK_CODE_KEY, code);
-    } catch {
-      /* private mode */
-    }
-  }
-
-  async function rememberedLeadCode() {
-    try {
-      const hash = sessionStorage.getItem(UNLOCK_HASH_KEY) || "";
-      const code = sessionStorage.getItem(UNLOCK_CODE_KEY) || "";
-      if (!hash || !code || !hashesMatch(hash, ui.editCodeHash)) return "";
-      const check = await hashEditCode(code);
-      return hashesMatch(check, ui.editCodeHash) ? code : "";
-    } catch {
-      return "";
-    }
-  }
-
   async function tryUnlockLead() {
     const input = byId("leadCodeInput");
     const err = byId("leadCodeError");
@@ -2087,11 +2059,10 @@
       return;
     }
     if (!prepareDraftReplacement()) return;
-    state.editCode = code;
     ui.mode = "edit";
     history.replaceState(null, "", location.pathname + location.search);
     ui.restoreNote = "Editing this snapshot. Choose Save after changes; old view links do not update.";
-    rememberUnlock(code);
+    input.value = "";
     if (err) err.textContent = "";
     saveDraft();
     render();
@@ -2113,7 +2084,13 @@
       }
       const previousLesson = state.lessonId;
       restoreTeamSession();
-      installTeamSession(team.lessonId, team.editCode);
+      const opened = await handoffRequest("open", { ...team, startSession: true });
+      if (!opened.ok || !opened.sessionToken) {
+        ui.mode = "edit";
+        ui.restoreNote = opened.message || "Enter the team code in the current editor.";
+        return { team: false };
+      }
+      installTeamSession(team.lessonId, opened.sessionToken);
       ui.mode = "edit";
       if (lastSavedRaw && previousLesson !== team.lessonId) {
         keepRecoveryCopy();
@@ -2143,7 +2120,6 @@
         ui.restoreNote = "This link could not be opened. The design saved on this computer was left as it was.";
         return { team: false, snapshot: true };
       }
-      state.editCode = "";
       state.step = stepIndex("review");
       ui.restoredFromLink = true;
       return { team: false, snapshot: true };
@@ -2304,12 +2280,33 @@
     }
   }
 
+  function requestFreshSession() {
+    // Keep the draft's original baseline, never the expired credential. An
+    // in-flight History and Open can both receive the same refusal.
+    const {lessonId, sessionToken, revision, baseSelectionKey} = ui.teamSession;
+    ui.expiredDraft = {lessonId, revision, baseSelectionKey};
+    ui.teamSession = null;
+    ui.cloudConflict = null;
+    clearTimeout(autosaveTimer);
+    clearTimeout(submissionPollTimer);
+    try {
+      const stored = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY));
+      if (stored?.sessionToken === sessionToken) localStorage.removeItem(TEAM_SESSION_KEY);
+    } catch { /* Access is still cleared in this tab. */ }
+    byId("historyPanel").hidden = true;
+    byId("btnHistory").setAttribute("aria-expanded", "false");
+    byId("btnHistory").textContent = "Previous versions";
+    updateCloudChrome();
+    openOpenDialog();
+    byId("openError").textContent = "Your editing session ended. Enter your team code again. Your browser draft is still here.";
+  }
+
   async function handoffRequest(action, fields = {}) {
     if (!handoffApiBase) {
       return { ok: false, error: "setup", message: "Shared saving is not connected. Your browser draft and backup file still work." };
     }
     const body = { action };
-    for (const key of ["lessonId", "editCode", "selection", "expectedRevision", "mutationId", "revision", "submissionId", "runId"]) {
+    for (const key of ["lessonId", "editCode", "sessionToken", "startSession", "selection", "expectedRevision", "mutationId", "revision", "submissionId", "runId"]) {
       if (Object.hasOwn(fields, key)) body[key] = fields[key];
     }
     const controller = new AbortController();
@@ -2319,11 +2316,17 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: controller.signal
+        keepalive: action === "leave", signal: controller.signal
       });
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== "object") {
         return { ok: false, error: "store", message: "The shared store returned an unreadable response. Your browser draft is safe.", httpStatus: res.status };
+      }
+      if (data.error === "session" && action !== "leave" && fields.sessionToken && fields.lessonId === ui.teamSession?.lessonId &&
+          fields.sessionToken === ui.teamSession?.sessionToken) {
+        if (action === "send" && pendingSubmission()?.mutationId === fields.mutationId) storePendingSubmission(null);
+        requestFreshSession();
+        data.message = "Enter your team code again to continue.";
       }
       return { ...data, httpStatus: res.status };
     } catch (error) {
@@ -2375,9 +2378,19 @@
     });
   }
 
-  function keepRecoveryCopy() {
+  function keepRecoveryCopy(incoming = null) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
+      // A clean reopen must leave earlier work in the single recovery slot.
+      // Only compare the displayed draft when it still owns the browser copy.
+      if (incoming && isLeadSession() && !storageConflict && raw === lastSavedRaw) {
+        const key = currentSelectionKey();
+        const prior = ui.teamSession || ui.expiredDraft;
+        if (key === selectionKey(incoming)) return true;
+        // Another computer may have saved a newer version while we were away.
+        if (prior?.revision && prior.lessonId === incoming.lesson.id && key === prior.baseSelectionKey &&
+            localStorage.getItem(BACKUP_KEY)) return true;
+      }
       if (raw) localStorage.setItem(BACKUP_KEY, raw);
       return true;
     } catch {
@@ -2393,7 +2406,7 @@
     ui.cloudBusy = true;
     if (announce) fileNotice("Checking the latest shared design…");
     try {
-      const result = await handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode });
+      const result = await handoffRequest("open", { lessonId: session.lessonId, sessionToken: session.sessionToken });
       if (!result.ok) {
         fileNotice(result.message || "Could not open the shared design. Your browser draft is unchanged.");
         return false;
@@ -2405,7 +2418,9 @@
           return false;
         }
       }
-      const dirty = hasUnsavedTeamWork();
+      // An upgraded browser can have a draft but no usable prior session.
+      const matchesShared = !session.baseSelectionKey && result.selection && currentSelectionKey() === selectionKey(result.selection);
+      const dirty = hasUnsavedTeamWork() && !matchesShared;
       const remoteChanged = result.revision !== session.revision;
       if (dirty && !replace) {
         if (remoteChanged) {
@@ -2417,7 +2432,7 @@
         updateCloudChrome();
         return false;
       }
-      if (replace && !keepRecoveryCopy()) return false;
+      if (replace && !keepRecoveryCopy(result.selection)) return false;
       if (result.selection) applySelectionPayload(result.selection);
       else resetDesignForLesson(session.lessonId);
       state.lessonId = session.lessonId;
@@ -2488,7 +2503,7 @@
     try {
       const result = await handoffRequest("save", {
         lessonId: session.lessonId,
-        editCode: session.editCode,
+        sessionToken: session.sessionToken,
         selection: payload,
         expectedRevision: pending.expectedRevision,
         mutationId: pending.mutationId
@@ -2502,7 +2517,8 @@
           updateCloudChrome();
           return;
         }
-        if (auto) setSaveStatus("Automatic save will retry");
+        if (result.error === "session") setSaveStatus("Enter your team code again to save");
+        else if (auto) setSaveStatus("Automatic save will retry");
         else fileNotice(result.message || "Shared Save did not finish. Your browser draft is safe; try Save again.");
         return;
       }
@@ -2530,14 +2546,29 @@
   }
 
   function pendingSubmission() {
-    try { return JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE) || "null"); }
+    const lessonId = ui.teamSession?.lessonId;
+    if (!lessonId) return null;
+    try {
+      // Earlier versions kept one receipt for the whole browser.
+      const raw = localStorage.getItem(pendingKey(lessonId)) || localStorage.getItem(PENDING_SUBMISSION_STORAGE);
+      const pending = JSON.parse(raw);
+      if (pending?.lessonId !== lessonId) return null;
+      // An older open tab can rewrite a receipt after the initial cleanup.
+      delete pending.editCode;
+      return pending;
+    }
     catch { return null; }
   }
 
   function storePendingSubmission(value) {
+    const lessonId = ui.teamSession?.lessonId;
+    if (!lessonId || (value && value.lessonId !== lessonId)) return;
     try {
-      if (value) localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(value));
-      else localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
+      if (value) localStorage.setItem(pendingKey(lessonId), JSON.stringify(value));
+      else localStorage.removeItem(pendingKey(lessonId));
+      if (JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE))?.lessonId === lessonId) {
+        localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
+      }
     } catch { /* status stays visible for this page */ }
     updateCloudChrome();
   }
@@ -2548,12 +2579,15 @@
   }
 
   async function pollSubmission(receipt) {
+    const session = ui.teamSession;
+    if (!session || receipt.lessonId !== session.lessonId || !isLeadSession()) return;
     const result = await handoffRequest("status", {
-      lessonId: receipt.lessonId,
-      editCode: receipt.editCode,
+      lessonId: session.lessonId,
+      sessionToken: session.sessionToken,
       submissionId: receipt.submissionId,
       runId: receipt.runId
     });
+    if (session !== ui.teamSession || !isLeadSession()) return;
     if (!result.ok) {
       fileNotice(result.message || "Britt’s receipt could not be checked. We will check again when this page opens.");
       return;
@@ -2598,7 +2632,6 @@
     const pending = {
       stage: "request",
       lessonId: session.lessonId,
-      editCode: session.editCode,
       expectedRevision: session.revision,
       mutationId,
       selection: payload
@@ -2607,7 +2640,8 @@
     handoffBusy = true;
     fileNotice("Requesting Britt’s review…");
     try {
-      const result = await handoffRequest("send", pending);
+      const result = await handoffRequest("send", { ...pending, sessionToken: session.sessionToken });
+      if (session !== ui.teamSession || !isLeadSession()) return;
       if (!result.ok) {
         fileNotice(result.message || "The review request did not finish. Your saved design is safe; choose Send to Britt to retry.");
         return;
@@ -2615,7 +2649,6 @@
       const receipt = {
         stage: "receipt",
         lessonId: session.lessonId,
-        editCode: session.editCode,
         expectedRevision: session.revision,
         submissionId: result.submissionId,
         runId: result.runId || null
@@ -2624,6 +2657,9 @@
       if (result.status === "received") {
         storePendingSubmission(null);
         fileNotice(result.url ? "Britt received the review request. " + result.url : "Britt received the review request.");
+      } else if (result.status === "failed") {
+        storePendingSubmission({ ...receipt, stage: "failed" });
+        fileNotice(result.message || "The request was refused. Your saved design is safe.");
       } else {
         fileNotice("Britt’s review request is processing. This is not a receipt yet.");
         scheduleSubmissionPoll(receipt, 5000);
@@ -2684,8 +2720,8 @@
     ui.cloudBusy = true;
     if (err) err.textContent = "Checking private team access…";
     try {
-      const result = await handoffRequest("open", { lessonId, editCode });
-      if (!result.ok) {
+      const result = await handoffRequest("open", { lessonId, editCode, startSession: true });
+      if (!result.ok || !result.sessionToken) {
         if (err) err.textContent = result.message || "That private team access could not be opened. Check the lesson and code, then try again.";
         byId("openEditCode")?.focus();
         return;
@@ -2697,12 +2733,30 @@
           return;
         }
       }
-      if (!keepRecoveryCopy()) {
+      const prior = ui.expiredDraft;
+      if (prior?.lessonId === lessonId && state.lessonId === lessonId && isLeadSession() &&
+          currentSelectionKey() !== prior.baseSelectionKey) {
+        // Signing back in must not silently publish edits over a newer save.
+        installTeamSession(lessonId, result.sessionToken);
+        Object.assign(ui.teamSession, prior);
+        ui.autosavePaused = true;
+        if (prior.revision !== result.revision) ui.cloudConflict = {revision: result.revision, savedAt: result.savedAt};
+        else ui.teamSession.savedAt = result.savedAt;
+        persistTeamSession();
+        byId("openDialog").close();
+        render();
+        fileNotice(ui.cloudConflict
+          ? "A newer shared version exists. Download a backup of your browser changes before loading it."
+          : "Your browser changes are still here. Choose Save shared design to share them.");
+        await resumePendingSubmission();
+        return;
+      }
+      if (!keepRecoveryCopy(result.selection)) {
         if (err) err.textContent = "Could not keep a browser recovery copy. Download backup before opening another team.";
         return;
       }
 
-      installTeamSession(lessonId, editCode);
+      installTeamSession(lessonId, result.sessionToken);
       ui.mode = "edit";
       if (result.selection) applySelectionPayload(result.selection);
       else resetDesignForLesson(lessonId);
@@ -2727,6 +2781,7 @@
       fileNotice(result.selection
         ? "Opened the latest shared design."
         : "This team has no shared design yet. Start with the library choices, then Save shared design.");
+      await resumePendingSubmission();
     } finally {
       handoffBusy = false;
       ui.cloudBusy = false;
@@ -2751,9 +2806,10 @@
     if (trigger) trigger.textContent = "Hide previous versions";
     panel.textContent = "Loading previous versions…";
     const [result, latest] = await Promise.all([
-      handoffRequest("history", { lessonId: session.lessonId, editCode: session.editCode }),
-      handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode })
+      handoffRequest("history", { lessonId: session.lessonId, sessionToken: session.sessionToken }),
+      handoffRequest("open", { lessonId: session.lessonId, sessionToken: session.sessionToken })
     ]);
+    if (session !== ui.teamSession) return;
     if (!result.ok) {
       panel.textContent = result.message || "Previous versions could not be loaded.";
       return;
@@ -2777,7 +2833,7 @@
         const latestKey = latest.selection ? selectionKey(latest.selection) : session.baseSelectionKey;
         const opened = await handoffRequest("openRevision", {
           lessonId: session.lessonId,
-          editCode: session.editCode,
+          sessionToken: session.sessionToken,
           revision: item.revision
         });
         if (!opened.ok || !opened.selection) {
@@ -2856,6 +2912,9 @@
   }
 
   async function init() {
+    const {retireWizardCodes, wizardCodeWritten, clearBrowserEditors, revokeEditorSessions,
+      LEAVE_PROMPT, CODE_CLEANUP_WARNING} = await import("./team-session.mjs");
+    if (!retireWizardCodes(window)) ui.restoreNote = CODE_CLEANUP_WARNING;
     const [metaRes, libRes, themeRes] = await Promise.all([
       fetch(META_URL),
       fetch(LIBRARY_URL),
@@ -2897,19 +2956,31 @@
       else if (pending?.stage === "request") cloudSend();
       else fileNotice("There is no pending review request on this browser.");
     });
-    byId("btnLeaveSession").addEventListener("click", () => {
-      if (!confirm("Leave this team session on this browser? Save the shared design or download a backup first. Remembered access and local recovery copies will be removed.")) return;
+    byId("btnLeaveSession").addEventListener("click", async () => {
+      if (!confirm(LEAVE_PROMPT)) return;
+      const session = ui.teamSession;
+      ui.mode = "view";
+      clearTimeout(autosaveTimer);
       forgetTeamSession();
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(BACKUP_KEY);
-        sessionStorage.setItem("bespoke-left-session", "1");
-      } catch { /* reload still drops the in-memory credential */ }
+      const {cleared, sessions} = clearBrowserEditors(window, session);
+      try { sessionStorage.setItem("bespoke-left-session", "1"); } catch { /* Tab storage is unavailable. */ }
       ui.allowUnload = true;
+      syncAccessChrome();
+      lockViewControls();
+      byId("accessBanner").textContent = "Leaving this browser…";
+      const revoked = await revokeEditorSessions(sessions, handoffRequest);
+      if (!cleared) {
+        const warning = "Browser sign-out could not be confirmed. Clear this site's data and close all BeSpoke tabs before sharing this computer.";
+        byId("accessBanner").textContent = warning;
+        alert(warning);
+        return;
+      }
+      if (!revoked) alert("Server sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt.");
       location.reload();
     });
     byId("openCancel").addEventListener("click", () => byId("openDialog").close());
     byId("openDialog").addEventListener("close", () => {
+      byId("openEditCode").value = "";
       const opener = ui.dialogOpener;
       ui.dialogOpener = null;
       if (opener && opener.isConnected) opener.focus();
@@ -2943,6 +3014,15 @@
       event.returnValue = "";
     });
     window.addEventListener("storage", (event) => {
+      if (wizardCodeWritten(event) && !retireWizardCodes(window)) fileNotice(CODE_CLEANUP_WARNING);
+      if ((event.key === TEAM_SESSION_KEY || event.key === null) && !event.newValue && ui.teamSession) {
+        ui.allowUnload = true;
+        ui.teamSession = null;
+        ui.mode = "view";
+        try { sessionStorage.setItem("bespoke-left-session", "1"); } catch { /* Tab storage is unavailable. */ }
+        location.reload();
+        return;
+      }
       if ((event.key === STORAGE_KEY || event.key === null) && isLeadSession()) {
         storageConflict = true;
         setSaveStatus("Not saved — another tab changed this draft");
@@ -2974,12 +3054,6 @@
       if (confirm("Clear the design saved on this computer? A design you stored with Save stays until you Save a replacement.")) {
         try { localStorage.removeItem(STORAGE_KEY); }
         catch { fileNotice("Browser storage is unavailable. Choose Save before closing this page."); return; }
-        try {
-          sessionStorage.removeItem(UNLOCK_HASH_KEY);
-          sessionStorage.removeItem(UNLOCK_CODE_KEY);
-        } catch {
-          /* private mode */
-        }
         location.hash = "";
         ui.allowUnload = true;
         location.reload();

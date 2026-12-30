@@ -22,7 +22,7 @@ const kinds = ['title', 'divider', 'cards', 'video', 'activity'];
 const evidence = [], failures = [], errors = [], external = [], actions = [];
 const browser = await browserType.launch({ headless: true });
 let passed = 0;
-const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const design = async page => (await draft(page)).design;
 const rgb = id => `rgb(${[1, 3, 5].map(i => parseInt(catalog.palette.find(c => c.id === id).hex.slice(i, i + 2), 16)).join(', ')})`;
 const fontName = id => catalog.fonts.find(f => f.id === id).label;
@@ -39,7 +39,7 @@ async function scenario(name, run) {
     context.setDefaultTimeout(8000);
     await context.addInitScript(value => {
       window.__bespokeAutosave = { enabled: false };
-      if (value) localStorage.setItem('bespoke-draft-v2', JSON.stringify(value));
+      if (value) localStorage.setItem('bespoke-draft-v3', JSON.stringify(value));
     }, storedDraft);
     await context.route(/^https?:/, route => {
       if (new URL(route.request().url()).origin === server.baseUrl) return route.continue();
@@ -224,9 +224,9 @@ try {
       view.on('pageerror', error => errors.push(`team view link: ${error.message}`));
       // A browser draft already on this computer must stay untouched and unseen by the viewer.
       const seeded = JSON.stringify({ step: 0, lessonId: legacy.lesson.id, teamName: 'Seeded draft team', spokespersonName: 'Seeded Person', design: defaultDesign(catalog), changes: [], redo: [] });
-      const draftNow = page => page.evaluate(() => localStorage.getItem('bespoke-draft-v2'));
+      const draftNow = page => page.evaluate(() => localStorage.getItem('bespoke-draft-v3'));
       await view.goto(`${server.baseUrl}/bespoke/catalog.json`);
-      await view.evaluate(value => localStorage.setItem('bespoke-draft-v2', value), seeded);
+      await view.evaluate(value => localStorage.setItem('bespoke-draft-v3', value), seeded);
       await view.goto(`${server.baseUrl}/bespoke/#view=${legacy.lesson.id}.${LOCAL_PREVIEW_VIEW_CODE}`);
       await view.locator('body[data-access=view]').waitFor();
       await view.locator('#btnViewRefresh').waitFor();
@@ -254,7 +254,7 @@ try {
       await malformed.locator('#restoreNotice').filter({ hasText: 'incomplete or out of date' }).waitFor();
       assert.equal(await malformed.locator('body').getAttribute('data-access'), 'view', 'a malformed view link stays read-only');
       assert.equal((await malformed.locator('#accessBanner').innerText()).trim(), 'View only');
-      assert.equal(await malformed.evaluate(() => localStorage.getItem('bespoke-team-session-v2')), null, 'a malformed view link installs no editing session');
+      assert.equal(await malformed.evaluate(() => localStorage.getItem('bespoke-team-session-v3')), null, 'a malformed view link installs no editing session');
       assert.equal(await draftNow(malformed), seeded, 'a malformed view link leaves the browser draft byte-identical');
       await view.evaluate(hash => { location.hash = hash; }, snapshotHash());
       await view.locator('#accessBanner').filter({ hasText: 'This snapshot opens for viewing' }).waitFor();
@@ -289,8 +289,8 @@ try {
     await view.locator('body[data-access=view]').waitFor();
     await view.locator('#btnViewRefresh').waitFor();
     assert.match(await view.locator('#accessBanner').innerText(), /View only/);
-    assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-team-session-v2')), null, 'no editing session is stored');
-    // Loading any builder-style link normalizes the stored draft before the service says the code is view-only, so compare content, not bytes.
+    assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-team-session-v3')), null, 'no editing session is stored');
+    assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-draft-v3')), JSON.stringify(seeded), 'access is checked before touching the stored draft');
     const kept = await draft(view);
     assert.deepEqual([kept.teamName, kept.spokespersonName, kept.design], [seeded.teamName, seeded.spokespersonName, seeded.design], 'the browser draft keeps its own content');
   });
@@ -321,11 +321,11 @@ try {
     const view = await lead.context().newPage();
     await view.goto(`${server.baseUrl}/bespoke/${viewHash('goal-setting')}`);
     await view.locator('#btnViewRefresh').waitFor();
-    const before = await view.evaluate(() => localStorage.getItem('bespoke-draft-v2'));
+    const before = await view.evaluate(() => localStorage.getItem('bespoke-draft-v3'));
     await view.locator('#teamFileInput').setInputFiles({ name: 'other-lesson.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
     await view.locator('#fileStatus').filter({ hasText: /different lesson/ }).waitFor();
     assert.notEqual(await viewSession(view), null, 'the refused backup leaves the view session alone');
-    assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-draft-v2')), before, 'the refused backup leaves the browser draft alone');
+    assert.equal(await view.evaluate(() => localStorage.getItem('bespoke-draft-v3')), before, 'the refused backup leaves the browser draft alone');
   });
   await scenario('a color picked on one slide follows every slide unless Only this slide is on', async ({ makePage }) => {
     const page = await makePage();
@@ -419,8 +419,8 @@ try {
     assert.equal(await tab.locator('#openDialog').isVisible(), false, 'the dialog closes');
     assert.equal(await tab.locator('body').getAttribute('data-access'), 'view', 'a view code opens a team view, not an editing session');
     assert.match(await tab.locator('#accessBanner').innerText(), /^Money Management team · View only · Saved .+ · Built by Sample Instructor/);
-    assert.equal(await tab.evaluate(() => localStorage.getItem('bespoke-draft-v2')), null, 'no browser draft is written');
-    assert.equal(await tab.evaluate(() => localStorage.getItem('bespoke-team-session-v2')), null, 'no editing session is installed');
+    assert.equal(await tab.evaluate(() => localStorage.getItem('bespoke-draft-v3')), null, 'no browser draft is written');
+    assert.equal(await tab.evaluate(() => localStorage.getItem('bespoke-team-session-v3')), null, 'no editing session is installed');
     assert.equal(await tab.locator('#btnSave').isDisabled(), true);
     // A view lands on Send, whose controls sit in the showcase.
     assert.equal(await tab.locator('#stepPanel, #showcase').locator('input:enabled, select:enabled, textarea:enabled').count(), 0, 'no editing controls are enabled');

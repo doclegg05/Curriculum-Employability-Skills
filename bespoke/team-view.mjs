@@ -7,13 +7,25 @@ import { cardHighlights } from './choices-summary.mjs';
 import { renderSavedCard, renderBadge } from './saved-card.mjs';
 import { validTime } from './saved-session.mjs';
 import { convertToStandard } from './standard-conversion.mjs';
+import { forgetStored } from './team-session.mjs';
 
 export const VIEW_SESSION_KEY = 'bespoke-view-session';
+
+// Apply the same privacy boundary to a view response and an older snapshot.
+// Never mutate the editable copy that produced the view.
+export function viewSelection(selection) {
+  const {unspoken, legacySelection, ...shared} = selection;
+  if (!shared.team?.spokesperson) return shared;
+  const {email, ...spokesperson} = shared.team.spokesperson;
+  return {...shared, team: {...shared.team, spokesperson}};
+}
+
 // v, s and c carry a snapshot design; e is a retired edit link that opens read-only.
 const SNAPSHOT_KINDS = ['v', 's', 'c', 'e'];
 const NOTES = {
   incomplete: 'This team view link is incomplete or out of date. Ask your spokesperson for the current one.',
   retry: 'Could not open the team design. Try Refresh in a moment.',
+  stale: 'Could not refresh the design. This copy may be out of date. Try Refresh again in a moment.',
   unreadable: 'The team design could not be opened. Ask your spokesperson to save it again.',
   nothingSaved: "Your team has not saved a design yet. Check back after the builder's first save."
 };
@@ -41,10 +53,11 @@ export function viewLinkToOpen({ hash, startupTeam, startupView, stored }) {
 
 // Says only what the page learned: the team when the link named one, and the save and
 // builder only after an open that answered.
-export function viewBannerText({ lesson, savedAt, builder, opened }) {
+export function viewBannerText({ lesson, savedAt, builder, opened, hasSave = Boolean(savedAt) }) {
   const head = lesson ? `${lesson} team · View only` : 'View only';
   if (!opened) return head;
-  if (!savedAt) return `${head} · Nothing saved yet`;
+  if (!hasSave) return `${head} · Nothing saved yet`;
+  if (!validTime(savedAt)) return `${head} · Saved design · Built by ${builder}`;
   const saved = new Date(savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   return `${head} · Saved ${saved} · Built by ${builder}`;
 }
@@ -59,10 +72,11 @@ export function viewConverted(catalog, stored) {
 /**
  * host: { request(action, fields), apply(selection), parseLink(value), generation(),
  *   lessonTitle(id), builder(), enter(lessonId), land(), note(text), render(), storage,
- *   catalog(), design(), choices() }
+ *   catalog(), design(), choices(), closePreviews() }
  */
 export function createTeamView(host) {
   let session = null, label = null, button = null, dismissed = false;
+  let requestNumber = 0;
   // Read at click time: renderSavedCard keeps the first draw's handlers.
   const cardHandlers = {
     retry: () => refresh(),
@@ -76,42 +90,83 @@ export function createTeamView(host) {
   }
 
   function end() {
+    const hadView = Boolean(session?.code);
     session = null;
-    try { host.storage.removeItem(VIEW_SESSION_KEY); }
-    catch { /* Tab storage is blocked, so nothing was kept. */ }
+    try { return forgetStored(host.storage, VIEW_SESSION_KEY); }
+    catch { return !hadView; }
+  }
+
+  // A newer document in this tab may own the stored link. Discard only
+  // this page's access and invalidate any refresh that is still in flight.
+  function lock() {
+    session = {lessonId: '', value: '', code: '', savedAt: null, phase: 'none', opened: false, hasSave: false};
+    host.enter('');
+    host.note('Open your team view link again to see the latest saved design.');
+    host.render();
+  }
+
+  function refuse(current, message) {
+    end();
+    session = {lessonId: current.lessonId, value: '', code: '', savedAt: null, phase: 'none', opened: false, hasSave: false};
+    if (current.hasSave) host.enter(current.lessonId);
+    host.note(message);
+    return false;
+  }
+
+  function failed(current, message) {
+    dismissed = false;
+    session = {...current, phase: 'failed'};
+    host.note(current.hasSave ? NOTES.stale : message);
+    return false;
   }
 
   async function load(firstOpen, answer) {
     const current = session, generation = host.generation();
+    const request = ++requestNumber;
     const result = answer || await host.request('open', { lessonId: current.lessonId, editCode: current.code });
-    // A later open, a builder link or a snapshot replaced what this answer was for.
-    if (session !== current || host.generation() !== generation) return false;
+    // Two refreshes can target the same session and generation. Only the last
+    // request can apply or repaint, whatever order the replies arrive in.
+    if (request !== requestNumber || session !== current || host.generation() !== generation) return null;
     if (!result.ok) {
-      if (!current.opened) session = { ...current, phase: 'failed' };
-      host.note(result.error === 'code' && result.message ? result.message : NOTES.retry);
-      return false;
+      if (result.error === 'code' || result.httpStatus === 403 || result.httpStatus === 401) {
+        return refuse(current, result.error === 'code' && result.message ? result.message : NOTES.incomplete);
+      }
+      return failed(current, NOTES.retry);
+    }
+    if (result.access === 'edit') {
+      return refuse(current, 'This code is for editing. Ask your spokesperson for the team view link.');
     }
     if (result.selection) {
-      try { host.apply(result.selection); }
+      try { host.apply(viewSelection(result.selection)); }
       catch (error) {
         console.warn('Team view could not be opened', error);
-        if (!current.opened) session = { ...current, phase: 'failed' };
-        host.note(NOTES.unreadable);
-        return false;
+        return failed(current, NOTES.unreadable);
       }
     }
     let converted = false;
     try { converted = viewConverted(host.catalog?.(), result.selection); }
     catch (error) { console.warn('Team view could not check for updates', error); }
-    session = { ...current, savedAt: result.selection ? result.savedAt || null : null, opened: true, phase: 'ready', hasSave: Boolean(result.selection), converted };
-    host.note(result.selection ? '' : NOTES.nothingSaved);
-    if (firstOpen && result.selection) host.land();
+    const hasSave = Boolean(result.selection);
+    const changed = current.hasSave !== hasSave || current.revision !== result.revision;
+    if (changed) dismissed = false;
+    session = { ...current, savedAt: hasSave ? validTime(result.savedAt) : null, revision: result.revision,
+      opened: true, phase: 'ready', hasSave, converted };
+    if (firstOpen) {
+      try { host.storage.setItem(VIEW_SESSION_KEY, current.value); }
+      catch { /* The view still works for this page load. */ }
+    }
+    if (current.hasSave && !hasSave) host.enter(current.lessonId);
+    if (changed && hasSave && current.opened) host.closePreviews?.();
+    if (hasSave && !current.hasSave) host.land();
+    host.note(!hasSave ? NOTES.nothingSaved : firstOpen ? '' :
+      changed ? 'The saved design changed. Check the updated slides.' : 'This is still the latest saved design.');
     return true;
   }
 
   async function open(value, answer) {
     const link = host.parseLink(value);
-    session = { lessonId: link?.lessonId || String(value).split('.')[0], code: link?.editCode || '', savedAt: null, opened: false, phase: 'checking', hasSave: false, converted: false };
+    if (stored() !== value) end();
+    session = { value, lessonId: link?.lessonId || String(value).split('.')[0], code: link?.editCode || '', savedAt: null, opened: false, phase: 'checking', hasSave: false, converted: false };
     dismissed = false;
     host.enter(link?.lessonId || '');
     if (!link) {
@@ -119,15 +174,12 @@ export function createTeamView(host) {
       host.note(NOTES.incomplete);
       return false;
     }
-    try { host.storage.setItem(VIEW_SESSION_KEY, value); }
-    catch { /* The view still works for this page load. */ }
-    return load(true, answer);
+    return Boolean(await load(true, answer));
   }
 
   async function refresh() {
     if (!session?.code) return;
-    await load(!session.opened);
-    host.render();
+    if (await load(!session.opened) !== null) host.render();
   }
 
   // The banner is a live region: build it once, then change its text only when it differs.
@@ -143,12 +195,13 @@ export function createTeamView(host) {
       banner.dataset.kind = 'view';
       delete banner.dataset.viewText;
     }
-    const text = viewBannerText({ lesson: host.lessonTitle(session.lessonId), savedAt: session.savedAt, builder: host.builder(), opened: session.opened });
+    const text = viewBannerText({ lesson: host.lessonTitle(session.lessonId), savedAt: session.savedAt,
+      builder: host.builder(), opened: session.opened && session.phase !== 'failed', hasSave: session.hasSave });
     if (banner.dataset.viewText !== text) {
       label.data = text + ' ';
       banner.dataset.viewText = text;
     }
-    button.hidden = !session.code;
+    button.hidden = !session.code || session.phase === 'checking';
     banner.hidden = false;
   }
 
@@ -170,5 +223,6 @@ export function createTeamView(host) {
     if (badgeButton) renderBadge(badgeButton, null, null);
   }
 
-  return { status, drawCard, converted: () => Boolean(session?.converted), active: () => Boolean(session), stored, end, open, refresh, draw };
+  const remembered = () => Boolean(session?.code && session.value === stored());
+  return { status, drawCard, converted: () => Boolean(session?.converted), active: () => Boolean(session), stored, remembered, end, lock, open, refresh, draw };
 }
