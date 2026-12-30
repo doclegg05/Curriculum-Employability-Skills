@@ -6,12 +6,14 @@ construction. Teachers can choose a layout preset or continue their current look
 both write the same cumulative design. Independent role colors, heading/body fonts and component
 choices must survive every save and artifact boundary.
 
-## December 29, 2026 candidate for instructor review
+## December 30, 2026 candidate for instructor review
 
 The December 15 hosted rehearsal confirmed a synthetic Save, independent
 reopen and matching proposal receipt after service renewal. It predates this
-candidate. The changes here require a **Pages release** after approval. The
-Netlify function, Spoke Signals workflow and selection formats are unchanged.
+candidate. Release the **Netlify service and Pages editor together** in a
+coordinated window after approval. The service now uses site-wide Netlify
+Blobs for edit sessions and review reservations. It refuses code-only writes
+from older editors. The Spoke Signals workflow and selection formats are unchanged.
 Local browser tests use fictional teams and intercepted requests. They cannot
 establish hosted delivery for this revision.
 
@@ -28,8 +30,16 @@ read-only redaction and recovery after an interruption. Restore a backup
 or previous version, verify that the shared save stays unchanged until Save,
 then send once. Match the receipt and check the chosen option, alternative
 and all five slide types in the actual review package. A second device must
-never send while delivery is uncertain. The service can start two workflows
-if independent clients send the same revision before either job is visible.
+never send while delivery is uncertain. For the controlled administrator test,
+send the same synthetic design simultaneously from independent devices.
+Confirm one workflow and one matching proposal. Test Leave with an old tab
+still open. Its Save must be refused and fresh entry must require the code.
+Already displayed material can remain visible. Close every tab before handoff.
+
+An editing session lasts up to 12 hours. A fresh code entry is required
+after an upgrade or expiration. Keep the prior tab open until any unsaved
+work has been backed up. If server sign-out cannot be confirmed, close every
+tab and notify Britt. See [coordination and recovery](auto-handoff-setup.md#sessions-and-review-recovery).
 
 ## Earlier deployments
 

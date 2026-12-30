@@ -5,11 +5,13 @@ choices and a cumulative preview. It configures reusable title, chapter-divider,
 text-box, video and activity designs with sample copy. It does not write curriculum,
 build a complete deck, or publish lessons.
 
-**December 29, 2026 release candidate.** The earlier hosted rehearsal on
+**December 30, 2026 release candidate.** The earlier hosted rehearsal on
 December 15 confirmed Save, an independent reopen and a matching review receipt
-after service renewal. This revision changes the Pages client and guide. It
-still needs review, a Pages release and fresh hosted checks with two devices.
-The service, workflow and shared selection format are unchanged.
+after service renewal. This revision changes the Pages client, guide and Netlify
+service. The service now issues revocable 12-hour sessions and reserves a
+review before dispatch. Release the compatible service and editor together
+after approval, then repeat hosted checks with two devices. The workflow and
+shared selection format are unchanged.
 See the [handoff](../docs/bespoke/builder-handoff.md) for the release boundary.
 
 ## Name the team, pick a look, make it yours, send
@@ -208,7 +210,10 @@ an older copy on screen. Reopen the view link if prompted after browser navigati
 The view leaves out email, review notes and archived wizard designs. After checking
 the save and any pending review, use **Leave session** and close all tabs on a
 shared computer. This clears remembered access, drafts and pending checks in
-that browser. Shared work remains saved. A snapshot link made by the
+that browser and ends the current editing session on the server. Other devices
+can still edit. If sign-out cannot be confirmed, close all tabs and tell Britt.
+Older tabs can still display loaded material. Enter the code again after an
+upgrade or session expiration. Shared work remains saved. A snapshot link made by the
 original wizard still opens read-only, does not follow later saves, and can
 contain readable sample text and contact details. Review proposals are public
 repository artifacts; use work contact details and non-sensitive sample copy.
@@ -257,6 +262,7 @@ Local testing does not establish online multi-device or hosted delivery acceptan
 | `bespoke/selection-v2.schema.json` | Closed generated schema for the complete v2 selection |
 | `bespoke/lesson-fingerprints.json` | Measurements and evidence from six actual reference lessons |
 | `bespoke/similarity.mjs` | Advisory exact-choice comparison with explicit unknowns |
+| `netlify/functions/_shared/coordination.mjs` | Session verification and conditional review reservations in Netlify Blobs |
 | `netlify/functions/_shared/selection.mjs` | v1/v2 service authority; the existing handler retains access/revision/receipt protection |
 | `scripts/bespoke-model-bridge.mjs` | Node bridge sharing that authority and model with Python proposal tools |
 | `bespoke/selection.schema.json`, `bespoke/legacy.html` | Preserved v1 schema and original wizard |
@@ -285,7 +291,7 @@ a deployment or change production configuration.
 node scripts/test-bespoke-simple-workflow.mjs
 node scripts/generate-selection-v2-schema.mjs --check
 python3 -m unittest discover -s scripts -p 'test_bespoke*.py' -v
-node --test scripts/test-bespoke-handoff.mjs scripts/test-bespoke-v2-contracts.mjs scripts/test-bespoke-dev-server.mjs
+node --test scripts/test-bespoke-coordination.mjs scripts/test-bespoke-handoff.mjs scripts/test-bespoke-v2-contracts.mjs scripts/test-bespoke-dev-server.mjs
 bash scripts/quality.sh
 ```
 
