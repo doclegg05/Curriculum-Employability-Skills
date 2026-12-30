@@ -243,6 +243,55 @@ try {
   await first.waitForTimeout(50);
   const validSessionBefore = await first.evaluate(() => localStorage.getItem("bespoke-team-session-v1"));
   const validDraftBefore = await first.evaluate(() => localStorage.getItem("bespoke-draft-v1"));
+  const upgradeContext = await newContext({ reducedMotion:"reduce" });
+  const upgrade = await upgradeContext.newPage();
+  await upgrade.addInitScript(({session, draft, code}) => {
+    const prior = JSON.parse(session);
+    delete prior.sessionToken;
+    localStorage.setItem("bespoke-team-session-v1", JSON.stringify({...prior, editCode:code}));
+    const saved = {...JSON.parse(draft), editCode:code};
+    localStorage.setItem("bespoke-draft-v1", JSON.stringify(saved));
+    localStorage.setItem("bespoke-previous-draft-v1", JSON.stringify({...saved, teamName:"Earlier local choices"}));
+  }, {session:validSessionBefore, draft:validDraftBefore, code:accessCode});
+  const beforeUpgrade = apiActions.length;
+  await ready(upgrade);
+  assert.equal(apiActions.length, beforeUpgrade, "a retired credential cannot sign in automatically");
+  const cleaned = await upgrade.evaluate(code => ({
+    sessionGone:localStorage.getItem("bespoke-team-session-v1") === null,
+    codeGone:!JSON.stringify(localStorage).includes(code),
+    draft:JSON.parse(localStorage.getItem("bespoke-draft-v1")).teamName,
+    backup:JSON.parse(localStorage.getItem("bespoke-previous-draft-v1")).teamName
+  }), accessCode);
+  assert.deepEqual(cleaned, {sessionGone:true, codeGone:true, draft:"First shared version", backup:"Earlier local choices"});
+  await upgrade.close();
+  async function reopenLink(context) {
+    const page = await ready(await context.newPage(), teamUrl);
+    await page.locator("#fileStatus").filter({hasText:/Opened the latest|unsaved changes|newer shared version/i}).waitFor();
+    return page;
+  }
+  const upgraded = await reopenLink(upgradeContext);
+  assert.match(await upgraded.locator("#fileStatus").textContent(), /Opened the latest/);
+  assert.ok(await upgraded.evaluate(code => !JSON.stringify(localStorage).includes(code), accessCode));
+  await upgradeContext.close();
+  ok("upgrading removes reusable team codes from session, draft and recovery records without losing choices");
+
+  const linkContext = await newContext({ reducedMotion:"reduce", storageState:await firstContext.storageState() });
+  const linked = await reopenLink(linkContext);
+  const refreshed = await linked.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")));
+  assert.ok(refreshed.sessionToken !== JSON.parse(validSessionBefore).sessionToken);
+  assert.equal(refreshed.revision, github.writes[0].sha);
+  assert.ok(await linked.locator("#btnLoadLatest").isHidden());
+  await saveShared(linked);
+  assert.equal(github.writes.length, 1, "saving the unchanged design makes no new revision");
+  await setTeamName(linked, "Local changes before reopening");
+  await linked.close();
+  const linkedDirty = await reopenLink(linkContext);
+  assert.match(await linkedDirty.locator("#fileStatus").textContent(), /unsaved changes/i);
+  await gotoTeam(linkedDirty);
+  assert.equal(await linkedDirty.locator("#teamName").inputValue(), "Local changes before reopening");
+  await linkedDirty.close();
+  ok("a fresh token from the same team link preserves the saved baseline and unshared edits");
+
   await first.evaluate(() => {
     const select = document.querySelector("#openLesson");
     select.add(new Option("Money Management", "money-management", true, true));
@@ -389,6 +438,13 @@ try {
 
   await first.locator("#teamName").fill("Newer remote version");
   await saveShared(first);
+  const linkedConflict = await reopenLink(linkContext);
+  assert.match(await linkedConflict.locator("#fileStatus").textContent(), /newer shared version/i);
+  await gotoTeam(linkedConflict);
+  assert.equal(await linkedConflict.locator("#teamName").inputValue(), "Local changes before reopening");
+  assert.ok(await linkedConflict.locator("#btnLoadLatest").isVisible());
+  await linkContext.close();
+  ok("the same team link still detects a genuinely newer save and protects local changes");
   await second.locator("#teamName").fill("Stale local version");
   await second.locator("#btnSave").click();
   await second.locator("#fileStatus").filter({ hasText:"newer shared version" }).waitFor();
