@@ -727,20 +727,43 @@ try {
     assert.equal(await page.locator('#btnSave').isDisabled(), true);
   });
 
-  await scenario('a remembered session past its deadline cannot restore the editor on reload', {}, async (context, calls, open) => {
-    const page = await open(TEAM_LINK);
-    await saved(page);
-    await page.evaluate(key => {
-      const session = JSON.parse(localStorage.getItem(key));
-      localStorage.setItem(key, JSON.stringify({...session, expiresAt: Date.now()-1000}));
-    }, SESSION_KEY);
-    calls.length = 0;
-    await page.reload();
-    await page.locator('#openDialog[open]').waitFor();
-    assert.equal(await stored(page, SESSION_KEY), null);
-    assert.equal(await page.locator('#teamName').inputValue(), '');
-    assert.equal(calls.length, 0);
-  });
+  for (const edited of [false, true]) {
+    const work = edited ? 'new local edits' : 'earlier work set aside';
+    await scenario('expired access locks the editor and re-entry preserves ' + work, {}, async (context, calls, open) => {
+      const page = await open(TEAM_LINK);
+      await saved(page);
+      await page.locator('#teamName').fill(work);
+      if (!edited) {
+        // Open backup sets the unshared changes aside and puts the saved design back on screen.
+        await page.locator('#teamFileInput').setInputFiles({
+          name: 'shared.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(sharedSelection))
+        });
+        await page.locator('#fileStatus').filter({hasText: 'Opened shared.json'}).waitFor();
+      }
+      const previous = await stored(page, PREVIOUS);
+      await page.evaluate(key => {
+        const session = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key, JSON.stringify({...session, expiresAt: Date.now()-1000}));
+      }, SESSION_KEY);
+      calls.length = 0;
+      await page.reload();
+      await page.locator('#openDialog[open]').waitFor();
+      assert.equal(await stored(page, SESSION_KEY), null);
+      assert.equal(await page.locator('#teamName').inputValue(), '');
+      assert.equal(calls.length, 0);
+      await page.locator('#openEditCode').fill(EDIT);
+      await page.locator('#openConfirm').click();
+      await saved(page);
+      assert.equal((await stored(page, DRAFT)).teamName, sharedSelection.team.name);
+      assert.equal((await stored(page, PREVIOUS))?.teamName, work);
+      if (!edited) assert.deepEqual(await stored(page, PREVIOUS), previous);
+      assert.deepEqual(calls.map(call => call.action), ['open']);
+      await clickMenuItem(page, '#btnRecoverDraft');
+      await page.waitForFunction(name => document.querySelector('#teamName')?.value === name, work);
+      assert.equal((await stored(page, DRAFT)).autosavePaused, true);
+      assert.ok(calls.every(call => call.action === 'open'));
+    });
+  }
 
   await scenario('Leave clears remembered access even if the browser refuses removeItem', {}, async (context, calls, open) => {
     const page = await open(TEAM_LINK);

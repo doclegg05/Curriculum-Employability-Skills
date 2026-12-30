@@ -223,6 +223,18 @@ async function assertPanelControlReachable(page, selector, minPanelHeight) {
 }
 
 try {
+  const clearContext = await newContext({ reducedMotion:"reduce" });
+  const fresh = await ready(await clearContext.newPage());
+  await setTeamName(fresh, "Local draft to clear");
+  await fresh.waitForFunction(() => JSON.parse(localStorage.getItem("bespoke-draft-v1"))?.teamName === "Local draft to clear");
+  await fresh.locator(".more-menu summary").click();
+  await Promise.all([fresh.waitForEvent("load"), fresh.locator("#btnClear").click()]);
+  await gotoTeam(fresh);
+  assert.equal(await fresh.locator("#teamName").inputValue(), "");
+  assert.equal(github.writes.length, 0);
+  await clearContext.close();
+  ok("Clear draft starts over locally without writing to the shared design");
+
   const firstContext = await newContext({
     viewport:{width:1280,height:900},
     reducedMotion:"reduce",
@@ -406,8 +418,7 @@ try {
   await gotoTeam(manual);
   assert.equal(await manual.locator("#lessonSelect").isDisabled(), true);
   const writesBeforeExpiry = github.writes.length;
-  await manual.locator("#teamName").fill("Unshared work during expiry");
-  for (const control of ["#btnSave", "#btnHistory", "#btnOpen"]) {
+  async function renewAccess(control, expectedName) {
     const token = await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken);
     const revoked = await handleRequest(new Request(apiBase, {method:"POST", body:JSON.stringify({
       action:"leave", lessonId:"money-management", sessionToken:token
@@ -417,14 +428,33 @@ try {
     await manual.locator("#openDialog").waitFor({timeout:4000});
     assert.match(await manual.locator("#openError").textContent(), /team code/i);
     assert.equal(await manual.evaluate(() => localStorage.getItem("bespoke-team-session-v1")), null);
-    assert.match(await manual.evaluate(() => localStorage.getItem("bespoke-draft-v1")), /Unshared work during expiry/);
+    assert.equal(await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-draft-v1")).teamName), expectedName);
     await manual.locator("#openEditCode").fill(accessCode);
     await manual.locator("#openConfirm").click();
     await manual.locator("#openDialog").waitFor({state:"hidden"});
     await gotoTeam(manual);
-    assert.equal(await manual.locator("#teamName").inputValue(), "Unshared work during expiry");
+    assert.equal(await manual.locator("#teamName").inputValue(), expectedName);
     assert.notEqual(await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken), token);
   }
+  const earlier = await manual.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem("bespoke-draft-v1"));
+    const copy = JSON.stringify({...draft, teamName:"Earlier local work"});
+    localStorage.setItem("bespoke-previous-draft-v1", copy);
+    return copy;
+  });
+  const recovery = () => manual.evaluate(() => localStorage.getItem("bespoke-previous-draft-v1"));
+  await renewAccess("#btnOpen", "First shared version");
+  assert.equal(await recovery(), earlier);
+  await manual.reload();
+  await manual.locator("#fileStatus").filter({hasText:"Opened the latest shared design"}).waitFor();
+  assert.equal(await recovery(), earlier);
+  ok("re-entering the code and reloading a shared design preserve the previous browser draft");
+
+  await setTeamName(manual, "Unshared work during expiry");
+  for (const control of ["#btnSave", "#btnHistory", "#btnOpen"]) {
+    await renewAccess(control, "Unshared work during expiry");
+  }
+  assert.equal(await recovery(), earlier);
   assert.equal(github.writes.length, writesBeforeExpiry);
   ok("an ended session prompts for access on Save, History and Open without losing or publishing browser changes");
   await Promise.all([manual.waitForEvent("load"), manual.locator("#btnLeaveSession").click()]);

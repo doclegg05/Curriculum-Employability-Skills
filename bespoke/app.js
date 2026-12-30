@@ -2409,9 +2409,13 @@
     });
   }
 
-  function keepRecoveryCopy() {
+  function keepRecoveryCopy(incoming = null) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
+      // A clean reopen must leave earlier work in the single recovery slot.
+      // Only compare the displayed draft when it still owns the browser copy.
+      if (incoming && isLeadSession() && !storageConflict && raw === lastSavedRaw &&
+          currentSelectionKey() === selectionKey(incoming)) return true;
       if (raw) localStorage.setItem(BACKUP_KEY, raw);
       return true;
     } catch {
@@ -2453,7 +2457,7 @@
         updateCloudChrome();
         return false;
       }
-      if (replace && !keepRecoveryCopy()) return false;
+      if (replace && !keepRecoveryCopy(result.selection)) return false;
       if (result.selection) applySelectionPayload(result.selection);
       else resetDesignForLesson(session.lessonId);
       state.lessonId = session.lessonId;
@@ -2769,7 +2773,7 @@
         await resumePendingSubmission();
         return;
       }
-      if (!keepRecoveryCopy()) {
+      if (!keepRecoveryCopy(result.selection)) {
         if (err) err.textContent = "Could not keep a browser recovery copy. Download backup before opening another team.";
         return;
       }
@@ -3064,12 +3068,6 @@
       if (confirm("Clear the design saved on this computer? A design you stored with Save stays until you Save a replacement.")) {
         try { localStorage.removeItem(STORAGE_KEY); }
         catch { fileNotice("Browser storage is unavailable. Choose Save before closing this page."); return; }
-        try {
-          sessionStorage.removeItem(UNLOCK_HASH_KEY);
-          sessionStorage.removeItem(UNLOCK_CODE_KEY);
-        } catch {
-          /* private mode */
-        }
         location.hash = "";
         ui.allowUnload = true;
         location.reload();

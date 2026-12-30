@@ -2231,7 +2231,12 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (differentLesson && ui.lessonChosen) {
         return blocked("You entered details for a different lesson. Choose Cancel and check the lesson and team details before opening this team.");
       }
-      const protect = !keepWork && (priorWork || hasUnsavedTeamWork() || storageConflict);
+      // Expiry removes the session's baseline. Compare all editable choices
+      // without timestamps or key order before using the only recovery slot.
+      const alreadyShared = priorWork && result.selection?.schema === "bespoke-selection/v2" &&
+        designKey(state.design) === designKey(result.selection.design) &&
+        reviewDetailsKey(buildSelectionPayload()) === reviewDetailsKey(result.selection);
+      const protect = !keepWork && ((priorWork && !alreadyShared) || hasUnsavedTeamWork() || storageConflict);
       const recovery = protect ? keepRecoveryCopy() : "empty";
       if (!recovery) {
         return blocked("The browser cannot keep another recovery copy. Choose Cancel, then save your changes or download a backup before opening another team.");
