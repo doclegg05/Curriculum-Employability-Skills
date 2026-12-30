@@ -311,6 +311,42 @@ try {
   await shortContext.close();
   ok("an 8-character team code opens when typed in lowercase with a space");
 
+  const switchContext = await newContext({ reducedMotion:"reduce" });
+  const switching = await switchContext.newPage();
+  await switching.clock.install();
+  await switching.addInitScript(() => {
+    localStorage.setItem("bespoke-pending-submission-v1", JSON.stringify({
+      lessonId:"money-management", stage:"receipt", submissionId:"2026-12-01-0000000000000000", runId:81
+    }));
+  });
+  await ready(switching, teamUrl);
+  const processing = switching.locator("#fileStatus").filter({hasText:"request is processing"});
+  await processing.waitFor();
+  const checks = () => apiActions.filter(action => action === "status").length;
+  const previousChecks = checks();
+  async function switchLesson(id, code) {
+    await switching.evaluate(lesson => {
+      const select = document.querySelector("#openLesson");
+      select.replaceChildren(new Option(lesson, lesson, true, true));
+      document.querySelector("#openDialog").showModal();
+    }, id);
+    await switching.locator("#openEditCode").fill(code);
+    await switching.locator("#openConfirm").click();
+    await switching.locator("#openDialog").waitFor({state:"hidden"});
+  }
+  await switchLesson("goal-setting", "K7QX-M3PD");
+  await switching.clock.fastForward(11000);
+  await switching.locator("#btnOpen").click({timeout:3000});
+  await switching.locator("#fileStatus").filter({hasText:"no shared design yet"}).waitFor({timeout:3000});
+  assert.equal(checks(), previousChecks, "a timer cannot check a receipt with a different team's token");
+  assert.ok(await switching.locator("#btnCheckStatus").isHidden());
+  assert.equal(await switching.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1"))?.lessonId), "goal-setting");
+  await switchLesson("money-management", accessCode);
+  await processing.waitFor();
+  assert.equal(checks(), previousChecks + 1);
+  await switchContext.close();
+  ok("switching teams parks a pending receipt and checks it again only with the original team");
+
   const manualContext = await newContext({ reducedMotion:"reduce" });
   const manual = await ready(await manualContext.newPage());
   await manual.locator("#btnOpen").click();

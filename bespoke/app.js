@@ -5,6 +5,7 @@
   const BACKUP_KEY = "bespoke-previous-draft-v1";
   const TEAM_SESSION_KEY = "bespoke-team-session-v1";
   const PENDING_SUBMISSION_STORAGE = "bespoke-pending-submission-v1";
+  const pendingKey = lessonId => PENDING_SUBMISSION_STORAGE + ":" + lessonId;
   const MAX_FILE_BYTES = 256000;
   let lastSavedRaw = null;
   let storageConflict = false;
@@ -241,6 +242,7 @@
   }
 
   function forgetTeamSession() {
+    clearTimeout(submissionPollTimer);
     ui.teamSession = null;
     ui.expiredDraft = null;
     ui.cloudConflict = null;
@@ -248,6 +250,7 @@
     try {
       localStorage.removeItem(TEAM_SESSION_KEY);
       localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
+      for (const lesson of state.meta.lessons) localStorage.removeItem(pendingKey(lesson.id));
     } catch { /* private mode */ }
   }
 
@@ -264,6 +267,7 @@
   }
 
   function installTeamSession(lessonId, sessionToken) {
+    clearTimeout(submissionPollTimer);
     ui.expiredDraft = null;
     const same = ui.teamSession && ui.teamSession.lessonId === lessonId && ui.teamSession.sessionToken === sessionToken;
     ui.teamSession = same ? ui.teamSession : {
@@ -2356,7 +2360,7 @@
       if (!data || typeof data !== "object") {
         return { ok: false, error: "store", message: "The shared store returned an unreadable response. Your browser draft is safe.", httpStatus: res.status };
       }
-      if (data.error === "session" && action !== "leave" && fields.sessionToken &&
+      if (data.error === "session" && action !== "leave" && fields.sessionToken && fields.lessonId === ui.teamSession?.lessonId &&
           fields.sessionToken === ui.teamSession?.sessionToken) {
         if (action === "send" && pendingSubmission()?.mutationId === fields.mutationId) storePendingSubmission(null);
         requestFreshSession();
@@ -2568,14 +2572,26 @@
   }
 
   function pendingSubmission() {
-    try { return JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE) || "null"); }
+    const lessonId = ui.teamSession?.lessonId;
+    if (!lessonId) return null;
+    try {
+      // Earlier versions kept one receipt for the whole browser.
+      const raw = localStorage.getItem(pendingKey(lessonId)) || localStorage.getItem(PENDING_SUBMISSION_STORAGE);
+      const pending = JSON.parse(raw);
+      return pending?.lessonId === lessonId ? pending : null;
+    }
     catch { return null; }
   }
 
   function storePendingSubmission(value) {
+    const lessonId = ui.teamSession?.lessonId;
+    if (!lessonId || (value && value.lessonId !== lessonId)) return;
     try {
-      if (value) localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(value));
-      else localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
+      if (value) localStorage.setItem(pendingKey(lessonId), JSON.stringify(value));
+      else localStorage.removeItem(pendingKey(lessonId));
+      if (JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE))?.lessonId === lessonId) {
+        localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
+      }
     } catch { /* status stays visible for this page */ }
     updateCloudChrome();
   }
@@ -2586,12 +2602,15 @@
   }
 
   async function pollSubmission(receipt) {
+    const session = ui.teamSession;
+    if (!session || receipt.lessonId !== session.lessonId || !isLeadSession()) return;
     const result = await handoffRequest("status", {
-      lessonId: receipt.lessonId,
-      sessionToken: ui.teamSession?.sessionToken,
+      lessonId: session.lessonId,
+      sessionToken: session.sessionToken,
       submissionId: receipt.submissionId,
       runId: receipt.runId
     });
+    if (session !== ui.teamSession || !isLeadSession()) return;
     if (!result.ok) {
       fileNotice(result.message || "Britt’s receipt could not be checked. We will check again when this page opens.");
       return;
@@ -2645,6 +2664,7 @@
     fileNotice("Requesting Britt’s review…");
     try {
       const result = await handoffRequest("send", { ...pending, sessionToken: session.sessionToken });
+      if (session !== ui.teamSession || !isLeadSession()) return;
       if (!result.ok) {
         fileNotice(result.message || "The review request did not finish. Your saved design is safe; choose Send to Britt to retry.");
         return;

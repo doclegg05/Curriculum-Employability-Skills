@@ -276,7 +276,10 @@ listings and lost acknowledgements. A confirmed failed job or an explicit
 dispatch refusal permits one replacement using the prior record’s version.
 Check workflow access before retrying a refused request. Timeouts and
 uncertain replies keep the reservation. A changed design has its own receipt.
-Storage failure stops dispatch.
+Storage failure stops dispatch. A status check can also find that an
+interrupted Send never made a reservation. Only offer another Send after
+checking for a proposal and workflow run and confirming the reservation
+is still absent. Checking status never dispatches a job.
 
 If a session ends, enter the team code again in the same tab. A Send refused
 for an ended session can be tried again after sign-in. If the session ended

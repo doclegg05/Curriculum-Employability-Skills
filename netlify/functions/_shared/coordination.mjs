@@ -41,10 +41,19 @@ const refused = submissionId => ({ submissionId, status: 'failed',
 // replace a newer attempt. A missing run or a lost reply does not release a claim.
 export async function review({ store, github, lessonId, receipt, runId, selection, status, authorized }) {
   const key = 'reviews/' + lessonId + '/' + receipt;
-  const prior = await store.getWithMetadata(key, { type: 'json', consistency: 'strong' });
+  const reservation = () => store.getWithMetadata(key, { type: 'json', consistency: 'strong' });
+  const prior = await reservation();
   const claim = prior?.data;
   let observed = await status(github, lessonId, receipt, claim?.runId || runId);
   if (observed.status === 'received') return observed;
+  if (!selection && prior === null && !runId && !observed.runId && observed.status === 'processing') {
+    // The request may have stopped before it reached the service. A concurrent
+    // Send could also have reserved it while we were looking up the workflow.
+    const current = await reservation();
+    if (current !== null) return pending(receipt, current?.data?.runId);
+    return { submissionId: receipt, status: 'failed', reason: 'unreserved',
+      message: 'No review request was found for this saved design. Choose Send to Britt to try again.' };
+  }
   if (prior) {
     if (!prior.etag || !claim?.attempt) throw new Error('Invalid review reservation');
     // A retry may still see the failed run it replaced. Never treat it as
@@ -71,7 +80,7 @@ export async function review({ store, github, lessonId, receipt, runId, selectio
     // so they can retry, without deleting a newer reservation or its run ID.
     let etag = won.etag;
     if (!etag) {
-      const current = await store.getWithMetadata(key, { type: 'json', consistency: 'strong' });
+      const current = await reservation();
       if (current?.data?.attempt !== record.attempt) return pending(receipt);
       etag = current.etag;
     }

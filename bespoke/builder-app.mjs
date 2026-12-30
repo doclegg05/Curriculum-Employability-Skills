@@ -1912,7 +1912,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       rememberReceipt(result, receipt);
       return;
     }
-    storePendingSubmission({ ...receipt, stage: "failed" });
+    // Only a matching status response with no reservation, job or proposal
+    // can retire a request that never started. A retry needs a fresh click.
+    storePendingSubmission(result.reason === "unreserved" ? null : { ...receipt, stage: "failed" });
     actionNotice(result.message || "The review request failed. Your saved design is unchanged; try Send to Britt again.");
   }
 
@@ -2060,6 +2062,17 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return;
     }
     if (!activeSubmission()) return;
+    // Another tab writes its claim before starting the request. Give that
+    // request its normal timeout before a missing reservation can retire it.
+    const age = Date.now() - pending.sentAt;
+    if (pending.stage === "request" && pending.detailsKey && age >= 0 && age < HANDOFF_TIMEOUT_MS) {
+      pendingNotice("Waiting for the Send request to finish before checking its receipt…");
+      clearTimeout(submissionPollTimer);
+      submissionPollTimer = window.setTimeout(() => {
+        if (stillChecking(pending, session)) resumePendingSubmission();
+      }, HANDOFF_TIMEOUT_MS - age);
+      return;
+    }
     pendingNotice("Checking Britt’s pending review receipt…");
     // Older browsers stored an interrupted request without a receipt ID. Resolve
     // it from that exact save, even if a newer version has since been opened.

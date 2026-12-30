@@ -59,6 +59,37 @@ test('F79 simultaneous independent sessions, delayed job listing, restart and ch
   for (const secret of [a,b,editCode,changed.unspoken]) assert.ok(!JSON.stringify([...entries]).includes(secret));
 });
 
+test('F79 an interrupted draft read leaves no reservation and permits a deliberate retry', async () => {
+  const {send, github, status, jobs, a, b} = await fixture();
+  const read = github.readDraft;
+  github.readDraft = async () => { throw new Error('read unavailable'); };
+  assert.equal((await send()).body.error, 'store');
+  github.readDraft = read;
+  const missing = (await status()).body;
+  assert.equal(missing.status, 'failed');
+  assert.equal(missing.reason, 'unreserved');
+  assert.equal(missing.submissionId, submissionId(selection));
+  assert.equal(jobs.length, 0);
+  await Promise.all([send(a), send(b)]);
+  assert.deepEqual(jobs, [missing.submissionId]);
+  assert.equal((await status()).body.status, 'processing');
+});
+
+test('F79 a known run or a reservation made during the status lookup stays pending', async () => {
+  const {call, a, github, send, jobs, status} = await fixture();
+  const known = await call({action:'status', sessionToken:a, submissionId:submissionId(selection), runId:81});
+  assert.equal(known.body.status, 'processing');
+  const find = github.findRun;
+  github.findRun = async () => {
+    github.findRun = find;
+    await send();
+    return null;
+  };
+  assert.equal((await status()).body.status, 'processing');
+  await send();
+  assert.equal(jobs.length, 1);
+});
+
 test('F79 lost dispatch reply and interrupted claimant never release an uncertain attempt', async () => {
   const {send,jobs,github,status} = await fixture();
   github.dispatchSpokeSignal = async () => { jobs.push('lost'); throw new Error('lost acknowledgement'); };

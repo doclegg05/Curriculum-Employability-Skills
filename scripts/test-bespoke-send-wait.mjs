@@ -86,6 +86,64 @@ const dialog = page => page.locator('#sendWaitDialog');
 const send = page => page.locator('#btnSendToBritt').click();
 
 try {
+  {
+    const held = hold('Send before the service reserves it');
+    let checks = 0;
+    await scenario('a second tab cannot retire a Send still on its way to the service', {
+      send: async () => { await held.wait(); return received(); },
+      status: () => {
+        checks++;
+        return {json:{ok:true, submissionId:receipt, status:'failed', reason:'unreserved'}};
+      }
+    }, async page => {
+      const other = await page.context().newPage();
+      await other.goto(page.url());
+      await other.locator('#saveBadge').filter({hasText:/^Saved$/}).waitFor();
+      try {
+        await send(page);
+        await held.arrived;
+        await other.locator('#btnCheckStatus').click();
+        await other.locator('#fileStatus').filter({hasText:/waiting for the send/i}).waitFor({timeout:3000});
+        assert.equal(checks, 0);
+        assert.ok(await other.locator('#btnSend').isDisabled());
+        assert.equal(await other.evaluate(key => JSON.parse(localStorage.getItem(key)).stage, pendingStorage), 'request');
+      } finally { held.release(); }
+      await page.locator('#sentHeading').waitFor();
+      await other.locator('#btnCheckStatus').waitFor({state:'hidden'});
+    });
+  }
+  for (const interruption of ['offline', 'draft read failed']) {
+    const calls = [];
+    await scenario(`a confirmed missing reservation unlocks Send after ${interruption}`, {
+      send: () => {
+        calls.push('send');
+        if (calls.length > 1) return received();
+        return interruption === 'offline' ? null : {status:502, json:{ok:false, error:'store'}};
+      },
+      status: body => {
+        calls.push(body.submissionId);
+        return {json:{ok:true, submissionId:receipt, status:'failed', reason:'unreserved',
+          message:'No review request was found. Choose Send to Britt to try again.'}};
+      }
+    }, async page => {
+      await send(page);
+      if (interruption === 'offline') {
+        await page.locator('#fileStatus').filter({hasText:/could not confirm.*receipt/i}).waitFor();
+        await page.locator('#btnCheckStatus').click();
+      } else {
+        await page.locator('#sendFeedback').filter({hasText:/could not finish/i}).waitFor();
+        await send(page);
+      }
+      await page.locator('#sendFeedback').filter({hasText:/No review request/}).waitFor();
+      assert.deepEqual(calls, ['send', receipt], 'the status check never submits');
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), pendingStorage), null);
+      assert.ok(await page.locator('#btnCheckStatus').isHidden());
+      assert.ok(await page.locator('#btnSendToBritt').isEnabled());
+      await send(page);
+      await page.locator('#sentHeading').waitFor();
+      assert.deepEqual(calls, ['send', receipt, 'send']);
+    });
+  }
   const expired = {status: 403, json: {ok: false, error: 'session', message: 'Enter your team code again.'}};
   async function signInAgain(page) {
     await page.locator('#openDialog').waitFor();
