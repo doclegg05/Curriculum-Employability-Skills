@@ -116,6 +116,7 @@
     /** "view" until init grants a lead session, or the lead unlocks a view link. */
     mode: "view",
     teamSession: null,
+    expiredDraft: null,
     cloudConflict: null,
     cloudBusy: false,
     skipNextLocalSave: false,
@@ -241,6 +242,7 @@
 
   function forgetTeamSession() {
     ui.teamSession = null;
+    ui.expiredDraft = null;
     ui.cloudConflict = null;
     state.editCode = "";
     try {
@@ -262,6 +264,7 @@
   }
 
   function installTeamSession(lessonId, sessionToken) {
+    ui.expiredDraft = null;
     const same = ui.teamSession && ui.teamSession.lessonId === lessonId && ui.teamSession.sessionToken === sessionToken;
     ui.teamSession = same ? ui.teamSession : {
       lessonId,
@@ -2310,6 +2313,28 @@
     }
   }
 
+  function requestFreshSession() {
+    // Keep the draft's original baseline, never the expired credential. An
+    // in-flight History and Open can both receive the same refusal.
+    const {lessonId, sessionToken, revision, baseSelectionKey} = ui.teamSession;
+    ui.expiredDraft = {lessonId, revision, baseSelectionKey};
+    ui.teamSession = null;
+    ui.cloudConflict = null;
+    state.editCode = "";
+    clearTimeout(autosaveTimer);
+    clearTimeout(submissionPollTimer);
+    try {
+      const stored = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY));
+      if (stored?.sessionToken === sessionToken) localStorage.removeItem(TEAM_SESSION_KEY);
+    } catch { /* Access is still cleared in this tab. */ }
+    byId("historyPanel").hidden = true;
+    byId("btnHistory").setAttribute("aria-expanded", "false");
+    byId("btnHistory").textContent = "Previous versions";
+    updateCloudChrome();
+    openOpenDialog();
+    byId("openError").textContent = "Your editing session ended. Enter your team code again. Your browser draft is still here.";
+  }
+
   async function handoffRequest(action, fields = {}) {
     if (!handoffApiBase) {
       return { ok: false, error: "setup", message: "Shared saving is not connected. Your browser draft and backup file still work." };
@@ -2330,6 +2355,12 @@
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== "object") {
         return { ok: false, error: "store", message: "The shared store returned an unreadable response. Your browser draft is safe.", httpStatus: res.status };
+      }
+      if (data.error === "session" && action !== "leave" && fields.sessionToken &&
+          fields.sessionToken === ui.teamSession?.sessionToken) {
+        if (action === "send" && pendingSubmission()?.mutationId === fields.mutationId) storePendingSubmission(null);
+        requestFreshSession();
+        data.message = "Enter your team code again to continue.";
       }
       return { ...data, httpStatus: res.status };
     } catch (error) {
@@ -2508,7 +2539,8 @@
           updateCloudChrome();
           return;
         }
-        if (auto) setSaveStatus("Automatic save will retry");
+        if (result.error === "session") setSaveStatus("Enter your team code again to save");
+        else if (auto) setSaveStatus("Automatic save will retry");
         else fileNotice(result.message || "Shared Save did not finish. Your browser draft is safe; try Save again.");
         return;
       }
@@ -2628,6 +2660,9 @@
       if (result.status === "received") {
         storePendingSubmission(null);
         fileNotice(result.url ? "Britt received the review request. " + result.url : "Britt received the review request.");
+      } else if (result.status === "failed") {
+        storePendingSubmission({ ...receipt, stage: "failed" });
+        fileNotice(result.message || "The request was refused. Your saved design is safe.");
       } else {
         fileNotice("Britt’s review request is processing. This is not a receipt yet.");
         scheduleSubmissionPoll(receipt, 5000);
@@ -2701,6 +2736,24 @@
           return;
         }
       }
+      const prior = ui.expiredDraft;
+      if (prior?.lessonId === lessonId && state.lessonId === lessonId && isLeadSession() &&
+          currentSelectionKey() !== prior.baseSelectionKey) {
+        // Signing back in must not silently publish edits over a newer save.
+        installTeamSession(lessonId, result.sessionToken);
+        Object.assign(ui.teamSession, prior);
+        ui.autosavePaused = true;
+        if (prior.revision !== result.revision) ui.cloudConflict = {revision: result.revision, savedAt: result.savedAt};
+        else ui.teamSession.savedAt = result.savedAt;
+        persistTeamSession();
+        byId("openDialog").close();
+        render();
+        fileNotice(ui.cloudConflict
+          ? "A newer shared version exists. Download a backup of your browser changes before loading it."
+          : "Your browser changes are still here. Choose Save shared design to share them.");
+        await resumePendingSubmission();
+        return;
+      }
       if (!keepRecoveryCopy()) {
         if (err) err.textContent = "Could not keep a browser recovery copy. Download backup before opening another team.";
         return;
@@ -2731,6 +2784,7 @@
       fileNotice(result.selection
         ? "Opened the latest shared design."
         : "This team has no shared design yet. Start with the library choices, then Save shared design.");
+      await resumePendingSubmission();
     } finally {
       handoffBusy = false;
       ui.cloudBusy = false;
@@ -2758,6 +2812,7 @@
       handoffRequest("history", { lessonId: session.lessonId, sessionToken: session.sessionToken }),
       handoffRequest("open", { lessonId: session.lessonId, sessionToken: session.sessionToken })
     ]);
+    if (session !== ui.teamSession) return;
     if (!result.ok) {
       panel.textContent = result.message || "Previous versions could not be loaded.";
       return;

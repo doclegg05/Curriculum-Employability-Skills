@@ -656,6 +656,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         banner.textContent = ui.ended === "leaving" ? "Leaving this team session…" :
           ui.ended === "offline" ? "Sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt." :
           ui.ended === "storage" ? "This tab is locked. Check your browser settings before sharing the computer." :
+          ui.ended === "expired" ? "Your editing session ended. Enter your team code again to continue." :
           "This session ended in another tab. Choose Open team design in More actions to enter your code again.";
         banner.dataset.kind = "ended";
         banner.hidden = false;
@@ -1071,6 +1072,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   // Keep only the access mode and an opaque visit identifier here. The
   // link belongs in sessionStorage only after access has been granted.
   function guardViewEntry() {
+    // An expired editor should reload at the private draft's code prompt.
+    if (ui.ended === "expired" && !teamView.active()) return;
     const mode = teamView.remembered() ? "linked" : "locked";
     if (history.state?.bespokeView !== mode || history.state.bespokeVisit !== viewVisit) {
       history.replaceState({bespokeView: mode, bespokeVisit: viewVisit}, "");
@@ -1325,6 +1328,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (!data || typeof data !== "object" || (data.ok === true && !res.ok)) {
         return { ok: false, error: "unreadable", message: serviceNotice(SERVICE_UNREADABLE), httpStatus: res.status };
       }
+      if (data.error === "session" && action === "send") discardRefusedSend(fields);
       if (data.error === "session" && action !== "leave" && fields.sessionToken &&
           ui.teamSession?.sessionToken === fields.sessionToken && currentTeam()) {
         if (hasUnsavedTeamWork()) suspendedDraft = {lessonId: state.lessonId, raw: serializeDraft()};
@@ -1332,8 +1336,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         ++linkVersion;
         ++draftGeneration;
         ui.ended = "expired";
-        enterView();
-        openOpenDialog(data.message || "Enter your team code again.");
+        enterView(fields.lessonId);
+        ui.lessonChosen = true;
+        openOpenDialog("Your editing session ended. Enter your team code again to continue.");
       }
       // An outage reads in plain words and says when to tell Britt; every other answer keeps the service's text.
       if (data.ok === true && (action === "open" || action === "openRevision")) {
@@ -1754,6 +1759,22 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     // A deliberate retry of a failed run can have the same submission ID.
     return currentTeam(session) && active && active.submissionId === receipt.submissionId &&
       active.mutationId === receipt.mutationId && active.sentAt === receipt.sentAt;
+  }
+
+  // A session refusal on Send precedes dispatch. A refusal on Status says
+  // nothing about delivery. Never discard another tab's newer request.
+  function discardRefusedSend({lessonId, mutationId}) {
+    const matches = value => mutationId && value?.lessonId === lessonId && value.mutationId === mutationId;
+    if (matches(unsavedChecks.get(lessonId))) unsavedChecks.delete(lessonId);
+    if (matches(pagePending)) {
+      pagePending = null;
+      pendingInMemory = false;
+    }
+    try {
+      if (matches(JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE)))) {
+        forgetStored(localStorage, PENDING_SUBMISSION_STORAGE);
+      }
+    } catch { /* Storage may be unavailable. */ }
   }
 
   function storePendingSubmission(value) {

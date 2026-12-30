@@ -320,8 +320,29 @@ try {
   await manual.locator("#fileStatus").filter({ hasText:"Opened the latest shared design" }).waitFor();
   await gotoTeam(manual);
   assert.equal(await manual.locator("#lessonSelect").isDisabled(), true);
-  await manual.locator("#btnLeaveSession").click();
-  await manual.waitForLoadState("load");
+  const writesBeforeExpiry = github.writes.length;
+  await manual.locator("#teamName").fill("Unshared work during expiry");
+  for (const control of ["#btnSave", "#btnHistory", "#btnOpen"]) {
+    const token = await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken);
+    const revoked = await handleRequest(new Request(apiBase, {method:"POST", body:JSON.stringify({
+      action:"leave", lessonId:"money-management", sessionToken:token
+    })}), env, {github, store});
+    assert.equal(revoked.status, 200);
+    await manual.locator(control).click();
+    await manual.locator("#openDialog").waitFor({timeout:4000});
+    assert.match(await manual.locator("#openError").textContent(), /team code/i);
+    assert.equal(await manual.evaluate(() => localStorage.getItem("bespoke-team-session-v1")), null);
+    assert.match(await manual.evaluate(() => localStorage.getItem("bespoke-draft-v1")), /Unshared work during expiry/);
+    await manual.locator("#openEditCode").fill(accessCode);
+    await manual.locator("#openConfirm").click();
+    await manual.locator("#openDialog").waitFor({state:"hidden"});
+    await gotoTeam(manual);
+    assert.equal(await manual.locator("#teamName").inputValue(), "Unshared work during expiry");
+    assert.notEqual(await manual.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).sessionToken), token);
+  }
+  assert.equal(github.writes.length, writesBeforeExpiry);
+  ok("an ended session prompts for access on Save, History and Open without losing or publishing browser changes");
+  await Promise.all([manual.waitForEvent("load"), manual.locator("#btnLeaveSession").click()]);
   assert.deepEqual(await manual.evaluate(() => ({
     session:localStorage.getItem("bespoke-team-session-v1"),
     draft:localStorage.getItem("bespoke-draft-v1"),

@@ -272,9 +272,15 @@ One spokesperson sends once. For an uncertain reply use **Check review
 status** and keep that tab open. Only a validated matching proposal is a
 receipt. The service conditionally creates one reservation per lesson and
 canonical submission. The reservation survives cold starts, delayed job
-listings and lost acknowledgements. A confirmed failed job permits one
-replacement using the prior record’s version. A changed design has its own
-receipt. Storage failure stops dispatch.
+listings and lost acknowledgements. A confirmed failed job or an explicit
+dispatch refusal permits one replacement using the prior record’s version.
+Check workflow access before retrying a refused request. Timeouts and
+uncertain replies keep the reservation. A changed design has its own receipt.
+Storage failure stops dispatch.
+
+If a session ends, enter the team code again in the same tab. A Send refused
+for an ended session can be tried again after sign-in. If the session ended
+while checking an earlier submission, check the existing receipt first.
 
 If processing persists, ask Britt to reconcile the receipt. Check the matching
 proposal, package and workflow history together, including failed and queued

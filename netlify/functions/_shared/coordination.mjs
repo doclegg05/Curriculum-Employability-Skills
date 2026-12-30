@@ -34,6 +34,8 @@ export async function revokeSession(store, lesson, token) {
 }
 
 const pending = (submissionId, runId) => ({ submissionId, status: 'processing', ...(runId ? {runId} : {}) });
+const refused = submissionId => ({ submissionId, status: 'failed',
+  message: 'The review service refused the request. Your saved design is safe. Ask Britt to check access before sending again.' });
 
 // Snapshot the reservation BEFORE checking GitHub. A stale observer can never
 // replace a newer attempt. A missing run or a lost reply does not release a claim.
@@ -41,25 +43,42 @@ export async function review({ store, github, lessonId, receipt, runId, selectio
   const key = 'reviews/' + lessonId + '/' + receipt;
   const prior = await store.getWithMetadata(key, { type: 'json', consistency: 'strong' });
   const claim = prior?.data;
-  const observed = await status(github, lessonId, receipt, claim?.runId || runId);
+  let observed = await status(github, lessonId, receipt, claim?.runId || runId);
   if (observed.status === 'received') return observed;
   if (prior) {
     if (!prior.etag || !claim?.attempt) throw new Error('Invalid review reservation');
     // A retry may still see the failed run it replaced. Never treat it as
     // evidence that the replacement failed or dispatch a third job.
     if (!observed.runId || observed.runId <= claim.after || (claim.runId && observed.runId < claim.runId)) {
-      return pending(receipt, claim.runId);
+      if (claim.rejected !== true) return pending(receipt, claim.runId);
+      observed = refused(receipt);
     }
   }
   if (!selection || (observed.runId && observed.status !== 'failed')) return observed;
   if (!await authorized()) return null;
-  const record = { attempt: randomUUID(), after: observed.runId || 0, started: Date.now() };
+  const record = { attempt: randomUUID(), after: observed.runId || claim?.after || 0, started: Date.now() };
   const condition = prior ? { onlyIfMatch: prior.etag } : { onlyIfNew: true };
   const won = await store.setJSON(key, record, condition);
   if (won.modified !== true) return pending(receipt);
   // Record exactly which run belongs to this attempt. The reservation must
   // survive a timeout, malformed acknowledgement or failed metadata write.
-  const run = await github.dispatchSpokeSignal(JSON.stringify(selection), lessonId, receipt);
+  let run;
+  try {
+    run = await github.dispatchSpokeSignal(JSON.stringify(selection), lessonId, receipt);
+  } catch (error) {
+    if (error.ambiguous || !(error.status >= 400 && error.status < 500) || error.status === 408) throw error;
+    // Peers may already be polling this attempt. Mark only our version failed
+    // so they can retry, without deleting a newer reservation or its run ID.
+    let etag = won.etag;
+    if (!etag) {
+      const current = await store.getWithMetadata(key, { type: 'json', consistency: 'strong' });
+      if (current?.data?.attempt !== record.attempt) return pending(receipt);
+      etag = current.etag;
+    }
+    if (!etag) throw error;
+    const updated = await store.setJSON(key, { ...record, rejected: true }, { onlyIfMatch: etag });
+    return updated.modified === true ? refused(receipt) : pending(receipt);
+  }
   if (won.etag && run?.id) {
     await store.setJSON(key, { ...record, runId: run.id }, { onlyIfMatch: won.etag });
   }

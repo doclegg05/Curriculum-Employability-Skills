@@ -76,6 +76,63 @@ test('F79 lost dispatch reply and interrupted claimant never release an uncertai
   assert.equal((await status()).body.status,'received');
 });
 
+test('F79 a refused dispatch is visible to peers and one deliberate retry can replace it', async () => {
+  for (const statusCode of [401, 403, 404, 422, 429]) {
+    const {send, status, github, jobs, a, b} = await fixture();
+    const dispatch = github.dispatchSpokeSignal;
+    github.dispatchSpokeSignal = async () => { throw Object.assign(new Error('refused'), {status: statusCode}); };
+    const refused = await send();
+    assert.equal(refused.body.status, 'failed', String(statusCode));
+    assert.equal(refused.body.submissionId, submissionId(selection));
+    assert.equal((await status()).body.status, 'failed');
+    github.dispatchSpokeSignal = dispatch;
+    await Promise.all([send(a), send(b), send(a)]);
+    assert.deepEqual(jobs, [submissionId(selection)]);
+    assert.equal((await status()).body.runId, 101);
+    github.run = {id:101, status:'completed', conclusion:'failure'};
+    github.dispatchSpokeSignal = async () => { throw Object.assign(new Error('refused again'), {status: statusCode}); };
+    assert.equal((await send()).body.status, 'failed');
+    github.dispatchSpokeSignal = dispatch;
+    await Promise.all([send(a), send(b)]);
+    assert.equal((await status()).body.runId, 102);
+    assert.equal(jobs.length, 2);
+  }
+});
+
+test('F79 a late refusal cannot overwrite a newer attempt, even without a write ETag', async () => {
+  for (const missingETag of [false, true]) {
+    const {send, status, github, entries, a, revision} = await fixture();
+    const store = memoryStore(entries);
+    if (missingETag) {
+      const write = store.setJSON;
+      store.setJSON = async (...args) => ({modified: (await write(...args)).modified});
+    }
+    github.dispatchSpokeSignal = async (_, lesson, receipt) => {
+      const key = 'reviews/' + lesson + '/' + receipt;
+      const newer = {attempt: randomUUID(), after: 101, runId: 102};
+      await store.setJSON(key, newer, {onlyIfMatch: entries.get(key).etag});
+      throw Object.assign(new Error('late refusal'), {status:403});
+    };
+    assert.equal((await send(a, selection, revision, {store})).body.status, 'processing');
+    assert.equal((await status()).body.runId, 102);
+  }
+});
+
+test('F79 uncertain dispatch errors keep the reservation even after a retry', async () => {
+  for (const error of [{status:408}, {status:503}, {status:403, ambiguous:true}]) {
+    const {send, status, github} = await fixture();
+    let attempts = 0;
+    github.dispatchSpokeSignal = async () => {
+      attempts++;
+      throw Object.assign(new Error('unconfirmed'), error);
+    };
+    assert.equal((await send()).status, 502);
+    assert.equal((await status()).body.status, 'processing');
+    assert.equal((await send()).body.status, 'processing');
+    assert.equal(attempts, 1);
+  }
+});
+
 test('F79 a confirmed failed run admits one retry even when the failed listing lingers', async () => {
   const {send,status,github,jobs} = await fixture();
   await send();

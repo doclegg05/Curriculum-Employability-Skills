@@ -26,7 +26,8 @@ const POLL_WAIT = {timeout: 9000};
 const server = await createDevServer({port: 0});
 
 async function storeReply(body, replies) {
-  if (body.action === 'open') return {json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-30T14:00:00Z', selection}};
+  if (body.action === 'open') return {json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-30T14:00:00Z', selection,
+    ...(body.startSession ? {sessionToken: 'c'.repeat(64), ownerId: 'b'.repeat(64)} : {})}};
   if ((body.action === 'history' || body.action === 'openRevision') && replies[body.action]) return replies[body.action](body);
   if (body.action === 'save' && replies.save) {
     const reply = await replies.save(body);
@@ -49,6 +50,8 @@ async function scenario(name, replies, run) {
   try {
     await context.addInitScript(() => {
       window.__bespokeAutosave = {enabled: false};
+      if (localStorage.getItem('test-seeded')) return;
+      localStorage.setItem('test-seeded', '1');
       if (!localStorage.getItem('bespoke-team-session-v3')) localStorage.setItem('bespoke-team-session-v3', JSON.stringify({lessonId: 'money-management', sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64), revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
     });
     await context.route('**/*', async route => {
@@ -83,6 +86,67 @@ const dialog = page => page.locator('#sendWaitDialog');
 const send = page => page.locator('#btnSendToBritt').click();
 
 try {
+  const expired = {status: 403, json: {ok: false, error: 'session', message: 'Enter your team code again.'}};
+  async function signInAgain(page) {
+    await page.locator('#openDialog').waitFor();
+    await page.locator('#openLesson').selectOption('money-management');
+    await page.locator('#openEditCode').fill('TEST-2468');
+    await page.locator('#openConfirm').click();
+    await page.locator('#openDialog').waitFor({state: 'hidden'});
+  }
+  {
+    let attempts = 0, checks = 0;
+    await scenario('a Send refused for expiry unlocks after reload and code entry', {
+      send: () => ++attempts === 1 ? expired : received(),
+      status: () => { checks++; return processing(); }
+    }, async page => {
+      await send(page);
+      await page.locator('#openDialog').waitFor();
+      assert.equal(await page.evaluate(key => localStorage.getItem(key), pendingStorage), null);
+      assert.match(await page.locator('#accessBanner').textContent(), /session (expired|ended).*code/i);
+      assert.doesNotMatch(await page.locator('#accessBanner').textContent(), /another tab/i);
+      assert.ok(!await page.evaluate(() => history.state?.bespokeView));
+      await page.reload();
+      await signInAgain(page);
+      await page.locator('#stage-review').click();
+      await page.locator('#coordinatorAgree').check();
+      await send(page);
+      await page.locator('#sentHeading').waitFor();
+      assert.deepEqual([attempts, checks], [2, 0]);
+    });
+  }
+  {
+    let attempts = 0, checks = 0;
+    await scenario('expiry while checking an accepted Send preserves its receipt across sign-in', {
+      send: () => { attempts++; return processing(); },
+      status: () => ++checks === 1 ? expired : received()
+    }, async page => {
+      await send(page);
+      await page.locator('#fileStatus').filter({hasText: /processing/}).waitFor();
+      await page.locator('#sendWaitOk').click();
+      await page.locator('#btnCheckStatus').click();
+      await page.locator('#openDialog').waitFor();
+      assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).submissionId, pendingStorage), receipt);
+      await signInAgain(page);
+      await page.waitForFunction(key => !localStorage.getItem(key), pendingStorage);
+      assert.deepEqual([attempts, checks], [1, 2]);
+    });
+  }
+  {
+    let attempts = 0;
+    await scenario('an explicit dispatch refusal ends the wait and permits one new Send', {
+      send: () => ++attempts === 1
+        ? {json: {ok: true, status: 'failed', submissionId: receipt, message: 'The review service refused the request.'}}
+        : received()
+    }, async page => {
+      await send(page);
+      await page.locator('#sendFeedback').filter({hasText: /refused/}).waitFor();
+      assert.equal(await dialog(page).isVisible(), false);
+      await send(page);
+      await page.locator('#sentHeading').waitFor();
+      assert.equal(attempts, 2);
+    });
+  }
   let release;
   const held = new Promise(resolve => { release = resolve; });
   await scenario('the pop-up opens on the click and says the click worked, then OK closes it while sending continues', {
