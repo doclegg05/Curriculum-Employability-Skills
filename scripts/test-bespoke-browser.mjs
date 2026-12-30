@@ -488,14 +488,20 @@ try {
   ok("a view snapshot is not replaced by the remembered team session at startup");
 
   const timeoutContext = await newContext({ reducedMotion:"reduce" });
-  await timeoutContext.addInitScript(() => {
-    const nativeSetTimeout = window.setTimeout.bind(window);
-    window.setTimeout = (callback, delay, ...args) => nativeSetTimeout(callback, delay === 20000 ? 80 : delay, ...args);
-  });
   const timeoutPage = await ready(await timeoutContext.newPage(), teamUrl);
   await timeoutPage.locator("#fileStatus").filter({ hasText:"Opened the latest shared design" }).waitFor();
   await setTeamName(timeoutPage, "Stalled request version");
   const writesBeforeTimeout = github.writes.length;
+  // Shorten only the deliberately stalled Save. Opening the session and
+  // retrying the mutation both need the normal service timeout under load.
+  await timeoutPage.evaluate(() => {
+    const nativeSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 20000) return nativeSetTimeout(callback, delay, ...args);
+      window.setTimeout = nativeSetTimeout;
+      return nativeSetTimeout(callback, 500, ...args);
+    };
+  });
   await timeoutPage.locator("#btnSave").click();
   await timeoutPage.locator("#fileStatus").filter({ hasText:"took too long" }).waitFor({ timeout:3000 });
   const timedOutMutation = await timeoutPage.evaluate(() => JSON.parse(localStorage.getItem("bespoke-team-session-v1")).pendingSave.mutationId);
