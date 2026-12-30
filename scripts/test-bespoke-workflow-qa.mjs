@@ -40,7 +40,7 @@ async function ready(page) {
   await page.locator('#localPreviewNotice').waitFor({ state: 'visible' });
   await page.locator('#btnSave').filter({hasText:'Save test design'}).waitFor({state:'attached'});
 }
-const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const design = async page => (await draft(page)).design;
 const go = builderDestination;
 async function team(page) {
@@ -164,7 +164,7 @@ try {
     await first.locator('#fileStatus').filter({ hasText: 'A newer shared version exists' }).waitFor();
     await first.locator('#savedUseSaved').click();
     await first.locator('#toast').filter({ hasText: 'Opened the latest shared design.' }).waitFor();
-    const recovery = await first.evaluate(() => JSON.parse(localStorage.getItem('bespoke-previous-draft-v2')));
+    const recovery = await first.evaluate(() => JSON.parse(localStorage.getItem('bespoke-previous-draft-v3')));
     assert.deepEqual(recovery.design, firstDesign, 'Recovery must retain the design being replaced in this tab, not a different tab’s storage.');
     assert.deepEqual(await design(first), (await api(server)).selection.design);
     if (!await first.locator('#btnRecoverDraft').isVisible()) await first.locator('.more-menu > summary').click();
@@ -172,12 +172,12 @@ try {
     assert.deepEqual(await design(first), firstDesign, 'The saved recovery remains usable through the actual Restore action and reload.');
   });
 
-  for (const blocked of ['bespoke-draft-v2', 'bespoke-previous-draft-v2']) {
+  for (const blocked of ['bespoke-draft-v3', 'bespoke-previous-draft-v3']) {
     await scenario(`a failed recovery write to ${blocked} keeps both drafts`, async ({makePage}) => {
       const page = await makePage(); await team(page); await save(page);
       await clickMenuItem(page, '#btnClear');
       await page.locator('#teamName').fill('Still on screen');
-      const copies = () => page.evaluate(() => ['bespoke-draft-v2', 'bespoke-previous-draft-v2'].map(key => localStorage.getItem(key)));
+      const copies = () => page.evaluate(() => ['bespoke-draft-v3', 'bespoke-previous-draft-v3'].map(key => localStorage.getItem(key)));
       const before = await copies();
       assert.notEqual(before[0], before[1]);
       await page.evaluate(key => {
@@ -371,7 +371,7 @@ try {
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        if (key === 'bespoke-previous-draft-v2') throw new DOMException('Full', 'QuotaExceededError');
+        if (key === 'bespoke-previous-draft-v3') throw new DOMException('Full', 'QuotaExceededError');
         return write.call(this, key, value);
       };
     });

@@ -34,7 +34,7 @@ async function editor(width) {
   await page.locator('#btnSave').filter({hasText:'Save test design'}).waitFor({state:'attached'});
   return page;
 }
-const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')).design);
+const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')).design);
 const go = builderDestination;
 async function choice(page, group, value) {
   if(await page.locator('#surface-design').isVisible()) await page.locator('#surface-design').click();

@@ -44,11 +44,11 @@ const third = catalog.fonts.find(font => ![base.fonts.heading, base.fonts.body].
 const retired = {...base, background: 'dot-grid', roleStyles: {cards: {...roleStyleDefaults(catalog, base, 'cards'), headingFont: third.id}}};
 const builtDesign = applyPreset(catalog, 'modern', defaultDesign(catalog));
 const draft = design => JSON.stringify({design, lessonId: LESSON.id, teamName: 'Built here', spokespersonName: 'Lead', changes: [], redo: [], meaningfulDesign: true});
-const session = (fields = {}) => JSON.stringify({lessonId: LESSON.id, editCode: CODE, revision: REVISION, savedAt: SAVED_AT, baseSelectionKey: null, pendingSave: null, ...fields});
+const session = (fields = {}) => JSON.stringify({lessonId: LESSON.id, sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64), revision: REVISION, savedAt: SAVED_AT, baseSelectionKey: null, pendingSave: null, ...fields});
 const server = await createDevServer({port: 0});
 
 // The fake service answers from `store`; `hooks[action]` may hold a request or replace its answer.
-async function scenario(name, {seed = {}, local = false, blocked = false, autosave = {enabled: false}, store = {}, hooks = {}}, run) {
+async function scenario(name, {seed = {}, viewLink = false, local = false, blocked = false, autosave = {enabled: false}, store = {}, hooks = {}}, run) {
   const browser = await browserType.launch({headless: true});
   const context = await browser.newContext({timezoneId: 'America/New_York', locale: 'en-US', viewport: {width: 1440, height: 1000}});
   const errors = [], calls = [], unexpected = [], failedFetches = [];
@@ -76,7 +76,8 @@ async function scenario(name, {seed = {}, local = false, blocked = false, autosa
         Object.assign(data, {revision: NEXT_REVISION, savedAt: NEXT_SAVED_AT, selection: body.selection});
         return route.abort();
       }
-      if (body.action === 'open') return route.fulfill({json: {ok: true, access: 'edit', revision: data.revision, savedAt: data.savedAt, selection: data.selection}});
+      if (body.action === 'leave') return route.fulfill({json:{ok:true,left:true}});
+      if (body.action === 'open') return route.fulfill({json: {ok: true, access: 'edit', sessionToken:'c'.repeat(64), ownerId:'b'.repeat(64), revision: data.revision, savedAt: data.savedAt, selection: data.selection}});
       if (body.action === 'save') {
         Object.assign(data, {revision: NEXT_REVISION, savedAt: NEXT_SAVED_AT, selection: body.selection});
         return route.fulfill({json: {ok: true, revision: data.revision, savedAt: data.savedAt}});
@@ -97,7 +98,7 @@ async function scenario(name, {seed = {}, local = false, blocked = false, autosa
     page.on('dialog', dialog => dialog.accept());
     page.setDefaultTimeout(10000);
     try {
-      await page.goto(local ? server.baseUrl + '/bespoke/' : 'https://bespoke.test/bespoke/');
+      await page.goto(local ? server.baseUrl + '/bespoke/' : 'https://bespoke.test/bespoke/' + (viewLink ? '#view=money-management.V3WQ-8RTN' : ''));
       await run(page, calls, data);
     } catch (error) {
       // A page file that failed to load is the likelier cause of a timeout, so say so.
@@ -600,7 +601,7 @@ try {
   });
 
   await scenario('state 10: a view link shows the card and See all choices, no Save', {
-    seed: {[SESSION_KEY]: session()},
+    viewLink: true,
     hooks: {open: [{reply: {json: {ok: true, access: 'view', revision: REVISION, savedAt: SAVED_AT, selection: savedSelection}}}]}
   }, async page => {
     await showsHeading(page, "You're looking at this team's saved design");
@@ -636,7 +637,7 @@ try {
 
   await scenario('an answer for another lesson leaves the code dialog open and the draft untouched', {
     hooks: {open: [{reply: {json: {
-      ok: true, access: 'edit', revision: REVISION, savedAt: SAVED_AT,
+      ok: true, access: 'edit', sessionToken:'c'.repeat(64), ownerId:'b'.repeat(64), revision: REVISION, savedAt: SAVED_AT,
       selection: {...savedSelection, lesson: {id: 'goal-setting', title: 'Goal Setting'}}
     }}}]}
   }, async page => {
@@ -817,7 +818,7 @@ try {
     await until(() => saves(calls).length === 1, 'the kept work is saved once the new code is accepted');
     await showsBadge(page, 'Saved');
     assert.deepEqual((await shownDesign(page)).fonts, builtDesign.fonts, 'the browser work is still on screen');
-    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).editCode, SESSION_KEY), 'N3WC-0D32', 'the new code is remembered');
+    assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).sessionToken, SESSION_KEY), 'c'.repeat(64), 'only the new session is remembered');
     assert.equal(await recoveryCopy(page), null, 'work that stayed on screen needed no recovery copy');
   });
 

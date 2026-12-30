@@ -6,7 +6,7 @@ import {browserType} from './bespoke-test-browser.mjs';
 import catalog from '../bespoke/builder-catalog.json' with {type:'json'};
 import * as Model from '../bespoke/builder-model.mjs';
 import {readabilitySuggestions} from '../bespoke/readability.mjs';
-const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const current=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 async function checkLaptopPresentation(page){
  await page.setViewportSize({width:1280,height:720});
  await page.locator('#stage-start').click();
@@ -111,7 +111,7 @@ try{
    // Real local service round trip, then a fresh context with no browser draft.
    await page.locator('#stage-team').click();await page.locator('#teamName').fill('Review tools test');await page.locator('#spokespersonName').fill('Sample');await page.locator('#spokespersonEmail').fill('sample@example.org');
    const final=await current(page),response=page.waitForResponse(r=>r.url().endsWith('/api/bespoke')&&r.request().postDataJSON()?.action==='save');await page.locator('#btnSave').click();assert.equal((await (await response).json()).ok,true);
-   const storage=await context.storageState();for(const origin of storage.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v2','bespoke-previous-draft-v2'].includes(item.name));
+   const storage=await context.storageState();for(const origin of storage.origins)origin.localStorage=origin.localStorage.filter(item=>!['bespoke-draft-v3','bespoke-previous-draft-v3'].includes(item.name));
    const fresh=await browser.newContext({storageState:storage});await fresh.addInitScript(()=>window.__bespokeAutosave={enabled:false});const reopened=await fresh.newPage();await reopened.goto(server.baseUrl+'/bespoke/');await reopened.locator('#stage-slides').click();await reopened.locator('#btnCompareVersions').waitFor();const restored=await current(reopened);assert.deepEqual(restored.design,final.design);assert.deepEqual(restored.alternatives,final.alternatives);await fresh.close();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
    if(width===1440)await checkLaptopPresentation(page);

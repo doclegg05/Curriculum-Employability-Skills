@@ -88,7 +88,7 @@ try {
   {
     // Apple HIG: closely related choices on an object are segmented controls; color opens a picker.
     const {context, page} = await open(1440);
-    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')).design);
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')).design);
     await page.locator('#stage-slides').click();
     await page.locator('#modelStage .slide-title-text').click();
 

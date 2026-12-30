@@ -13,9 +13,9 @@ import {proxyPageFile} from './bespoke-test-proxy.mjs';
 import {submissionId} from '../netlify/functions/bespoke-handoff.mjs';
 
 const EDIT = 'K7QX-M3PD', VIEW = 'V3WQ-8RTN', OTHER = 'R4TW-9HNC';
-const SESSION_KEY = 'bespoke-team-session-v2';
-const PENDING_STORAGE = 'bespoke-pending-submission-v2';
-const DRAFT = 'bespoke-draft-v2', PREVIOUS = 'bespoke-previous-draft-v2';
+const SESSION_KEY = 'bespoke-team-session-v3';
+const PENDING_STORAGE = 'bespoke-pending-submission-v3';
+const DRAFT = 'bespoke-draft-v3', PREVIOUS = 'bespoke-previous-draft-v3';
 const TEAM_LINK = '#team=money-management.' + EDIT, OTHER_LINK = '#team=goal-setting.' + OTHER;
 const saved = page => page.waitForFunction(() => document.querySelector('#saveBadge')?.textContent === 'Saved');
 async function link(page, hash) {
@@ -33,8 +33,9 @@ const sharedSelection = {
   team: {name: 'Saved team', spokesperson: {name: 'Saved lead', email: 'saved@example.org'}},
   design: defaultDesign(catalog)
 };
-const editSession = lessonId => JSON.stringify({lessonId, editCode: EDIT, revision: REVISION, savedAt: '2026-11-03T14:00:00Z', baseSelectionKey: null, pendingSave: null});
-const pendingReceipt = (lessonId, editCode) => JSON.stringify({stage: 'receipt', lessonId, editCode, expectedRevision: REVISION, submissionId: 'sub-1', runId: null, designKey: '', notes: ''});
+const TOKEN = 'a'.repeat(64), OWNER = 'b'.repeat(64);
+const editSession = lessonId => JSON.stringify({lessonId, sessionToken: TOKEN, ownerId: OWNER, revision: REVISION, savedAt: '2026-11-03T14:00:00Z', baseSelectionKey: null, pendingSave: null});
+const pendingReceipt = (lessonId, editCode) => JSON.stringify({stage: 'receipt', lessonId, ownerId: editCode === EDIT ? OWNER : 'c'.repeat(64), expectedRevision: REVISION, submissionId: 'sub-1', runId: null, designKey: '', notes: ''});
 const server = await createDevServer({port: 0});
 
 async function scenario(name, seed, run) {
@@ -55,7 +56,8 @@ async function scenario(name, seed, run) {
       if (u.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: 'https://bespoke.test/api/bespoke'}});
       if (u.pathname === '/api/bespoke') {
         const body = route.request().postDataJSON();
-        calls.push({action: body.action, lessonId: body.lessonId, editCode: body.editCode});
+        calls.push({action: body.action, lessonId: body.lessonId, editCode: body.editCode, sessionToken: body.sessionToken});
+        if (body.action === 'leave') return route.fulfill({json:{ok:true,left:true}});
         if (body.action === 'open') {
           if (body.editCode === 'WRNG-CODE') return route.fulfill({status: 403, json: {ok: false, error: 'code'}});
           // Include private fields even on view answers to exercise client-side redaction.
@@ -63,7 +65,7 @@ async function scenario(name, seed, run) {
             ...sharedSelection, lesson: {id: 'goal-setting', title: 'Goal Setting'},
             team: {...sharedSelection.team, name: 'Another team'}, unspoken: 'Do not share'
           } : sharedSelection;
-          return route.fulfill({json: {ok: true, access: body.editCode === VIEW ? 'view' : 'edit',
+          return route.fulfill({json: {ok: true, access: body.editCode === VIEW ? 'view' : 'edit', sessionToken: TOKEN, ownerId: OWNER,
             revision: REVISION, savedAt: '2026-11-03T14:00:00Z', selection}});
         }
         if (body.action === 'status') return route.fulfill({json: {ok: true, status: 'processing', runId: null}});
@@ -100,7 +102,7 @@ try {
     async (context, calls, open) => {
       const viewTab = await open(`#team=money-management.${VIEW}`);
       await viewTab.locator('#btnViewRefresh').waitFor();
-      assert.equal((await stored(viewTab, SESSION_KEY))?.editCode, EDIT, 'the stored team session still holds the edit code');
+      assert.equal((await stored(viewTab, SESSION_KEY))?.sessionToken, TOKEN, 'the stored team session still holds the issued token');
       assert.equal((await stored(viewTab, PENDING_STORAGE))?.submissionId, 'sub-1', 'the pending Send is still stored');
       assert.equal(calls.some(call => call.action === 'status' && call.editCode === VIEW), false, 'the view never checks the Send');
       await viewTab.close();
@@ -108,8 +110,8 @@ try {
       const teamTab = await open();
       await teamTab.waitForFunction(() => document.querySelector('#teamSessionBar') && !document.querySelector('#teamSessionBar').hidden);
       await until(() => calls.some(call => call.action === 'status'), 'the team tab checks its pending Send');
-      assert.ok(calls.some(call => call.action === 'open' && call.editCode === EDIT), 'the team tab opens with its own code');
-      assert.ok(calls.some(call => call.action === 'status' && call.editCode === EDIT), 'the team tab checks its pending Send again');
+      assert.ok(calls.some(call => call.action === 'open' && call.sessionToken === TOKEN), 'the team tab opens with its own code');
+      assert.ok(calls.some(call => call.action === 'status' && call.sessionToken === TOKEN), 'the team tab checks its pending Send again');
     });
 
   await scenario('C2: another team in the same browser does not see a pending Send it never made',
@@ -203,7 +205,7 @@ try {
       await page.locator('#sentHeading').waitFor();
       assert.equal(requests.filter(r => r.action === 'send').length, 1);
       assert.ok(requests.some(r => r.action === 'status'));
-      assert.ok(requests.filter(r => r.action === 'status').every(r => r.submissionId === receipt && r.editCode === EDIT));
+      assert.ok(requests.filter(r => r.action === 'status').every(r => r.submissionId === receipt && r.sessionToken === TOKEN));
       assert.deepEqual(await stored(page, PENDING_STORAGE), before);
     });
 
@@ -251,7 +253,7 @@ try {
       assert.equal(await page.locator('#teamName').inputValue(), '');
       assert.equal(await page.locator('#spokespersonEmail').inputValue(), '');
       assert.deepEqual(await stored(page, DRAFT), before);
-      assert.equal((await stored(page, SESSION_KEY)).editCode, EDIT);
+      assert.equal((await stored(page, SESSION_KEY)).sessionToken, TOKEN);
     };
     const count = calls.length;
     await page.goBack();
@@ -420,7 +422,7 @@ try {
       assert.equal(calls.length, count, 'no access code was replayed');
       assert.doesNotMatch(await page.locator('body').innerText(), /Kept on the editing computer|saved@example.org/);
       assert.deepEqual(await stored(page, DRAFT), before);
-      assert.equal((await stored(page, SESSION_KEY)).editCode, EDIT);
+      assert.equal((await stored(page, SESSION_KEY)).sessionToken, TOKEN);
       await clickMenuItem(page, '#btnOpen');
       await page.locator('#openLesson').selectOption('money-management');
       await page.locator('#openEditCode').fill(EDIT);
@@ -712,6 +714,32 @@ try {
     assert.equal(await stored(page, DRAFT), null);
     assert.match(await page.locator('#saveStatus').textContent(), /backup/i);
     assert.equal(await page.locator('#teamName').inputValue(), 'Only in this tab');
+  });
+
+  await scenario('a failed Leave request clears this browser and warns that server sign-out is unconfirmed', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.route('**/api/bespoke', route => route.abort('internetdisconnected'));
+    await clickMenuItem(page, '#btnLeaveSession');
+    await page.locator('#fileStatus').filter({hasText: /sign-out could not be confirmed/i}).waitFor();
+    assert.equal(await stored(page, SESSION_KEY), null);
+    assert.equal(await stored(page, DRAFT), null);
+    assert.equal(await page.locator('#btnSave').isDisabled(), true);
+  });
+
+  await scenario('a remembered session past its deadline cannot restore the editor on reload', {}, async (context, calls, open) => {
+    const page = await open(TEAM_LINK);
+    await saved(page);
+    await page.evaluate(key => {
+      const session = JSON.parse(localStorage.getItem(key));
+      localStorage.setItem(key, JSON.stringify({...session, expiresAt: Date.now()-1000}));
+    }, SESSION_KEY);
+    calls.length = 0;
+    await page.reload();
+    await page.locator('#openDialog[open]').waitFor();
+    assert.equal(await stored(page, SESSION_KEY), null);
+    assert.equal(await page.locator('#teamName').inputValue(), '');
+    assert.equal(calls.length, 0);
   });
 
   await scenario('Leave clears remembered access even if the browser refuses removeItem', {}, async (context, calls, open) => {

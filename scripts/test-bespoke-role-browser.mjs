@@ -24,7 +24,7 @@ const labels={title:'Title slide',divider:'Chapter divider',cards:'Text boxes',v
 const headings={title:'.slide-title-text',divider:'.slide-heading',cards:'.slide-heading, .slide-card h3',video:'.slide-heading',activity:'.slide-heading, .slide-activity-label'};
 const bodies={title:'.slide-subtitle',divider:'.slide-body:last-of-type',cards:'.slide-card .slide-body',video:'.slide-body',activity:'.slide-body'};
 const rgb=id=>{const c=catalog.palette.find(c=>c.id===id);return `rgb(${[1,3,5].map(i=>parseInt(c.hex.slice(i,i+2),16)).join(', ')})`;};
-const draft=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const design=async page=>(await draft(page)).design;
 const slide=page=>page.locator('#modelStage .bespoke-slide');
 const layer=page=>page.locator('#modelStage .bespoke-slide');

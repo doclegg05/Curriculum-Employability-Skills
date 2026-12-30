@@ -72,7 +72,7 @@ async function ready(page) {
   await page.locator('#btnSave').filter({hasText:'Save test design'}).waitFor({state:'attached'});
 }
 const go = builderDestination;
-const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const design = async page => (await draft(page)).design;
 async function paint(page, role, color) {
   await go(page, 'Shared colors');
@@ -623,7 +623,7 @@ try {
     await second.locator('#savedUseSaved').click();
     await second.locator('#toast').filter({ hasText: 'Opened the latest shared design.' }).waitFor();
     assert.deepEqual(await design(second), newest);
-    const recovery = await second.evaluate(() => JSON.parse(localStorage.getItem('bespoke-previous-draft-v2')));
+    const recovery = await second.evaluate(() => JSON.parse(localStorage.getItem('bespoke-previous-draft-v3')));
     assert.deepEqual(recovery.design, staleLocal);
   });
 

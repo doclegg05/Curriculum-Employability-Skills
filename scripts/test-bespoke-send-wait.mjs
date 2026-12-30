@@ -20,6 +20,7 @@ const selection = {
   design: defaultDesign(catalog)
 };
 const receipt = submissionId(selection);
+const pendingStorage = 'bespoke-pending-submission-v3';
 const url = 'https://github.com/doclegg05/Curriculum-Employability-Skills/pull/123';
 const POLL_WAIT = {timeout: 9000};
 const server = await createDevServer({port: 0});
@@ -48,7 +49,7 @@ async function scenario(name, replies, run) {
   try {
     await context.addInitScript(() => {
       window.__bespokeAutosave = {enabled: false};
-      if (!localStorage.getItem('bespoke-team-session-v2')) localStorage.setItem('bespoke-team-session-v2', JSON.stringify({lessonId: 'money-management', editCode: 'synthetic-review-test-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
+      if (!localStorage.getItem('bespoke-team-session-v3')) localStorage.setItem('bespoke-team-session-v3', JSON.stringify({lessonId: 'money-management', sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64), revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
     });
     await context.route('**/*', async route => {
       const u = new URL(route.request().url());
@@ -66,7 +67,7 @@ async function scenario(name, replies, run) {
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(10000);
     await page.goto('https://bespoke.test/bespoke/');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('bespoke-team-session-v2') || 'null')?.revision);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('bespoke-team-session-v3') || 'null')?.revision);
     await page.locator('#stage-review').click();
     await page.locator('#coordinatorAgree').check();
     await run(page);
@@ -198,13 +199,13 @@ try {
       }
     }, async page => {
       if (interrupted === 'storage full') {
-        await page.evaluate(() => {
+        await page.evaluate(pending => {
           const store = Storage.prototype.setItem;
           Storage.prototype.setItem = function (key, value) {
-            if (key === 'bespoke-pending-submission-v2') throw new DOMException('Full', 'QuotaExceededError');
+            if (key === pending) throw new DOMException('Full', 'QuotaExceededError');
             return store.call(this, key, value);
           };
-        });
+        }, pendingStorage);
       }
       await send(page);
       if (interrupted === 'storage full') {
@@ -489,7 +490,7 @@ try {
       }
       await page.locator('#fileStatus').filter({hasText: /could not confirm.*receipt/i}).waitFor();
       assert.equal(await page.locator('#sentHeading').isVisible(), false);
-      const pending = await page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-pending-submission-v2')));
+      const pending = await page.evaluate(name => JSON.parse(localStorage.getItem(name)), pendingStorage);
       assert.equal(pending.submissionId, receipt, 'check only the receipt for the saved selection');
       if (problem !== 'wrong status ID') assert.equal(pending.runId, null, 'do not follow the unrelated run');
       await page.locator('#btnCheckStatus').click();

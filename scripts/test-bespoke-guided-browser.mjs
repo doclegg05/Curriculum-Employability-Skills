@@ -52,7 +52,7 @@ async function scenario(name, callback) {
   }
 }
 
-const draft = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const draft = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const design = async (page) => (await draft(page)).design;
 const heading = (page) => page.locator('#stepPanel h1').first().innerText();
 const count = (page) => page.locator('.guide-count').innerText();
@@ -134,9 +134,9 @@ try {
     await page.locator('.guide-count').waitFor();
     assert.equal(await heading(page), 'Background detail');
     await page.evaluate(() => {
-      const d = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      const d = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
       d.guide = { ids: 'garbage', index: 'x' };
-      localStorage.setItem('bespoke-draft-v2', JSON.stringify(d));
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(d));
     });
     await page.reload();
     await page.locator('#stepList button').first().waitFor();

@@ -254,24 +254,24 @@
       const saved = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
       if (!saved || typeof saved !== "object") return null;
       if (!findMeta(state.meta.lessons, saved.lessonId)) return null;
-      if (typeof saved.editCode !== "string" || saved.editCode.length < EDIT_CODE_MIN) return null;
+      if (!/^[0-9a-f]{64}$/.test(saved.sessionToken || "") || saved.editCode) return null;
       ui.teamSession = saved;
-      state.editCode = saved.editCode;
+      state.editCode = "";
       return saved;
     } catch { return null; }
   }
 
-  function installTeamSession(lessonId, editCode) {
-    const same = ui.teamSession && ui.teamSession.lessonId === lessonId && ui.teamSession.editCode === editCode;
+  function installTeamSession(lessonId, sessionToken) {
+    const same = ui.teamSession && ui.teamSession.lessonId === lessonId && ui.teamSession.sessionToken === sessionToken;
     ui.teamSession = same ? ui.teamSession : {
       lessonId,
-      editCode,
+      sessionToken,
       revision: null,
       savedAt: null,
       baseSelectionKey: null,
       pendingSave: null
     };
-    state.editCode = editCode;
+    state.editCode = "";
     persistTeamSession();
   }
 
@@ -2113,7 +2113,13 @@
       }
       const previousLesson = state.lessonId;
       restoreTeamSession();
-      installTeamSession(team.lessonId, team.editCode);
+      const opened = await handoffRequest("open", { ...team, startSession: true });
+      if (!opened.ok || !opened.sessionToken) {
+        ui.mode = "edit";
+        ui.restoreNote = opened.message || "Enter the team code in the current editor.";
+        return { team: false };
+      }
+      installTeamSession(team.lessonId, opened.sessionToken);
       ui.mode = "edit";
       if (lastSavedRaw && previousLesson !== team.lessonId) {
         keepRecoveryCopy();
@@ -2309,7 +2315,7 @@
       return { ok: false, error: "setup", message: "Shared saving is not connected. Your browser draft and backup file still work." };
     }
     const body = { action };
-    for (const key of ["lessonId", "editCode", "selection", "expectedRevision", "mutationId", "revision", "submissionId", "runId"]) {
+    for (const key of ["lessonId", "editCode", "sessionToken", "startSession", "selection", "expectedRevision", "mutationId", "revision", "submissionId", "runId"]) {
       if (Object.hasOwn(fields, key)) body[key] = fields[key];
     }
     const controller = new AbortController();
@@ -2393,7 +2399,7 @@
     ui.cloudBusy = true;
     if (announce) fileNotice("Checking the latest shared design…");
     try {
-      const result = await handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode });
+      const result = await handoffRequest("open", { lessonId: session.lessonId, sessionToken: session.sessionToken });
       if (!result.ok) {
         fileNotice(result.message || "Could not open the shared design. Your browser draft is unchanged.");
         return false;
@@ -2488,7 +2494,7 @@
     try {
       const result = await handoffRequest("save", {
         lessonId: session.lessonId,
-        editCode: session.editCode,
+        sessionToken: session.sessionToken,
         selection: payload,
         expectedRevision: pending.expectedRevision,
         mutationId: pending.mutationId
@@ -2550,7 +2556,7 @@
   async function pollSubmission(receipt) {
     const result = await handoffRequest("status", {
       lessonId: receipt.lessonId,
-      editCode: receipt.editCode,
+      sessionToken: ui.teamSession?.sessionToken,
       submissionId: receipt.submissionId,
       runId: receipt.runId
     });
@@ -2598,7 +2604,6 @@
     const pending = {
       stage: "request",
       lessonId: session.lessonId,
-      editCode: session.editCode,
       expectedRevision: session.revision,
       mutationId,
       selection: payload
@@ -2607,7 +2612,7 @@
     handoffBusy = true;
     fileNotice("Requesting Britt’s review…");
     try {
-      const result = await handoffRequest("send", pending);
+      const result = await handoffRequest("send", { ...pending, sessionToken: session.sessionToken });
       if (!result.ok) {
         fileNotice(result.message || "The review request did not finish. Your saved design is safe; choose Send to Britt to retry.");
         return;
@@ -2615,7 +2620,6 @@
       const receipt = {
         stage: "receipt",
         lessonId: session.lessonId,
-        editCode: session.editCode,
         expectedRevision: session.revision,
         submissionId: result.submissionId,
         runId: result.runId || null
@@ -2684,8 +2688,8 @@
     ui.cloudBusy = true;
     if (err) err.textContent = "Checking private team access…";
     try {
-      const result = await handoffRequest("open", { lessonId, editCode });
-      if (!result.ok) {
+      const result = await handoffRequest("open", { lessonId, editCode, startSession: true });
+      if (!result.ok || !result.sessionToken) {
         if (err) err.textContent = result.message || "That private team access could not be opened. Check the lesson and code, then try again.";
         byId("openEditCode")?.focus();
         return;
@@ -2702,7 +2706,7 @@
         return;
       }
 
-      installTeamSession(lessonId, editCode);
+      installTeamSession(lessonId, result.sessionToken);
       ui.mode = "edit";
       if (result.selection) applySelectionPayload(result.selection);
       else resetDesignForLesson(lessonId);
@@ -2751,8 +2755,8 @@
     if (trigger) trigger.textContent = "Hide previous versions";
     panel.textContent = "Loading previous versions…";
     const [result, latest] = await Promise.all([
-      handoffRequest("history", { lessonId: session.lessonId, editCode: session.editCode }),
-      handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode })
+      handoffRequest("history", { lessonId: session.lessonId, sessionToken: session.sessionToken }),
+      handoffRequest("open", { lessonId: session.lessonId, sessionToken: session.sessionToken })
     ]);
     if (!result.ok) {
       panel.textContent = result.message || "Previous versions could not be loaded.";
@@ -2777,7 +2781,7 @@
         const latestKey = latest.selection ? selectionKey(latest.selection) : session.baseSelectionKey;
         const opened = await handoffRequest("openRevision", {
           lessonId: session.lessonId,
-          editCode: session.editCode,
+          sessionToken: session.sessionToken,
           revision: item.revision
         });
         if (!opened.ok || !opened.selection) {
@@ -2897,8 +2901,11 @@
       else if (pending?.stage === "request") cloudSend();
       else fileNotice("There is no pending review request on this browser.");
     });
-    byId("btnLeaveSession").addEventListener("click", () => {
+    byId("btnLeaveSession").addEventListener("click", async () => {
       if (!confirm("Leave this team session on this browser? Save the shared design or download a backup first. Remembered access and local recovery copies will be removed.")) return;
+      const session = ui.teamSession;
+      ui.mode = "view";
+      clearTimeout(autosaveTimer);
       forgetTeamSession();
       try {
         localStorage.removeItem(STORAGE_KEY);
@@ -2906,6 +2913,10 @@
         sessionStorage.setItem("bespoke-left-session", "1");
       } catch { /* reload still drops the in-memory credential */ }
       ui.allowUnload = true;
+      if (session) {
+        const result = await handoffRequest("leave", {lessonId: session.lessonId, sessionToken: session.sessionToken});
+        if (!result.left) alert("Server sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt.");
+      }
       location.reload();
     });
     byId("openCancel").addEventListener("click", () => byId("openDialog").close());
@@ -2943,6 +2954,13 @@
       event.returnValue = "";
     });
     window.addEventListener("storage", (event) => {
+      if ((event.key === TEAM_SESSION_KEY || event.key === null) && !event.newValue && ui.teamSession) {
+        ui.allowUnload = true;
+        ui.teamSession = null;
+        ui.mode = "view";
+        location.reload();
+        return;
+      }
       if ((event.key === STORAGE_KEY || event.key === null) && isLeadSession()) {
         storageConflict = true;
         setSaveStatus("Not saved — another tab changed this draft");

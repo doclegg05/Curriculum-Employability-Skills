@@ -4,6 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { memoryStore } from './bespoke-test-store.mjs';
 import { handleRequest, hashEditCode } from "../netlify/functions/bespoke-handoff.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,7 +56,7 @@ function createMemoryGitHub() {
   };
 }
 
-const github = createMemoryGitHub();
+const github = createMemoryGitHub(), store = memoryStore();
 const seenMutations = new Map();
 const stalledMutations = new Set();
 const apiActions = [];
@@ -80,7 +81,7 @@ const apiServer = http.createServer(async (req, res) => {
     return;
   }
   const request = new Request(apiBase + req.url, { method:req.method, headers:req.headers, ...(raw.length ? { body:raw } : {}) });
-  const response = await handleRequest(request, env, { github });
+  const response = await handleRequest(request, env, { github, store });
   const bytes = Buffer.from(await response.arrayBuffer());
   if (body?.action === "save" && body?.selection?.team?.name === "Lost response version" && seenMutations.get(mutationId) <= 2) {
     req.socket.destroy();

@@ -22,7 +22,7 @@ const context=await browser.newContext(),errors=[],receipt=submissionId(selectio
 const noteUrl='https://github.com/doclegg05/Curriculum-Employability-Skills/pull/124',secondNoteUrl='https://github.com/doclegg05/Curriculum-Employability-Skills/pull/125';
 let ready=false,sends=0,noteSends=0,saveConflict=false,holdSave=null,holdSend=null,shared={revision:'b'.repeat(40),savedAt:'2026-10-07T16:00:00Z',selection};const calls=[],sentNotes=[];
 try{
- await context.addInitScript(()=>{window.__bespokeAutosave={enabled:false};if(!localStorage.getItem('bespoke-team-session-v2'))localStorage.setItem('bespoke-team-session-v2',JSON.stringify({lessonId:'money-management',editCode:'synthetic-review-test-access-code',revision:null,savedAt:null,baseSelectionKey:null,pendingSave:null}));});
+ await context.addInitScript(()=>{window.__bespokeAutosave={enabled:false};if(!localStorage.getItem('bespoke-team-session-v3'))localStorage.setItem('bespoke-team-session-v3',JSON.stringify({lessonId:'money-management',sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64),revision:null,savedAt:null,baseSelectionKey:null,pendingSave:null}));});
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());assert.equal(u.origin,'https://bespoke.test','Only synthetic origin is allowed');
   if(u.pathname==='/bespoke/handoff-config.json')return route.fulfill({json:{apiBase:'https://bespoke.test/api/bespoke'}});
@@ -41,7 +41,7 @@ try{
   }
   return proxyPageFile(route,server);
  });
- const page=await context.newPage();page.on('console',m=>{if(m.type()==='error')console.error(m.text());});page.on('requestfailed',r=>console.error(r.url(),r.failure()));page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);await page.goto('https://bespoke.test/bespoke/');await page.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v2')||'null')?.alternatives?.active==='B').catch(async e=>{console.error(await page.locator('body').innerText(),errors);throw e;});
+ const page=await context.newPage();page.on('console',m=>{if(m.type()==='error')console.error(m.text());});page.on('requestfailed',r=>console.error(r.url(),r.failure()));page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);await page.goto('https://bespoke.test/bespoke/');await page.waitForFunction(()=>JSON.parse(localStorage.getItem('bespoke-draft-v3')||'null')?.alternatives?.active==='B').catch(async e=>{console.error(await page.locator('body').innerText(),errors);throw e;});
  // The team ticks the coordinator note on Send before any send can start.
  await page.locator('#stage-review').click();
  assert.match(await page.locator('#sendPanel').innerText(), /Option B selected/i, 'the chosen option is visible without expanding settings');
@@ -62,7 +62,7 @@ try{
  ready=true;await page.locator('#btnCheckStatus').click();await page.locator('#lastReviewReceipt').waitFor();
  await page.locator('#toast').filter({hasText:'Sent to Britt.'}).waitFor();assert.equal(await page.locator('#sentView').isVisible(),false,'the confirmation view waits on Send');assert.match(await page.locator('#lastReviewReceipt').textContent(),/Sent to Britt on .* It is waiting for review\./);assert.equal(await page.locator('#lastReviewReceipt a').count(),0,'the band has no links');
  await page.reload();await page.locator('#lastReviewReceipt').waitFor();assert.equal(await page.locator('#lastReviewReceipt a').count(),0,'the band has no links after a reload');assert.equal(sends,1);
- const session=await page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-team-session-v2')));assert.equal(session.lastReceipt.submissionId,receipt);assert.deepEqual(errors,[]);
+ const session=await page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-team-session-v3')));assert.equal(session.lastReceipt.submissionId,receipt);assert.deepEqual(errors,[]);
  console.log('PASS processing is not delivery; the status band stays in plain words with no links after a reload');
  // After Send: the confirmation replaces Send while the sent design is unchanged, and survives a reload.
  const sentView=async()=>{await page.locator('#stage-review').click();await page.locator('#sentView').waitFor();};
@@ -112,12 +112,12 @@ try{
  let release;holdSend=new Promise(resolve=>{release=resolve;});calls.length=0;
  await noteButton.click();await noteLine.filter({hasText:'Sending to Britt…'}).waitFor();
  assert.equal(await noteButton.isDisabled(),true,'the button waits while the note is in flight');
- release();holdSend=null;await page.waitForFunction(u=>JSON.parse(localStorage.getItem('bespoke-team-session-v2'))?.lastReceipt?.url===u,noteUrl);
+ release();holdSend=null;await page.waitForFunction(u=>JSON.parse(localStorage.getItem('bespoke-team-session-v3'))?.lastReceipt?.url===u,noteUrl);
  assert.deepEqual(calls,['save','send'],'the note saves, then sends');assert.equal(sentNotes.at(-1),note,'the send carries the new note');
  assert.equal(await page.locator('#sentView').isVisible(),true,'the view stays Sent to Britt');
  assert.equal(await noteLine.textContent(),'Note sent.');assert.equal(await noteButton.isDisabled(),true,'the sent note is not sent twice');
  assert.equal(await page.locator('#toast').filter({hasText:'Sent to Britt.'}).count(),0,'on Send the view confirms, not a toast');
- assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-team-session-v2')))).lastReceipt.submissionId,submissionId(shared.selection),'the receipt is the saved note');
+ assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('bespoke-team-session-v3')))).lastReceipt.submissionId,submissionId(shared.selection),'the receipt is the saved note');
  await page.reload();await page.locator('#lastReviewReceipt').waitFor({state:'attached'});await sentView();
  assert.equal(await noteBox.inputValue(),note,'after a reload the box shows the note already sent');assert.equal(await noteButton.isDisabled(),true);
  // A save conflict stops before Send: the message shows beside the button and in the strip, and the note is kept.
@@ -135,7 +135,7 @@ try{
  for(const start=Date.now();!calls.includes('save');await page.waitForTimeout(50))assert.ok(Date.now()-start<5000,'autosave starts a save');
  assert.equal(await noteButton.isDisabled(),true,'the note button waits while an automatic save is in flight');
  releaseSave();holdSave=null;await page.waitForFunction(()=>document.getElementById('btnSendNote')?.disabled===false);
- calls.length=0;await noteButton.click();await page.waitForFunction(u=>JSON.parse(localStorage.getItem('bespoke-team-session-v2'))?.lastReceipt?.url===u,secondNoteUrl);
+ calls.length=0;await noteButton.click();await page.waitForFunction(u=>JSON.parse(localStorage.getItem('bespoke-team-session-v3'))?.lastReceipt?.url===u,secondNoteUrl);
  assert.deepEqual(calls,['save','send'],'after the automatic save the note saves, then sends');assert.equal(sentNotes.at(-1),followUp);
  assert.equal(await noteLine.textContent(),'Note sent.');assert.deepEqual(errors,[]);
  console.log('PASS an automatic save in flight holds the note button, which returns and sends when it ends');
@@ -154,7 +154,7 @@ try{
  assert.equal(await viewer.locator('#sentView, #sentNote, #btnSendNote').count(),0,'a view-only session has no Sent view or note box');await viewer.close();
  // The local test preview cannot send, so the Sent view there has no note button.
  const local=await browser.newContext(),design=selection.design;
- await local.addInitScript(([draft,session])=>{window.__bespokeAutosave={enabled:false};localStorage.setItem('bespoke-draft-v2',draft);localStorage.setItem('bespoke-team-session-v2',session);},
+ await local.addInitScript(([draft,session])=>{window.__bespokeAutosave={enabled:false};localStorage.setItem('bespoke-draft-v3',draft);localStorage.setItem('bespoke-team-session-v3',session);},
   [JSON.stringify({design,lessonId:'money-management',changes:[],redo:[]}),JSON.stringify({lessonId:'money-management',editCode:'bespoke-local-preview-synthetic',revision:null,savedAt:null,baseSelectionKey:null,pendingSave:null,lastReceipt:{submissionId:receipt,url,receivedAt:'2026-10-07T17:00:00Z',designKey:designKey(design)}})]);
  const localPage=await local.newPage();localPage.on('pageerror',e=>errors.push(e.message));
  await localPage.goto(server.baseUrl+'/bespoke/');await localPage.locator('#localPreviewNotice').waitFor();

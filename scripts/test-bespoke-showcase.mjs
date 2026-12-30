@@ -50,7 +50,7 @@ const chooseColor = async (page, name) => {
   await page.locator('#context-color-popover').getByRole('radio', {name, exact: true}).click();
 };
 // The browser draft holds the design with its sample words; the recovery copy beside it can hold an older one.
-const savedDraft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v2')));
+const savedDraft = page => page.evaluate(() => JSON.parse(localStorage.getItem('bespoke-draft-v3')));
 const lookNameOf = id => catalog.presets.find(preset => preset.id === id).colorLabel;
 const textOf = (page, selector) => page.locator(selector).textContent().then(t => t.replace(/\s+/g, ' ').trim());
 // Slide renders carry their own data-look (the text box style), so look cards are read from the strip itself.
@@ -67,7 +67,7 @@ const openHosted = async (width, height, save = () => ({status: 409, json: {ok: 
   const context = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
   await context.addInitScript(() => {
     window.__bespokeAutosave = {enabled: false};
-    if (!localStorage.getItem('bespoke-team-session-v2')) localStorage.setItem('bespoke-team-session-v2', JSON.stringify({lessonId: 'money-management', editCode: 'synthetic-send-test-access-code', revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
+    if (!localStorage.getItem('bespoke-team-session-v3')) localStorage.setItem('bespoke-team-session-v3', JSON.stringify({lessonId: 'money-management', sessionToken:'a'.repeat(64),ownerId:'b'.repeat(64), revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null}));
   });
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -78,6 +78,7 @@ const openHosted = async (width, height, save = () => ({status: 409, json: {ok: 
     if (url.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: HOST + '/api/bespoke'}});
     if (url.pathname === '/api/bespoke') {
       const body = route.request().postDataJSON();
+      if (body.action === 'leave') return route.fulfill({json:{ok:true,left:true}});
       if (body.action === 'open') return route.fulfill({json: {ok: true, revision: 'b'.repeat(40), savedAt: '2026-10-19T16:00:00Z', selection: hostedSelection}});
       if (body.action === 'save') return route.fulfill(save(body));
       throw new Error('Unexpected synthetic action: ' + body.action);
@@ -666,9 +667,9 @@ try {
     assert.equal(await ownText(page, '#startingFrom'), 'Starting from Midnight, berry & gold', 'no count before any change');
     assert.equal(await textOf(page, '#btnSwapLook'), 'Swap starting look');
     await page.evaluate(() => {
-      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
       delete draft.appliedLook;
-      localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
     });
     await page.reload();
     await page.locator('#localPreviewNotice').waitFor({state: 'visible'});
@@ -750,10 +751,10 @@ try {
     // An older draft with two options records only the last look applied. It
     // cannot tell us which option it belonged to.
     await page.evaluate(() => {
-      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
       delete draft.otherLook;
       draft.appliedLook = 'professional';
-      localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
     });
     await page.reload();
     await page.locator('#sendHeading').waitFor();
@@ -893,9 +894,9 @@ try {
     const {context, page} = await open(1440, 900);
     await makeItOurs(page, 'fun');
     await page.evaluate(() => {
-      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v2'));
+      const draft = JSON.parse(localStorage.getItem('bespoke-draft-v3'));
       delete draft.appliedLook;
-      localStorage.setItem('bespoke-draft-v2', JSON.stringify(draft));
+      localStorage.setItem('bespoke-draft-v3', JSON.stringify(draft));
     });
     await page.reload();
     await page.locator('#localPreviewNotice').waitFor({state: 'visible'});

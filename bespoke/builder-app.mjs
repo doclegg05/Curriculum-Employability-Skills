@@ -16,7 +16,7 @@ import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentS
 import { renderSendStage, renderSentView, closeSendStage } from './send-stage.mjs';
 import { scopeLineParts, startingFrom, renderStartingFrom, markRail, pulseRail } from './make-it-yours.mjs';
 import { createTeamView, isShareHash, isSnapshotHash, viewSelection } from './team-view.mjs';
-import { forgetStored, pendingForSession } from './team-session.mjs';
+import { forgetStored, pendingForSession, legacyKeys, migrateEditor } from './team-session.mjs';
 import { guideMark, indexForMark, keepsGuide } from './guide/questions.mjs';
 import { buildQuestions, normalizeGuide } from './guide/questions.mjs';
 import { editFacts, drawSavedStatus, conflictSavedText, choiceLists, afterAckedSave, validTime, newestRevision } from './saved-session.mjs';
@@ -30,10 +30,10 @@ import { chipShown } from './saved-status.mjs';
 
 // Keep the established SPOKES identity. Preview selection edits the cumulative
 // design model; confirmed shared saves remain separate from browser drafts.
-const STORAGE_KEY = 'bespoke-draft-v2';
-const BACKUP_KEY = 'bespoke-previous-draft-v2';
-const TEAM_SESSION_KEY = 'bespoke-team-session-v2';
-const PENDING_SUBMISSION_STORAGE = 'bespoke-pending-submission-v2';
+const STORAGE_KEY = 'bespoke-draft-v3';
+const BACKUP_KEY = 'bespoke-previous-draft-v3';
+const TEAM_SESSION_KEY = 'bespoke-team-session-v3';
+const PENDING_SUBMISSION_STORAGE = 'bespoke-pending-submission-v3';
 const EDITOR_KEYS = [STORAGE_KEY, BACKUP_KEY, PENDING_SUBMISSION_STORAGE, TEAM_SESSION_KEY];
 const PRIVATE_DRAFT_NOTE = "This browser has a private draft. Enter that team’s code to open it. Use More actions → Open team design to try again.";
 const MAX_FILE_BYTES = 256000;
@@ -216,7 +216,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     try {
       const held = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
       if (!held) return !remembered;
-      return held.lessonId === session.lessonId && held.editCode === session.editCode;
+      return held.lessonId === session.lessonId && held.sessionToken === session.sessionToken && held.editCode === session.editCode;
     } catch { return true; } // This page can still work if browser storage is blocked.
   }
 
@@ -237,11 +237,13 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.convertedUnsaved = false;
     state.editCode = "";
     try {
-      return EDITOR_KEYS.map(key => forgetStored(localStorage, key)).every(Boolean);
+      const clean = [...EDITOR_KEYS, ...legacyKeys].map(key => forgetStored(localStorage, key)).every(Boolean);
+      localStorage.setItem("bespoke-editor-migrated-v3", "1");
+      return clean;
     } catch { return false; }
   }
 
-  function leaveSession() {
+  async function leaveSession() {
     if (ui.ended) return;
     if (ui.teamSession && !currentTeam()) { checkBrowserAccess({}); return; }
     if (displacedBeforeEntry()) {
@@ -249,16 +251,25 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return;
     }
     if (!confirm("Leave this browser? This clears remembered access, browser drafts and pending review checks. Shared designs stay saved. Download a backup first if you need one.")) return;
+    const session = ui.teamSession || storedTeamSession();
     ++linkVersion;
+    ++draftGeneration;
     const noView = teamView.end();
-    if (!forgetTeamSession() || !noView) {
-      ui.ended = "storage";
-      enterView();
-      fileNotice("This tab is locked. Your browser could not remove all the saved information. Clear this site's data in browser settings before sharing this computer.");
-      return;
-    }
+    const cleared = forgetTeamSession() && noView;
+    ui.ended = cleared ? "leaving" : "storage";
+    enterView();
     ui.allowUnload = true;
     history.replaceState(null, "", location.pathname + location.search);
+    const result = session?.sessionToken
+      ? await handoffRequest("leave", teamAccess(session)) : {ok: true, left: true};
+    if (!cleared || !result.ok || !result.left) {
+      ui.ended = cleared ? "offline" : "storage";
+      render();
+      fileNotice(cleared
+        ? "This browser was cleared. Server sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt."
+        : "This tab is locked. Clear this site's data in browser settings and close all BeSpoke tabs before sharing this computer.");
+      return;
+    }
     location.reload();
   }
 
@@ -310,6 +321,11 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function checkBrowserAccess(event) {
+    if (legacyKeys.includes(event.key) && event.newValue) {
+      // A superseded page may try to remember a retired credential after Leave.
+      try { if (localStorage.getItem("bespoke-editor-migrated-v3")) forgetStored(localStorage, event.key); } catch {}
+      return;
+    }
     if (event.key === null || (event.key === TEAM_SESSION_KEY && !event.newValue)) unsavedChecks.clear();
     if (!isLeadSession()) {
       byId("btnOpenBackup").disabled = !canOpenBackup();
@@ -348,12 +364,26 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     } else if (ui.teamSession) checkBrowserAccess({});
   }
 
+  const validSession = value => typeof value?.sessionToken === "string" && /^[0-9a-f]{64}$/.test(value.sessionToken) &&
+    typeof value.ownerId === "string" && /^[0-9a-f]{64}$/.test(value.ownerId) &&
+    (value.expiresAt === undefined || (Number.isFinite(value.expiresAt) && value.expiresAt > Date.now()));
+  function teamAccess(session) {
+    return ui.localPreview && !session.sessionToken
+      ? {lessonId: session.lessonId, editCode: session.editCode}
+      : {lessonId: session.lessonId, sessionToken: session.sessionToken};
+  }
+
   function storedTeamSession() {
     try {
       const saved = JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null");
       if (!saved || typeof saved !== "object") return null;
       if (!findMeta(state.meta.lessons, saved.lessonId)) return null;
-      if (typeof saved.editCode !== "string" || saved.editCode.length < EDIT_CODE_MIN) return null;
+      if (ui.localPreview && saved.editCode === "bespoke-local-preview-synthetic") return saved;
+      if (!validSession(saved) || saved.editCode) {
+        // Never exchange a credential left by an older release automatically.
+        forgetStored(localStorage, TEAM_SESSION_KEY);
+        return null;
+      }
       return saved;
     } catch { return null; }
   }
@@ -390,18 +420,20 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       remembered = true;
       if (ui.draftRebase && saved.baseSelectionKey === selectionKey(ui.draftRebase.from)) { saved.baseSelectionKey = selectionKey(ui.draftRebase.to); ui.convertedUnsaved = saved.baseSelectionKey !== selectionKey(ui.draftRebase.from); persistTeamSession(); }
       ui.draftRebase = null;
-      state.editCode = saved.editCode;
+      state.editCode = "";
       return saved;
     } catch { return null; }
   }
 
   const storedSessionLesson = () => { try { return JSON.parse(localStorage.getItem(TEAM_SESSION_KEY) || "null")?.lessonId || ""; } catch { return ""; } };
 
-  function installTeamSession(lessonId, editCode) {
+  function installTeamSession(lessonId, access) {
     const sameLesson = Boolean(ui.teamSession) && ui.teamSession.lessonId === lessonId;
-    // The same lesson with a new code is the same team's design: keep its revision and baseline, swap only the code.
-    const next = sameLesson ? {...ui.teamSession, editCode}
-      : {lessonId, editCode, revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null};
+    const credentials = ui.localPreview && typeof access === "string"
+      ? {editCode: access} : {sessionToken: access.sessionToken, ownerId: access.ownerId, expiresAt: access.expiresAt};
+    const next = sameLesson ? {...ui.teamSession, ...credentials}
+      : {lessonId, ...credentials, revision: null, savedAt: null, baseSelectionKey: null, pendingSave: null};
+    if (credentials.sessionToken) delete next.editCode;
     if (ui.teamSession && !currentTeam()) return false;
     try {
       localStorage.setItem(TEAM_SESSION_KEY, JSON.stringify(next));
@@ -415,7 +447,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (!sameLesson) draftGeneration++;
     ui.ended = false;
     ui.teamSession = next;
-    state.editCode = editCode;
+    state.editCode = "";
     return true;
   }
 
@@ -621,7 +653,9 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       }
       else if (locked && ui.ended) {
         guardViewEntry();
-        banner.textContent = ui.ended === "storage" ? "This tab is locked. Check your browser settings before sharing the computer." :
+        banner.textContent = ui.ended === "leaving" ? "Leaving this team session…" :
+          ui.ended === "offline" ? "Sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt." :
+          ui.ended === "storage" ? "This tab is locked. Check your browser settings before sharing the computer." :
           "This session ended in another tab. Choose Open team design in More actions to enter your code again.";
         banner.dataset.kind = "ended";
         banner.hidden = false;
@@ -1173,6 +1207,20 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function startPage() {
+    try { migrateEditor(localStorage); }
+    catch {
+      // A school browser may disable storage entirely. A partially readable
+      // legacy draft, however, must remain private and recoverable.
+      try {
+        if (legacyKeys.some(k => localStorage.getItem(k))) {
+          ui.ended = "storage";
+          enterView();
+          render();
+          fileNotice("Your earlier draft could not be transferred. Keep this browser’s data and ask Britt for help.");
+          return;
+        }
+      } catch { /* Storage disabled, keep this tab in memory. */ }
+    }
     linksReady = true;
     const initial = startupLink;
     startupLink = null;
@@ -1260,7 +1308,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       return { ok: false, error: "setup", message: "Shared saving is not connected. Your browser draft and backup file still work." };
     }
     const body = { action };
-    for (const key of ["lessonId", "editCode", "selection", "expectedRevision", "mutationId", "revision", "submissionId", "runId"]) {
+    for (const key of ["lessonId", "editCode", "startSession", "sessionToken", "selection", "expectedRevision", "mutationId", "revision", "submissionId", "runId"]) {
       if (Object.hasOwn(fields, key)) body[key] = fields[key];
     }
     const controller = new AbortController();
@@ -1270,12 +1318,22 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: controller.signal
+        keepalive: action === "leave", signal: controller.signal
       });
       if (res.status === 429) return {ok: false, error: "rate_limit", httpStatus: 429, message: rateLimitMessage(action)};
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== "object" || (data.ok === true && !res.ok)) {
         return { ok: false, error: "unreadable", message: serviceNotice(SERVICE_UNREADABLE), httpStatus: res.status };
+      }
+      if (data.error === "session" && action !== "leave" && fields.sessionToken &&
+          ui.teamSession?.sessionToken === fields.sessionToken && currentTeam()) {
+        if (hasUnsavedTeamWork()) suspendedDraft = {lessonId: state.lessonId, raw: serializeDraft()};
+        try { forgetStored(localStorage, TEAM_SESSION_KEY); } catch { /* locked in memory */ }
+        ++linkVersion;
+        ++draftGeneration;
+        ui.ended = "expired";
+        enterView();
+        openOpenDialog(data.message || "Enter your team code again.");
       }
       // An outage reads in plain words and says when to tell Britt; every other answer keeps the service's text.
       if (data.ok === true && (action === "open" || action === "openRevision")) {
@@ -1373,7 +1431,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     updateCloudChrome();
     if (announce) fileNotice("Checking the latest shared design…");
     try {
-      const result = checked || await handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode });
+      const result = checked || await handoffRequest("open", teamAccess(session));
       if (!currentTeam(session) || generation !== draftGeneration) return false;
       if (!result.ok) {
         // A remembered code the service refuses (Britt issued a new one) can only be fixed by typing the new
@@ -1388,8 +1446,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return false;
       }
       if (result.access === "view") {
-        const { lessonId, editCode } = session;
-        await teamView.open(lessonId + "." + encodeURIComponent(editCode), result);
+        teamView.lock();
         render();
         return false;
       }
@@ -1464,7 +1521,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (known?.revision === session.revision) return known.selection;
     // An older acknowledgement may carry just the revision. Check the actual
     // save once rather than guessing its date or sending the browser copy.
-    const result = await handoffRequest("open", {lessonId: session.lessonId, editCode: session.editCode});
+    const result = await handoffRequest("open", teamAccess(session));
     if (!result.ok || result.access === "view" || !result.selection || result.revision !== session.revision ||
         selectionKey(result.selection) !== requestedKey) return null;
     rememberSharedCopy(session, result);
@@ -1490,7 +1547,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function saveToTeam(session, payload, requestKey, expectedRevision, generation) {
-    const access = {lessonId: session.lessonId, editCode: session.editCode};
+    const access = teamAccess(session);
     const invalid = {ok: false, error: "unreadable", message: SERVICE_UNREADABLE};
     const conflict = latest => ({ok: false, error: "conflict", revision: latest.revision, savedAt: latest.savedAt});
     let pending = session.pendingSave;
@@ -1669,7 +1726,15 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       }
     }
     if (!pendingInMemory) {
-      try { pagePending = pendingForSession(JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE)), ui.teamSession); }
+      try {
+        const pending = JSON.parse(localStorage.getItem(PENDING_SUBMISSION_STORAGE));
+        if (pending?.legacy && pending.lessonId === ui.teamSession.lessonId && ui.teamSession.ownerId) {
+          delete pending.legacy;
+          pending.ownerId = ui.teamSession.ownerId;
+          localStorage.setItem(PENDING_SUBMISSION_STORAGE, JSON.stringify(pending));
+        }
+        pagePending = pendingForSession(pending, ui.teamSession);
+      }
       catch { /* keep the last known request if reads stop working */ }
     }
     return pendingForSession(pagePending, ui.teamSession);
@@ -1705,8 +1770,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (pendingInMemory && value && value.stage !== "failed") {
       // Keep no notes, contact details or design in this fallback. Resume
       // verifies the lesson and code and reads the exact saved revision.
-      const {lessonId, editCode, expectedRevision, mutationId, submissionId, sentAt} = value;
-      unsavedChecks.set(lessonId, {lessonId, editCode, expectedRevision, mutationId, submissionId, sentAt, stage: "request"});
+      const {lessonId, ownerId, expectedRevision, mutationId, submissionId, sentAt} = value;
+      unsavedChecks.set(lessonId, {lessonId, ownerId, expectedRevision, mutationId, submissionId, sentAt, stage: "request"});
     } else unsavedChecks.delete(ui.teamSession.lessonId);
     if (!value || value.stage === "failed") clearTimeout(submissionPollTimer);
     updateCloudChrome();
@@ -1800,8 +1865,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (!stillChecking(receipt, session) || !receipt.submissionId) return;
     clearTimeout(submissionPollTimer);
     const result = await handoffRequest("status", {
-      lessonId: receipt.lessonId,
-      editCode: receipt.editCode,
+      ...teamAccess(session),
       submissionId: receipt.submissionId,
       runId: receipt.runId
     });
@@ -1902,8 +1966,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         return;
       }
       if (!stillAgreed() || session.revision !== expectedRevision) return;
-      const request = {lessonId: session.lessonId, editCode: session.editCode, expectedRevision, selection, mutationId: newMutationId()};
-      const receipt = {stage: "receipt", lessonId: session.lessonId, editCode: session.editCode, expectedRevision, mutationId: request.mutationId,
+      const request = {...teamAccess(session), expectedRevision, selection, mutationId: newMutationId()};
+      const receipt = {stage: "receipt", lessonId: session.lessonId, ownerId: session.ownerId, expectedRevision, mutationId: request.mutationId,
         ...expected, runId: null, designKey: designKey(state.design), detailsKey: reviewDetailsKey(selection),
         notes: selection.unspoken ?? "", sentAt: Date.now()};
       if (!await claimSubmission(receipt, () => stillAgreed() && session.revision === expectedRevision)) {
@@ -1980,7 +2044,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     // it from that exact save, even if a newer version has since been opened.
     let saved = sharedSelections.get(session);
     if (validRevision(pending.expectedRevision) && saved?.revision !== pending.expectedRevision) {
-      saved = await handoffRequest("openRevision", {lessonId: session.lessonId, editCode: session.editCode, revision: pending.expectedRevision});
+      saved = await handoffRequest("openRevision", {...teamAccess(session), revision: pending.expectedRevision});
       if (!stillChecking(pending, session)) return;
       if (!saved.ok || saved.access === "view") return actionNotice(UNCONFIRMED_RECEIPT, "receipt");
     }
@@ -2077,7 +2141,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     if (team) fileNotice("Checking private team access…");
     else err.textContent = "Checking private team access…";
     try {
-      const result = await handoffRequest("open", { lessonId, editCode });
+      const result = await handoffRequest("open", { lessonId, editCode, startSession: true });
       if (version !== linkVersion || (!team && (!dialog.open || attempt !== dialogVersion))) return;
       if (!team && (input.value.trim() !== editCode || select.value !== lessonId)) {
         err.textContent = "Your lesson or code changed. Choose Open to check it.";
@@ -2097,6 +2161,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         render();
         return;
       }
+      if (!validSession(result)) return problem("The service needs an update. Ask Britt to check the release before editing.");
       if (displacedBeforeEntry()) {
         return problem("Another tab opened a team or changed the draft. Choose Cancel. Download your work here if needed, then use the other tab or reload after it finishes.");
       }
@@ -2115,7 +2180,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       };
       const storageError = "Could not switch teams in this browser. Download a backup and check browser storage before trying again.";
       if (ui.teamSession?.lessonId === lessonId) {
-        if (!installTeamSession(lessonId, editCode)) return blocked(storageError);
+        if (!installTeamSession(lessonId, result)) return blocked(storageError);
         dialog.close();
         clearStrip();
         if (fromView) render();
@@ -2137,7 +2202,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       if (!recovery) {
         return blocked("The browser cannot keep another recovery copy. Choose Cancel, then save your changes or download a backup before opening another team.");
       }
-      if (!installTeamSession(lessonId, editCode)) return blocked(storageError);
+      if (!installTeamSession(lessonId, result)) return blocked(storageError);
       clearTeamDisplay();
       if (result.selection) applySelectionPayload(result.selection);
       else if (!keepWork) resetDesignForLesson(lessonId);
@@ -2210,7 +2275,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     panel.replaceChildren(summary);
     summary.focus({preventScroll: true});
     summary.scrollIntoView({block: "start"});
-    const result = await handoffRequest("history", { lessonId: session.lessonId, editCode: session.editCode });
+    const result = await handoffRequest("history", teamAccess(session));
     if (version !== historyVersion) return;
     if (!currentTeam(session) || generation !== draftGeneration) { closeHistory(); return; }
     if (!result.ok) {
@@ -2265,8 +2330,8 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
         for (const control of list.querySelectorAll("button")) control.setAttribute("aria-disabled", "true");
         // Read the latest save now, not when the list opened: an automatic save since then moved it on.
         const [latest, opened] = await Promise.all([
-          handoffRequest("open", { lessonId: session.lessonId, editCode: session.editCode }),
-          handoffRequest("openRevision", { lessonId: session.lessonId, editCode: session.editCode, revision: item.revision })
+          handoffRequest("open", teamAccess(session)),
+          handoffRequest("openRevision", { ...teamAccess(session), revision: item.revision })
         ]);
         if (openingCopy !== request || version !== historyVersion) return;
         endOpeningCopy();

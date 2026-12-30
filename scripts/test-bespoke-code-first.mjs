@@ -9,8 +9,8 @@ import {applyPreset, defaultDesign} from '../bespoke/builder-model.mjs';
 import {proxyPageFile} from './bespoke-test-proxy.mjs';
 
 const CODE = 'K7QX-M3PD';
-const SESSION_KEY = 'bespoke-team-session-v2';
-const DRAFT_KEY = 'bespoke-draft-v2';
+const SESSION_KEY = 'bespoke-team-session-v3';
+const DRAFT_KEY = 'bespoke-draft-v3';
 const builtDesign = applyPreset(catalog, 'modern', defaultDesign(catalog));
 const sharedSelection = {
   schema: 'bespoke-selection/v2',
@@ -36,7 +36,8 @@ async function scenario(name, {draft = null, shared = null, hash = '', autosave 
       if (u.pathname === '/bespoke/handoff-config.json') return route.fulfill({json: {apiBase: 'https://bespoke.test/api/bespoke'}});
       if (u.pathname === '/api/bespoke') {
         const body = route.request().postDataJSON();
-        if (body.action === 'open') return route.fulfill({json: {ok: true, access: 'edit', revision: shared ? 'b'.repeat(40) : null, savedAt: shared ? '2026-10-30T14:00:00Z' : null, selection: shared}});
+        if (body.action === 'leave') return route.fulfill({json:{ok:true,left:true}});
+        if (body.action === 'open') return route.fulfill({json: {ok: true, access: 'edit', sessionToken:'c'.repeat(64), ownerId:'b'.repeat(64), revision: shared ? 'b'.repeat(40) : null, savedAt: shared ? '2026-10-30T14:00:00Z' : null, selection: shared}});
         if (body.action === 'save') {
           saves.push(body.selection);
           return route.fulfill({json: {ok: true, revision: 'c'.repeat(40), savedAt: '2026-10-30T15:00:00Z', selection: body.selection}});
