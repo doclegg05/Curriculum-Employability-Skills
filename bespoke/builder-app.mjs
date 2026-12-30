@@ -16,7 +16,10 @@ import { slideOptions, designKey, changedKinds, lookDetail, designChanges, sentS
 import { renderSendStage, renderSentView, closeSendStage } from './send-stage.mjs';
 import { scopeLineParts, startingFrom, renderStartingFrom, markRail, pulseRail } from './make-it-yours.mjs';
 import { createTeamView, isShareHash, isSnapshotHash, viewSelection } from './team-view.mjs';
-import { forgetStored, pendingForSession, legacyKeys, migrateEditor } from './team-session.mjs';
+import {
+  forgetStored, pendingForSession, legacyKeys, migrateEditor, retireWizardCodes, wizardCodeWritten,
+  clearBrowserEditors, revokeEditorSessions, LEAVE_PROMPT, CODE_CLEANUP_WARNING
+} from './team-session.mjs';
 import { guideMark, indexForMark, keepsGuide } from './guide/questions.mjs';
 import { buildQuestions, normalizeGuide } from './guide/questions.mjs';
 import { editFacts, drawSavedStatus, conflictSavedText, choiceLists, afterAckedSave, validTime, newestRevision } from './saved-session.mjs';
@@ -228,7 +231,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     catch { /* backups remain available when storage is blocked */ }
   }
 
-  function forgetTeamSession() {
+  function forgetTeamSession(session) {
     unsavedChecks.clear();
     ui.teamSession = null;
     remembered = false;
@@ -236,11 +239,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
     ui.cloudConflict = null;
     ui.convertedUnsaved = false;
     state.editCode = "";
-    try {
-      const clean = [...EDITOR_KEYS, ...legacyKeys].map(key => forgetStored(localStorage, key)).every(Boolean);
-      localStorage.setItem("bespoke-editor-migrated-v3", "1");
-      return clean;
-    } catch { return false; }
+    return clearBrowserEditors(window, session);
   }
 
   async function leaveSession() {
@@ -250,19 +249,19 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
       fileNotice("Another tab opened a team or changed the draft. Leave the session from that tab. Your work here is still available to download.");
       return;
     }
-    if (!confirm("Leave this browser? This clears remembered access, browser drafts and pending review checks. Shared designs stay saved. Download a backup first if you need one.")) return;
+    if (!confirm(LEAVE_PROMPT)) return;
     const session = ui.teamSession || storedTeamSession();
     ++linkVersion;
     ++draftGeneration;
     const noView = teamView.end();
-    const cleared = forgetTeamSession() && noView;
+    const {cleared: editorsCleared, sessions} = forgetTeamSession(session);
+    const cleared = editorsCleared && noView;
     ui.ended = cleared ? "leaving" : "storage";
     enterView();
     ui.allowUnload = true;
     history.replaceState(null, "", location.pathname + location.search);
-    const result = session?.sessionToken
-      ? await handoffRequest("leave", teamAccess(session)) : {ok: true, left: true};
-    if (!cleared || !result.ok || !result.left) {
+    const revoked = await revokeEditorSessions(sessions, handoffRequest);
+    if (!cleared || !revoked) {
       ui.ended = cleared ? "offline" : "storage";
       render();
       fileNotice(cleared
@@ -321,6 +320,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   function checkBrowserAccess(event) {
+    if (wizardCodeWritten(event) && !retireWizardCodes(window)) fileNotice(CODE_CLEANUP_WARNING);
     if (legacyKeys.includes(event.key) && event.newValue) {
       // A superseded page may try to remember a retired credential after Leave.
       try { if (localStorage.getItem("bespoke-editor-migrated-v3")) forgetStored(localStorage, event.key); } catch {}
@@ -1213,6 +1213,7 @@ const findOption=(family,slug)=>state.library?.families?.[family]?.options.find(
   }
 
   async function startPage() {
+    if (!retireWizardCodes(window)) ui.restoreNote = CODE_CLEANUP_WARNING;
     try { migrateEditor(localStorage); }
     catch {
       // A school browser may disable storage entirely. A partially readable

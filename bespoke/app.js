@@ -172,32 +172,6 @@
     }
   }
 
-  // Older releases wrote the reusable code into the session and both draft
-  // slots. Retire it before opening any link, even a read-only snapshot.
-  function retireStoredCodes() {
-    for (const key of [TEAM_SESSION_KEY, STORAGE_KEY, BACKUP_KEY]) {
-      try {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const saved = JSON.parse(raw);
-        if (!saved || !Object.hasOwn(saved, "editCode")) continue;
-        if (key === TEAM_SESSION_KEY) {
-          try { localStorage.removeItem(key); } catch { /* Some browsers only allow replacement. */ }
-          if (localStorage.getItem(key) === raw) localStorage.setItem(key, "");
-        } else {
-          delete saved.editCode;
-          localStorage.setItem(key, JSON.stringify(saved));
-        }
-      } catch {
-        ui.restoreNote = "This browser could not check for an earlier team code. Keep your work private and clear site data before sharing the computer.";
-      }
-    }
-    try {
-      sessionStorage.removeItem("bespoke-lead-code");
-      sessionStorage.removeItem("bespoke-lead-ok");
-    } catch { /* Tab storage is unavailable. */ }
-  }
-
   function loadDraft() {
     const previous = { ...state };
     try {
@@ -268,11 +242,6 @@
     ui.teamSession = null;
     ui.expiredDraft = null;
     ui.cloudConflict = null;
-    try {
-      localStorage.removeItem(TEAM_SESSION_KEY);
-      localStorage.removeItem(PENDING_SUBMISSION_STORAGE);
-      for (const lesson of state.meta.lessons) localStorage.removeItem(pendingKey(lesson.id));
-    } catch { /* private mode */ }
   }
 
   function restoreTeamSession() {
@@ -2347,7 +2316,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: controller.signal
+        keepalive: action === "leave", signal: controller.signal
       });
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== "object") {
@@ -2583,7 +2552,10 @@
       // Earlier versions kept one receipt for the whole browser.
       const raw = localStorage.getItem(pendingKey(lessonId)) || localStorage.getItem(PENDING_SUBMISSION_STORAGE);
       const pending = JSON.parse(raw);
-      return pending?.lessonId === lessonId ? pending : null;
+      if (pending?.lessonId !== lessonId) return null;
+      // An older open tab can rewrite a receipt after the initial cleanup.
+      delete pending.editCode;
+      return pending;
     }
     catch { return null; }
   }
@@ -2940,7 +2912,9 @@
   }
 
   async function init() {
-    retireStoredCodes();
+    const {retireWizardCodes, wizardCodeWritten, clearBrowserEditors, revokeEditorSessions,
+      LEAVE_PROMPT, CODE_CLEANUP_WARNING} = await import("./team-session.mjs");
+    if (!retireWizardCodes(window)) ui.restoreNote = CODE_CLEANUP_WARNING;
     const [metaRes, libRes, themeRes] = await Promise.all([
       fetch(META_URL),
       fetch(LIBRARY_URL),
@@ -2983,21 +2957,25 @@
       else fileNotice("There is no pending review request on this browser.");
     });
     byId("btnLeaveSession").addEventListener("click", async () => {
-      if (!confirm("Leave this team session on this browser? Save the shared design or download a backup first. Remembered access and local recovery copies will be removed.")) return;
+      if (!confirm(LEAVE_PROMPT)) return;
       const session = ui.teamSession;
       ui.mode = "view";
       clearTimeout(autosaveTimer);
       forgetTeamSession();
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(BACKUP_KEY);
-        sessionStorage.setItem("bespoke-left-session", "1");
-      } catch { /* reload still drops the in-memory credential */ }
+      const {cleared, sessions} = clearBrowserEditors(window, session);
+      try { sessionStorage.setItem("bespoke-left-session", "1"); } catch { /* Tab storage is unavailable. */ }
       ui.allowUnload = true;
-      if (session) {
-        const result = await handoffRequest("leave", {lessonId: session.lessonId, sessionToken: session.sessionToken});
-        if (!result.left) alert("Server sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt.");
+      syncAccessChrome();
+      lockViewControls();
+      byId("accessBanner").textContent = "Leaving this browser…";
+      const revoked = await revokeEditorSessions(sessions, handoffRequest);
+      if (!cleared) {
+        const warning = "Browser sign-out could not be confirmed. Clear this site's data and close all BeSpoke tabs before sharing this computer.";
+        byId("accessBanner").textContent = warning;
+        alert(warning);
+        return;
       }
+      if (!revoked) alert("Server sign-out could not be confirmed. Close all BeSpoke tabs and tell Britt.");
       location.reload();
     });
     byId("openCancel").addEventListener("click", () => byId("openDialog").close());
@@ -3036,10 +3014,12 @@
       event.returnValue = "";
     });
     window.addEventListener("storage", (event) => {
+      if (wizardCodeWritten(event) && !retireWizardCodes(window)) fileNotice(CODE_CLEANUP_WARNING);
       if ((event.key === TEAM_SESSION_KEY || event.key === null) && !event.newValue && ui.teamSession) {
         ui.allowUnload = true;
         ui.teamSession = null;
         ui.mode = "view";
+        try { sessionStorage.setItem("bespoke-left-session", "1"); } catch { /* Tab storage is unavailable. */ }
         location.reload();
         return;
       }

@@ -4,11 +4,12 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { proxyPageFile } from "./bespoke-test-proxy.mjs";
 import { memoryStore } from './bespoke-test-store.mjs';
 import { handleRequest, hashEditCode } from "../netlify/functions/bespoke-handoff.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const types = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".json":"application/json", ".png":"image/png", ".woff2":"font/woff2" };
+const types = { ".html":"text/html", ".js":"text/javascript", ".mjs":"text/javascript", ".css":"text/css", ".json":"application/json", ".png":"image/png", ".woff2":"font/woff2" };
 const accessCode = "team-access-code-1234567890";
 const env = {
   BESPOKE_GITHUB_TOKEN: "test-token-not-a-real-secret",
@@ -222,7 +223,62 @@ async function assertPanelControlReachable(page, selector, minPanelHeight) {
   );
 }
 
+// Serve both editors on one intercepted origin with independent real test sessions.
+async function leaveBothEditors(fromWizard) {
+  const context = await newContext({reducedMotion:"reduce"});
+  const origin = "https://bespoke.test";
+  const request = body => handleRequest(new Request(apiBase, {method:"POST", body:JSON.stringify(body)}), env, {github, store});
+  await context.route(origin + "/**", async route => {
+    const {pathname} = new URL(route.request().url());
+    if (pathname === "/bespoke/handoff-config.json") return route.fulfill({json:{apiBase:origin + "/api/bespoke"}});
+    if (pathname === "/api/bespoke") {
+      const result = await request(route.request().postDataJSON());
+      return route.fulfill({status:result.status, json:await result.json()});
+    }
+    return proxyPageFile(route, {baseUrl:new URL(staticBase).origin});
+  });
+  try {
+    const wizard = await ready(await context.newPage(), origin + "/bespoke/legacy.html#team=goal-setting.K7QX-M3PD");
+    await wizard.locator("#fileStatus").filter({hasText:"no shared design yet"}).waitFor();
+    const builder = await context.newPage();
+    builder.on("dialog", dialog => dialog.accept());
+    builder.on("pageerror", error => errors.push(error.message));
+    await builder.goto(origin + "/bespoke/#team=money-management." + accessCode);
+    await builder.waitForFunction(() => JSON.parse(localStorage.getItem("bespoke-team-session-v3"))?.sessionToken);
+    // A previous release can write a receipt even after both editors loaded.
+    const oldTab = fromWizard ? builder : wizard;
+    await oldTab.evaluate(code => localStorage.setItem("bespoke-pending-submission-v1",
+      JSON.stringify({lessonId:"workplace-ethics", stage:"receipt", runId:81, editCode:code})), accessCode);
+    await oldTab.waitForFunction(() => {
+      const pending = JSON.parse(localStorage.getItem("bespoke-pending-submission-v1"));
+      return pending?.runId === 81 && !Object.hasOwn(pending, "editCode");
+    }, null, {timeout:5000});
+    const sessions = await builder.evaluate(() => {
+      localStorage.setItem("bespoke-pending-submission-v1:goal-setting", JSON.stringify({lessonId:"goal-setting",stage:"failed"}));
+      localStorage.setItem("bespoke-previous-draft-v1", localStorage.getItem("bespoke-draft-v1"));
+      return [1,3].map(v => {
+        const {lessonId, sessionToken} = JSON.parse(localStorage.getItem("bespoke-team-session-v" + v));
+        return {lessonId, sessionToken};
+      });
+    });
+    for (const session of sessions) assert.equal((await request({action:"open", ...session})).status, 200);
+    const leaving = fromWizard ? wizard : builder;
+    if (!fromWizard) await builder.locator("#filesRecovery > summary").click();
+    const otherLocked = fromWizard ? builder.locator("#openDialog[open]").waitFor() : wizard.waitForEvent("load");
+    await Promise.all([otherLocked, leaving.waitForEvent("load"), leaving.locator("#btnLeaveSession").click()]);
+    for (const session of sessions) assert.equal((await request({action:"open", ...session})).status, 403, "Leave must revoke both editor sessions");
+    assert.deepEqual(await leaving.evaluate(() => Object.keys(localStorage).filter(key =>
+      /^bespoke-(team-session|pending-submission|previous-draft|draft)-v/.test(key) && localStorage.getItem(key)
+    )), []);
+    if (fromWizard) assert.equal(await builder.locator("#btnSave").isDisabled(), true);
+    else assert.equal(await wizard.locator("#teamSessionBar").isHidden(), true);
+    ok("Leave in the " + (fromWizard ? "original wizard" : "builder") + " clears both editors and revokes both sessions");
+  } finally { await context.close(); }
+}
+
 try {
+  await leaveBothEditors(false);
+  await leaveBothEditors(true);
   const clearContext = await newContext({ reducedMotion:"reduce" });
   const fresh = await ready(await clearContext.newPage());
   await setTeamName(fresh, "Local draft to clear");
@@ -264,6 +320,8 @@ try {
     const saved = {...JSON.parse(draft), editCode:code};
     localStorage.setItem("bespoke-draft-v1", JSON.stringify(saved));
     localStorage.setItem("bespoke-previous-draft-v1", JSON.stringify({...saved, teamName:"Earlier local choices"}));
+    localStorage.setItem("bespoke-pending-submission-v1", JSON.stringify({editCode:code, lessonId:"goal-setting", stage:"receipt", runId:81}));
+    localStorage.setItem("bespoke-pending-submission-v1:workplace-ethics", JSON.stringify({editCode:code, lessonId:"workplace-ethics", stage:"failed"}));
   }, {session:validSessionBefore, draft:validDraftBefore, code:accessCode});
   const beforeUpgrade = apiActions.length;
   await ready(upgrade);
@@ -272,9 +330,11 @@ try {
     sessionGone:localStorage.getItem("bespoke-team-session-v1") === null,
     codeGone:!JSON.stringify(localStorage).includes(code),
     draft:JSON.parse(localStorage.getItem("bespoke-draft-v1")).teamName,
-    backup:JSON.parse(localStorage.getItem("bespoke-previous-draft-v1")).teamName
+    backup:JSON.parse(localStorage.getItem("bespoke-previous-draft-v1")).teamName,
+    runId:JSON.parse(localStorage.getItem("bespoke-pending-submission-v1")).runId,
+    stage:JSON.parse(localStorage.getItem("bespoke-pending-submission-v1:workplace-ethics")).stage
   }), accessCode);
-  assert.deepEqual(cleaned, {sessionGone:true, codeGone:true, draft:"First shared version", backup:"Earlier local choices"});
+  assert.deepEqual(cleaned, {sessionGone:true, codeGone:true, draft:"First shared version", backup:"Earlier local choices", runId:81, stage:"failed"});
   await upgrade.close();
   async function reopenLink(context) {
     const page = await ready(await context.newPage(), teamUrl);

@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "dm serif display",
+        "files": [
+          "bespoke/team-guide.html"
+        ],
+        "createdAt": "2026-12-30T15:56:28.269Z",
+        "reason": "Agent: bespoke/DESIGN.md explicitly assigns local DM Serif Display to printable team guide headings."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "serif display\",georgia,serif",
+        "files": [
+          "bespoke/team-guide.html"
+        ],
+        "createdAt": "2026-12-30T15:56:28.364Z",
+        "reason": "Agent: the heading shorthand uses the documented DM Serif Display face with Georgia and serif fallbacks in the printable team guide."
+      }
+    ]
+  }
+}

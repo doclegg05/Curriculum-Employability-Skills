@@ -259,8 +259,12 @@ Recover the matching pair together. Reverting to code-only access removes
 revocation and duplicate protection, so keep groups out during rollback.
 
 An explicit editor Open exchanges the provisioned code for a random 12-hour
-session. The service checks its lesson, current team and expiration, and
-deletes that session on Leave. Other devices keep their independent sessions.
+session. The service checks its lesson, current team and expiration.
+Leave in either editor clears the builder and original wizard on this browser.
+It requests revocation of both remembered editing sessions, even when they
+belong to different lessons. Other devices keep their independent sessions.
+Save or download any work you need from both editors before confirming.
+If sign-out cannot be confirmed, follow the warning and close all BeSpoke tabs.
 The editor uses a new browser storage version, preserves the earlier draft
 for recovery and never uses the old code for automatic sign-in. A team view
 cannot issue an editor token. Keep the same site and store across releases.
@@ -412,7 +416,7 @@ Netlify versions:
 | Change local choices without saving, then send | The service does not silently submit a different saved or unsaved design | Save deliberately and send the matching current shared revision |
 | Use several teams behind one network address | Normal concurrent use completes; a rate-limit response remains a visible retryable failure | Preserve drafts and backups, wait before retrying, and review service limits if ordinary meetings are affected |
 | Rotate the PAT while keeping the draft key | Existing revisions still decrypt and Save/Open work | Restore valid repository permissions; never regenerate the draft key to fix token access |
-| Leave a shared-browser session | After save/backup confirmation, remembered access and local recovery data are removed; shared record remains | Close all team tabs and remove private downloaded material after securing needed work |
+| Open both editors in one browser, then choose Leave in either one | Both sessions are refused, local drafts and pending checks are gone, and a separate device can still open the shared save | Close all team tabs and remove private downloaded material after securing needed work |
 
 Record the deployed commit, dates, devices/browsers, revision IDs, and a synthetic
 proposal receipt. Redact access links and secrets. The process is not accepted

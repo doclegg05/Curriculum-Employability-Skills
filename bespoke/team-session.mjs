@@ -19,14 +19,91 @@ export function forgetStored(storage, key) {
   } catch { return false; }
 }
 
+export const legacyKeys = ['bespoke-draft-v2', 'bespoke-previous-draft-v2',
+  'bespoke-pending-submission-v2', 'bespoke-team-session-v2'];
+const wizardSession = 'bespoke-team-session-v1';
+const wizardPending = 'bespoke-pending-submission-v1';
+const wizardKeys = [wizardSession, 'bespoke-draft-v1', 'bespoke-previous-draft-v1', wizardPending];
+const builderKeys = legacyKeys.map(key => key.replace(/v2$/, 'v3'));
+const migrationMarker = 'bespoke-editor-migrated-v3';
+const receiptKeys = storage => Object.keys(storage).filter(key => key.startsWith(wizardPending + ':'));
+export const LEAVE_PROMPT = 'Leave both BeSpoke editors on this browser? This clears remembered access, drafts, recovery copies and pending review checks in the builder and original wizard. Shared designs stay saved. Download any backups you need first.';
+export const CODE_CLEANUP_WARNING = 'This browser could not check for an earlier team code. Keep your work private and clear site data before sharing the computer.';
+
+// A previous release can still be writing in another tab.
+export function wizardCodeWritten(event) {
+  return Boolean(event.newValue?.includes('"editCode"') &&
+    (wizardKeys.includes(event.key) || event.key?.startsWith(wizardPending + ':')));
+}
+
+// The original wizard used a browser-wide receipt before it used one per
+// lesson. Keep the review and recovery information, never the reusable code.
+export function retireWizardCodes(browser) {
+  let clean = true;
+  try {
+    const storage = browser.localStorage;
+    const keys = [...wizardKeys];
+    try { keys.push(...receiptKeys(storage)); } catch { clean = false; }
+    for (const key of keys) {
+      try {
+        const raw = storage.getItem(key);
+        if (!raw) continue;
+        const saved = JSON.parse(raw);
+        if (!saved || !Object.hasOwn(saved, 'editCode')) continue;
+        if (key === wizardSession) {
+          if (!forgetStored(storage, key)) clean = false;
+        } else {
+          delete saved.editCode;
+          storage.setItem(key, JSON.stringify(saved));
+        }
+      } catch { clean = false; }
+    }
+  } catch { clean = false; }
+  try {
+    for (const key of ['bespoke-lead-code', 'bespoke-lead-ok']) {
+      if (browser.sessionStorage.getItem(key) && !forgetStored(browser.sessionStorage, key)) clean = false;
+    }
+  } catch { /* Tab storage is unavailable. */ }
+  return clean;
+}
+
+// Leave applies to this browser, including the other editor. Capture only
+// issued sessions before clearing storage, never codes or another device's access.
+export function clearBrowserEditors(browser, active) {
+  const sessions = new Map();
+  function remember(session) {
+    if (typeof session?.lessonId !== 'string' || typeof session.sessionToken !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(session.sessionToken)) return;
+    const {lessonId, sessionToken} = session;
+    sessions.set(lessonId + ':' + sessionToken, {lessonId, sessionToken});
+  }
+  remember(active);
+  let cleared = true;
+  try {
+    const storage = browser.localStorage;
+    for (const key of [wizardSession, 'bespoke-team-session-v3']) {
+      try { remember(JSON.parse(storage.getItem(key) || 'null')); }
+      catch { cleared = false; }
+    }
+    const keys = [...wizardKeys, ...legacyKeys, ...builderKeys];
+    try { keys.push(...receiptKeys(storage)); } catch { cleared = false; }
+    // A refused removal must not prevent clearing the remaining private data.
+    for (const key of keys) if (!forgetStored(storage, key)) cleared = false;
+    storage.setItem(migrationMarker, '1');
+  } catch { cleared = false; }
+  return {cleared, sessions: [...sessions.values()]};
+}
+
+export async function revokeEditorSessions(sessions, request) {
+  const results = await Promise.allSettled(sessions.map(async access => request('leave', access)));
+  return results.every(({status, value}) => status === 'fulfilled' && value?.ok === true && value.left === true);
+}
+
 // Older code can run for days in another tab. Import once and never use the
 // old keys for access or for subsequent edits. Copy first so a full browser
 // cannot destroy the only recovery copy. A refused migration fails closed.
-export const legacyKeys = ['bespoke-draft-v2', 'bespoke-previous-draft-v2',
-  'bespoke-pending-submission-v2', 'bespoke-team-session-v2'];
 export function migrateEditor(storage) {
-  const marker = 'bespoke-editor-migrated-v3';
-  if (storage.getItem(marker)) {
+  if (storage.getItem(migrationMarker)) {
     // The retired page may have written its old access code while all
     // current tabs were closed. Never reuse it or disturb a recovery draft.
     for (const key of legacyKeys.slice(2)) if (storage.getItem(key)) forgetStored(storage, key);
@@ -36,7 +113,7 @@ export function migrateEditor(storage) {
   if (!draft && !backup && !pending && !session) return;
   const previous = session ? JSON.parse(session) : null;
   const copy = (i, value) => {
-    const key = legacyKeys[i].replace(/v2$/, 'v3');
+    const key = builderKeys[i];
     if (value && !storage.getItem(key)) storage.setItem(key, value);
   };
   function protect(raw) {
@@ -54,6 +131,6 @@ export function migrateEditor(storage) {
       lessonId, expectedRevision, mutationId, submissionId, sentAt, stage: 'request', legacy: true
     }));
   }
-  storage.setItem(marker, '1');
+  storage.setItem(migrationMarker, '1');
   for (const key of legacyKeys) forgetStored(storage, key);
 }

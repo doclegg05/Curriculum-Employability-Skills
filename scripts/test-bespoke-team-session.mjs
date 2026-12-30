@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { legacyKeys, migrateEditor, pendingForSession } from '../bespoke/team-session.mjs';
+import { clearBrowserEditors, legacyKeys, migrateEditor, pendingForSession, retireWizardCodes, revokeEditorSessions } from '../bespoke/team-session.mjs';
 
 const pending = { stage: 'receipt', lessonId: 'money-management', ownerId: 'K7QX-M3PD', submissionId: 'sub-1' };
 
@@ -52,4 +52,60 @@ test('an interrupted upgrade leaves the old draft available for recovery', () =>
   assert.throws(()=>migrateEditor({getItem:k=>items.get(k),setItem:()=>{throw Error('full')}}),/full/);
   assert.ok(items.has(legacyKeys[0]));
   assert.ok(!items.has('bespoke-editor-migrated-v3'));
+});
+
+function browserStore(entries) {
+  return {
+    ...entries,
+    getItem(key) { return this[key] ?? null; },
+    setItem(key, value) { this[key] = value; },
+    removeItem(key) { delete this[key]; }
+  };
+}
+
+test('a failed cleanup is reported without losing the review or skipping other old codes', () => {
+  const blocked = 'bespoke-pending-submission-v1', other = blocked + ':goal-setting';
+  const raw = JSON.stringify({editCode:'PREV-CODE', stage:'receipt', runId:81});
+  const localStorage = browserStore({[blocked]:raw, [other]:raw});
+  localStorage.setItem = (key, value) => {
+    if (key === blocked) throw Error('write blocked');
+    localStorage[key] = value;
+  };
+  const sessionStorage = browserStore({'bespoke-lead-code':'PREV-CODE'});
+  assert.equal(retireWizardCodes({localStorage, sessionStorage}), false);
+  assert.equal(localStorage[blocked], raw);
+  assert.deepEqual(JSON.parse(localStorage[other]), {stage:'receipt', runId:81});
+  assert.equal(sessionStorage.getItem('bespoke-lead-code'), null);
+});
+
+test('Leave tries both sessions once even if one removal and one service request fail', async () => {
+  const wizard = {lessonId:'goal-setting', sessionToken:'a'.repeat(64)};
+  const builder = {lessonId:'money-management', sessionToken:'b'.repeat(64)};
+  const blocked = 'bespoke-previous-draft-v1';
+  const localStorage = browserStore({
+    [blocked]:'held', unrelated:'kept',
+    'bespoke-team-session-v1':JSON.stringify({...wizard, editCode:'PREV-CODE'}),
+    'bespoke-team-session-v3':JSON.stringify(builder),
+    'bespoke-pending-submission-v1:old-lesson':'private'
+  });
+  for (const method of ['removeItem','setItem']) {
+    const original = localStorage[method].bind(localStorage);
+    localStorage[method] = (key, value) => {
+      if (key === blocked) throw Error('blocked');
+      original(key, value);
+    };
+  }
+  const {cleared, sessions} = clearBrowserEditors({localStorage}, builder);
+  assert.equal(cleared, false);
+  assert.equal(localStorage.unrelated, 'kept');
+  assert.equal(localStorage.getItem('bespoke-pending-submission-v1:old-lesson'), null);
+  for (const v of [1,3]) assert.equal(localStorage.getItem('bespoke-team-session-v' + v), null);
+  const calls = [];
+  const revoked = await revokeEditorSessions(sessions, async (action, access) => {
+    calls.push({action, ...access});
+    if (access.lessonId === builder.lessonId) throw Error('offline');
+    return {ok:true, left:true};
+  });
+  assert.equal(revoked, false);
+  assert.deepEqual(calls, [{action:'leave', ...builder}, {action:'leave', ...wizard}]);
 });
